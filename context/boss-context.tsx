@@ -261,12 +261,14 @@ function resolveBossGender(boss?: BossPersona | null): "male" | "female" {
 function BossLiveKitInnerProvider({
   session,
   onEnd,
+  onVictory,
   preloadedKeys,
   preloadedUrls,
   children,
 }: {
   session: any;
   onEnd: () => void;
+  onVictory?: () => void;
   preloadedKeys: (string | undefined)[];
   preloadedUrls: string[];
   children: ReactNode;
@@ -662,7 +664,7 @@ function BossLiveKitInnerProvider({
     ],
   );
 
-  const handleEndSession = useCallback(
+const handleEndSession = useCallback(
     async (passed = false) => {
       if (isSubmittingRef.current) return;
 
@@ -705,7 +707,11 @@ function BossLiveKitInnerProvider({
           id: toastId,
         });
 
-        onEnd();
+        if (passed && onVictory) {
+          onVictory();
+        } else {
+          onEnd();
+        }
       } catch (error) {
         console.error("Failed to submit boss session:", error);
         toast.error("Failed to save progress.", { id: toastId });
@@ -713,7 +719,7 @@ function BossLiveKitInnerProvider({
         resultPipelineRef.current = false;
       }
     },
-    [localParticipant, onEnd, session?.id, stopAudio],
+    [localParticipant, onEnd, onVictory, session?.id, stopAudio],
   );
 
   const presentNextPlaylistItem = useCallback(
@@ -1166,12 +1172,14 @@ function BossLiveKitInnerProvider({
 export function BossFoundationProvider({
   session,
   onEnd,
+  onVictory,
   preloadedKeys,
   preloadedUrls,
   children,
 }: {
   session: any;
   onEnd: () => void;
+  onVictory?: () => void;
   preloadedKeys: (string | undefined)[];
   preloadedUrls: string[];
   children: ReactNode;
@@ -1245,9 +1253,10 @@ export function BossFoundationProvider({
       audio={false}
       video={false}
     >
-      <BossLiveKitInnerProvider
+     <BossLiveKitInnerProvider
         session={session}
         onEnd={onEnd}
+        onVictory={onVictory}
         preloadedKeys={preloadedKeys}
         preloadedUrls={preloadedUrls}
       >

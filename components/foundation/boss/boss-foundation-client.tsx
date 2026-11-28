@@ -269,6 +269,7 @@ export default function BossFoundationClient({
         <BossFoundationProvider
           session={session}
           onEnd={handleEnd}
+          onVictory={handleVictory}
           preloadedKeys={allKeys}
           preloadedUrls={urls}
         >
