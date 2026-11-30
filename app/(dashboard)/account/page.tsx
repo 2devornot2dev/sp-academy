@@ -76,12 +76,15 @@ export default async function AccountSettings() {
     .toString()
     .toLowerCase();
 
-  const sprites = await Promise.all(
-    rawSprites.map(async (s) => ({
-      ...s,
-      avatarUrl: await safePresign(s.avatarUrl),
-    })),
-  );
+  const [sprites, initialAvatarUrl] = await Promise.all([
+    Promise.all(
+      rawSprites.map(async (s) => ({
+        ...s,
+        avatarUrl: await safePresign(s.avatarUrl),
+      })),
+    ),
+    safePresign(userDetails.avatarUrl || userDetails.image),
+  ]);
 
   const planBadge =
     entitlements.plan === "ADMIN"
@@ -144,11 +147,7 @@ export default async function AccountSettings() {
           generalContent={
             <div className="space-y-5 sm:space-y-6">
               <GeneralSettings
-                initialImageUrl={
-                  userDetails.avatarUrl
-                    ? userDetails.avatarUrl
-                    : userDetails.image
-                }
+                initialImageUrl={initialAvatarUrl}
                 initialSettings={userDetails}
                 initialLevelBand={initialLevelBand}
                 sprites={sprites}

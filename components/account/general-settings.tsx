@@ -25,6 +25,7 @@ import {
   Send,
   GraduationCap,
   ArrowRight,
+  RefreshCw,
 } from "lucide-react";
 import { updateAccountSettings, type UserDetails } from "@/lib/actions";
 import { updateLanguageLevel } from "@/app/actions/update-language-level";
@@ -67,6 +68,12 @@ const LANGUAGE_LABELS: Record<string, string> = {
   "de-DE": "🇩🇪 German",
   "it-IT": "🇮🇹 Italian",
 };
+
+const QUICK_AVATAR_PROMPTS = [
+  "3D animated traveler sipping espresso at a cozy Parisian café, warm lighting",
+  "Stylized portrait of a friendly language explorer wearing headphones, vibrant colors",
+  "Charming studio portrait with round glasses and a warm smile, soft bokeh background",
+];
 
 const SPRITE_META: Record<
   SpriteSlug,
@@ -175,18 +182,36 @@ export function GeneralSettings({
     spriteSlug: initSpriteSlug,
   });
 
+  // Display URL for <img> tags (presigned or public URL)
   const [imageUrl, setImageUrl] = useState<string | null>(
     initialImageUrl ??
       initialSettings?.avatarUrl ??
       initialSettings?.image ??
       null,
   );
-  const [generationsRemaining, setGenerationsRemaining] = useState<number>(5);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  // Underlying DB value (S3 key or permanent URL) so form saves never overwrite with null
+  const [savedAvatarKeyOrUrl, setSavedAvatarKeyOrUrl] = useState<string | null>(
+    initialSettings?.avatarUrl ??
+      initialSettings?.image ??
+      initialImageUrl ??
+      null,
+  );
+
+  const [generationsRemaining, setGenerationsRemaining] = useState<number>(
+    typeof (initialSettings as any)?.avatarGenerationsRemaining === "number"
+      ? (initialSettings as any).avatarGenerationsRemaining
+      : 5,
+  );
+
+  // Separate loading states so buttons don't block or spin each other
+  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [isSavingAiAvatar, setIsSavingAiAvatar] = useState<boolean>(false);
+
   const [avatarDescription, setAvatarDescription] = useState<string>("");
   const [aiImageUrl, setAiImageUrl] = useState<string | null>(null);
-  const [avatarType, setAvatarType] = useState<string>("realistic_image");
+  const [avatarType, setAvatarType] = useState<string>("digital_illustration");
   const [avatarStyle, setAvatarStyle] = useState<string>("default");
   const [showAvatarGenerator, setShowAvatarGenerator] =
     useState<boolean>(false);
@@ -194,6 +219,7 @@ export function GeneralSettings({
   const [brokenSprites, setBrokenSprites] = useState<Record<string, boolean>>(
     {},
   );
+  const [avatarImgBroken, setAvatarImgBroken] = useState<boolean>(false);
 
   // Language change email request modal (covers both native & target)
   const [showLangModal, setShowLangModal] = useState(false);
@@ -221,15 +247,65 @@ export function GeneralSettings({
     },
   );
 
+  /**
+   * Persists a generated AI avatar to S3 & User DB, returning { displayUrl, dbValue }.
+   */
+  const persistAiAvatarToS3AndDb = async (
+    sourceAiUrl: string,
+  ): Promise<{ displayUrl: string; dbValue: string }> => {
+    const response = await fetch(`/api/users/${userId}/generate/avatar/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ aiImageUrl: sourceAiUrl, userId }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to save AI avatar");
+    }
+
+    // Prefer permanent S3 key / URL returned by the save route over temporary Replicate URL
+    const dbValue =
+      data.s3Key || data.key || data.avatarUrl || data.url || sourceAiUrl;
+    const displayUrl =
+      data.presignedUrl ||
+      data.url ||
+      data.imageUrl ||
+      data.avatarUrl ||
+      sourceAiUrl;
+
+    await updateAccountSettings(userId, {
+      image: dbValue,
+      avatarUrl: dbValue,
+    });
+
+    setImageUrl(displayUrl);
+    setSavedAvatarKeyOrUrl(dbValue);
+    setAvatarImgBroken(false);
+    setUnsavedAvatar(false);
+
+    return { displayUrl, dbValue };
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (isSavingProfile) return;
+    setIsSavingProfile(true);
+
     try {
       const lockedVoices = getLockedSpriteVoices(
         settings.spriteSlug,
         lockedNativeLang,
         lockedTargetLang,
       );
+
+      // If user generated an AI avatar in the studio below and didn't click "Apply Avatar" yet,
+      // save it automatically when they submit General Settings!
+      let finalAvatarDbVal = savedAvatarKeyOrUrl;
+      if (unsavedAvatar && aiImageUrl) {
+        const persisted = await persistAiAvatarToS3AndDb(aiImageUrl);
+        finalAvatarDbVal = persisted.dbValue;
+      }
 
       await Promise.all([
         updateAccountSettings(userId, {
@@ -242,6 +318,9 @@ export function GeneralSettings({
           spriteSlug: lockedVoices.spriteSlug,
           nativeVoiceId: lockedVoices.nativeVoiceId,
           targetVoiceId: lockedVoices.targetVoiceId,
+          ...(finalAvatarDbVal
+            ? { image: finalAvatarDbVal, avatarUrl: finalAvatarDbVal }
+            : {}),
         }),
         updateLanguageLevel({
           languageCode: lockedTargetLang,
@@ -256,7 +335,7 @@ export function GeneralSettings({
         error instanceof Error ? error.message : "Failed to update settings.";
       toast.error(msg);
     } finally {
-      setIsLoading(false);
+      setIsSavingProfile(false);
     }
   };
 
@@ -288,7 +367,17 @@ export function GeneralSettings({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setIsLoading(true);
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be under 5MB.");
+      return;
+    }
+
+    // Immediate local object URL preview while uploading
+    const localPreview = URL.createObjectURL(file);
+    setImageUrl(localPreview);
+    setAvatarImgBroken(false);
+    setIsUploadingPhoto(true);
+
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -302,16 +391,23 @@ export function GeneralSettings({
         },
       );
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(data.error || "Failed to upload image");
       }
 
-      setImageUrl(data.url);
+      const dbValue = data.s3Key || data.key || data.url || data.imageUrl;
+      const displayUrl =
+        data.presignedUrl || data.url || data.imageUrl || localPreview;
+
+      setImageUrl(displayUrl);
+      setSavedAvatarKeyOrUrl(dbValue);
+
       await updateAccountSettings(userId, {
-        image: data.url || null,
-        avatarUrl: data.url || null,
+        image: dbValue || null,
+        avatarUrl: dbValue || null,
       });
+
       toast.success("Profile picture updated!");
       setUnsavedAvatar(false);
       router.refresh();
@@ -320,7 +416,8 @@ export function GeneralSettings({
         error instanceof Error ? error.message : "Failed to upload image.";
       toast.error(msg);
     } finally {
-      setIsLoading(false);
+      setIsUploadingPhoto(false);
+      e.target.value = "";
     }
   };
 
@@ -343,7 +440,7 @@ export function GeneralSettings({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            description: avatarDescription,
+            description: avatarDescription.trim(),
             type: avatarType,
             style: avatarStyle,
             userId,
@@ -351,15 +448,26 @@ export function GeneralSettings({
         },
       );
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(data.error || "Failed to generate avatar");
       }
 
-      setAiImageUrl(data.imageUrl);
-      setGenerationsRemaining((prev) => Math.max(0, prev - 1));
-      toast.success("Avatar generated!");
+      const generatedUrl =
+        data.imageUrl || data.url || data.output?.[0] || data.output;
+      if (!generatedUrl || typeof generatedUrl !== "string") {
+        throw new Error("No image URL returned from generator");
+      }
+
+      setAiImageUrl(generatedUrl);
+      if (typeof data.generationsRemaining === "number") {
+        setGenerationsRemaining(data.generationsRemaining);
+      } else {
+        setGenerationsRemaining((prev) => Math.max(0, prev - 1));
+      }
+
       setUnsavedAvatar(true);
+      toast.success("Avatar generated! Click 'Apply & Save Avatar' to use it.");
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : "Failed to generate avatar.";
@@ -370,38 +478,19 @@ export function GeneralSettings({
   };
 
   const handleSaveAvatar = async () => {
-    const urlToSave = aiImageUrl;
-    if (!urlToSave) return;
+    if (!aiImageUrl || isSavingAiAvatar) return;
 
-    setIsLoading(true);
+    setIsSavingAiAvatar(true);
     try {
-      const response = await fetch(
-        `/api/users/${userId}/generate/avatar/save`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ aiImageUrl: urlToSave, userId }),
-        },
-      );
-
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Failed to save AI avatar");
-
-      setImageUrl(urlToSave);
-      await updateAccountSettings(userId, {
-        image: urlToSave,
-        avatarUrl: urlToSave,
-      });
+      await persistAiAvatarToS3AndDb(aiImageUrl);
       toast.success("AI avatar saved as your profile picture!");
-      setUnsavedAvatar(false);
       router.refresh();
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : "Failed to save AI avatar.";
       toast.error(msg);
     } finally {
-      setIsLoading(false);
+      setIsSavingAiAvatar(false);
     }
   };
 
@@ -672,10 +761,10 @@ export function GeneralSettings({
           <div className="flex justify-end border-t border-slate-100 pt-4">
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isSavingProfile}
               className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-7 py-3.5 text-xs font-black text-white shadow-lg shadow-blue-500/25 transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:opacity-50 sm:text-sm"
             >
-              {isLoading ? (
+              {isSavingProfile ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>Saving Changes...</span>
@@ -718,16 +807,24 @@ export function GeneralSettings({
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-6">
+          {/* Left: Current Active Profile Avatar + File Upload */}
           <div className="flex flex-col items-center justify-center space-y-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-5 sm:p-6">
             <div className="relative flex aspect-square w-24 sm:w-28 items-center justify-center overflow-hidden rounded-3xl border-2 border-b-4 border-sky-300 bg-white shadow-md">
-              {imageUrl ? (
+              {imageUrl && !avatarImgBroken ? (
                 <img
                   src={imageUrl}
                   alt="Profile Avatar"
+                  onError={() => setAvatarImgBroken(true)}
                   className="h-full w-full object-cover"
                 />
               ) : (
                 <User className="h-12 w-12 text-slate-300" />
+              )}
+
+              {isUploadingPhoto && (
+                <div className="absolute inset-0 flex items-center justify-center bg-slate-900/50 backdrop-blur-2xs">
+                  <Loader2 className="h-6 w-6 animate-spin text-white" />
+                </div>
               )}
             </div>
 
@@ -735,20 +832,28 @@ export function GeneralSettings({
               <input
                 type="file"
                 id="profile-picture-input"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleFileChange}
+                disabled={isUploadingPhoto}
                 className="hidden"
               />
               <Label
                 htmlFor="profile-picture-input"
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-[3px] border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-700 shadow-2xs transition hover:border-sky-300 hover:bg-sky-50"
+                className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-b-[3px] border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-700 shadow-2xs transition hover:border-sky-300 hover:bg-sky-50 ${
+                  isUploadingPhoto ? "pointer-events-none opacity-60" : ""
+                }`}
               >
-                {isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                {isUploadingPhoto ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                    <span>Uploading...</span>
+                  </>
                 ) : (
-                  <Upload className="h-4 w-4 text-blue-600" />
+                  <>
+                    <Upload className="h-4 w-4 text-blue-600" />
+                    <span>Upload Photo</span>
+                  </>
                 )}
-                <span>Upload Photo</span>
               </Label>
               <p className="text-[11px] font-semibold text-slate-400">
                 JPG, PNG or WEBP (Max 5MB)
@@ -756,6 +861,7 @@ export function GeneralSettings({
             </div>
           </div>
 
+          {/* Right: AI Avatar Studio */}
           {showAvatarGenerator ? (
             <div className="relative flex flex-col gap-5 rounded-2xl border-2 border-indigo-100 bg-gradient-to-br from-indigo-50/50 via-white to-sky-50/30 p-4 sm:p-5 md:col-span-2 md:flex-row">
               <button
@@ -766,7 +872,7 @@ export function GeneralSettings({
                 <X className="h-4 w-4" />
               </button>
 
-              <div className="flex-1 space-y-4">
+              <div className="flex-1 space-y-3.5">
                 <div className="flex items-center gap-2 pr-8">
                   <span className="flex h-7 w-7 items-center justify-center rounded-xl border-b-2 border-indigo-800 bg-indigo-600 text-white">
                     <Wand2 className="h-3.5 w-3.5" />
@@ -779,7 +885,7 @@ export function GeneralSettings({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div className="space-y-1">
                     <Label className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
                       Type
@@ -787,12 +893,12 @@ export function GeneralSettings({
                     <select
                       value={avatarType}
                       onChange={(e) => setAvatarType(e.target.value)}
-                      className="h-9 w-full rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-900"
+                      className="h-9 w-full rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
                     >
-                      <option value="realistic_image">Realistic Photo</option>
                       <option value="digital_illustration">
-                        Digital Illustration
+                        3D / Digital Art
                       </option>
+                      <option value="realistic_image">Realistic Photo</option>
                     </select>
                   </div>
 
@@ -803,9 +909,9 @@ export function GeneralSettings({
                     <select
                       value={avatarStyle}
                       onChange={(e) => setAvatarStyle(e.target.value)}
-                      className="h-9 w-full rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-900"
+                      className="h-9 w-full rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
                     >
-                      <option value="default">Default</option>
+                      <option value="default">Pixar / Spoon 3D</option>
                       <option value="neon">Neon Glow</option>
                       <option value="cyberpunk">Cyberpunk</option>
                       <option value="low-poly">Low-Poly 3D</option>
@@ -813,15 +919,33 @@ export function GeneralSettings({
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
-                    Prompt Description
-                  </Label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-[10px] font-black tracking-wider text-slate-500 uppercase">
+                      Prompt Description
+                    </Label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next =
+                          QUICK_AVATAR_PROMPTS[
+                            Math.floor(
+                              Math.random() * QUICK_AVATAR_PROMPTS.length,
+                            )
+                          ];
+                        setAvatarDescription(next);
+                      }}
+                      className="inline-flex items-center gap-1 text-[10px] font-black text-indigo-600 hover:text-indigo-800"
+                    >
+                      <RefreshCw className="h-2.5 w-2.5" />
+                      <span>Inspire Me</span>
+                    </button>
+                  </div>
                   <Textarea
                     placeholder="e.g. A smiling French speaker wearing round glasses in a Parisian café..."
                     value={avatarDescription}
                     onChange={(e) => setAvatarDescription(e.target.value)}
-                    className="min-h-[80px] resize-none rounded-xl border-2 border-slate-200 bg-white text-xs font-medium"
+                    className="min-h-[76px] resize-none rounded-xl border-2 border-slate-200 bg-white text-xs font-medium focus:border-indigo-500"
                   />
                 </div>
 
@@ -829,7 +953,7 @@ export function GeneralSettings({
                   type="button"
                   onClick={handleGenerateAvatar}
                   disabled={isGenerating || generationsRemaining <= 0}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-indigo-800 bg-indigo-600 py-3 text-xs font-black text-white shadow-md transition hover:bg-indigo-500 disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-indigo-800 bg-indigo-600 py-3 text-xs font-black text-white shadow-md transition hover:bg-indigo-500 active:translate-y-0.5 active:border-b-0 disabled:opacity-50"
                 >
                   {isGenerating ? (
                     <>
@@ -839,15 +963,25 @@ export function GeneralSettings({
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4" />
-                      <span>Create AI Avatar</span>
+                      <span>
+                        {aiImageUrl ? "Generate Another" : "Create AI Avatar"}
+                      </span>
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-4 md:w-44">
-                <div className="relative flex aspect-square w-24 items-center justify-center overflow-hidden rounded-2xl border-2 border-indigo-200 bg-slate-50 shadow-inner">
-                  {aiImageUrl ? (
+              {/* AI Preview + Save Column */}
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-4 md:w-48">
+                <div className="relative flex aspect-square w-28 items-center justify-center overflow-hidden rounded-2xl border-2 border-indigo-200 bg-slate-50 shadow-inner">
+                  {isGenerating ? (
+                    <div className="flex flex-col items-center gap-1.5 text-indigo-500">
+                      <Loader2 className="h-6 w-6 animate-spin" />
+                      <span className="text-[10px] font-black uppercase">
+                        Painting...
+                      </span>
+                    </div>
+                  ) : aiImageUrl ? (
                     <img
                       src={aiImageUrl}
                       alt="AI Preview"
@@ -859,22 +993,40 @@ export function GeneralSettings({
                 </div>
 
                 <span className="mt-2 text-[11px] font-bold text-slate-400">
-                  {aiImageUrl ? "Generated Result" : "Preview"}
+                  {aiImageUrl
+                    ? unsavedAvatar
+                      ? "Unsaved Preview"
+                      : "Applied ✓"
+                    : "Preview"}
                 </span>
 
-                {aiImageUrl && unsavedAvatar && (
+                {aiImageUrl && (
                   <button
                     type="button"
                     onClick={handleSaveAvatar}
-                    disabled={isLoading}
-                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-b-2 border-emerald-700 bg-emerald-500 py-2 text-xs font-black text-white transition hover:bg-emerald-600"
+                    disabled={isSavingAiAvatar || !unsavedAvatar}
+                    className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-b-[3px] py-2.5 px-3 text-xs font-black text-white transition active:translate-y-0.5 active:border-b-0 ${
+                      unsavedAvatar
+                        ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 shadow-sm hover:brightness-105"
+                        : "cursor-default border-slate-200 bg-slate-100 text-slate-400"
+                    }`}
                   >
-                    {isLoading ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
+                    {isSavingAiAvatar ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : unsavedAvatar ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Apply &amp; Save Avatar</span>
+                      </>
                     ) : (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Active Avatar</span>
+                      </>
                     )}
-                    <span>Use This Avatar</span>
                   </button>
                 )}
               </div>
