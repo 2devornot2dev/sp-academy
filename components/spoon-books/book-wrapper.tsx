@@ -24,6 +24,8 @@ import {
   Headphones,
   Music,
   Loader2,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { useSprite } from "@/context/sprite-context";
 import { usePronunciation } from "@/context/pronunciation-context";
@@ -131,6 +133,30 @@ function parseAzurePronunciation(rawResult: any): PagePronResult | null {
   return { overallScore: overall, wordScores };
 }
 
+/**
+ * Automatically detects when a phone is rotated into landscape (short viewport height).
+ */
+function useIsMobileLandscape(): boolean {
+  const [isMobileLandscape, setIsMobileLandscape] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia(
+      "(orientation: landscape) and (max-height: 540px)",
+    );
+    const update = () => setIsMobileLandscape(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    window.addEventListener("resize", update);
+    return () => {
+      mq.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  return isMobileLandscape;
+}
+
 export interface BookWrapperProps {
   book: SpoonBookWebhookPayload & {
     id: string;
@@ -174,10 +200,58 @@ export function BookWrapper({
     cancelAssessment,
   } = usePronunciation();
 
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ambientAudioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const sequenceCancelledRef = useRef<boolean>(false);
+
+  // IMMERSIVE LANDSCAPE & FULLSCREEN STATE
+  const isMobileLandscape = useIsMobileLandscape();
+  const [manualCinemaMode, setManualCinemaMode] = useState(false);
+  const [showHudInCinema, setShowHudInCinema] = useState(true);
+  const [showVocabPopover, setShowVocabPopover] = useState(false);
+
+  // True whenever phone is rotated to landscape OR user clicked Fullscreen Cinema
+  const isImmersiveCinema = isMobileLandscape || manualCinemaMode;
+
+  // Lock body scroll when in fixed full-viewport cinema takeover
+  useEffect(() => {
+    if (!isImmersiveCinema) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isImmersiveCinema]);
+
+  // Sync manualCinemaMode if user presses ESC to exit native Fullscreen
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setManualCinemaMode(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const toggleCinemaFullscreen = useCallback(async () => {
+    playSfx("tap");
+    const next = !manualCinemaMode;
+    setManualCinemaMode(next);
+    setShowHudInCinema(true);
+
+    try {
+      if (next && wrapperRef.current?.requestFullscreen) {
+        await wrapperRef.current.requestFullscreen();
+      } else if (!next && document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // iOS Safari doesn't support requestFullscreen on div — fixed inset-0 handles it seamlessly!
+    }
+  }, [manualCinemaMode]);
 
   // 1. LANGUAGE SELECTION
   const defaultLang = profile?.targetLanguage || "fr-FR";
@@ -268,17 +342,16 @@ export function BookWrapper({
   const cameraMotion =
     CAMERA_MOTIONS[(Math.max(1, currentPage) - 1) % CAMERA_MOTIONS.length];
 
-  const AMBIENT_VOLUME = 0.56; // while the page is idle / being read silently
-  const AMBIENT_VOLUME_DUCKED = 0.28; // while narration or mic recording is active
+  const AMBIENT_VOLUME = 0.56;
+  const AMBIENT_VOLUME_DUCKED = 0.28;
 
-  // 1. Where the audio element is created
   useEffect(() => {
     preloadSfx();
 
     const bg = new Audio("/sfx/book-ambient.mp3");
     bg.loop = true;
     bg.preload = "auto";
-    bg.volume = AMBIENT_VOLUME; // was 0.1
+    bg.volume = AMBIENT_VOLUME;
     ambientAudioRef.current = bg;
 
     return () => {
@@ -305,8 +378,7 @@ export function BookWrapper({
       return;
     }
 
-    // 2. In the play/pause effect
-    bg.volume = isAudioActive ? AMBIENT_VOLUME_DUCKED : AMBIENT_VOLUME; // was 0.04 : 0.1
+    bg.volume = isAudioActive ? AMBIENT_VOLUME_DUCKED : AMBIENT_VOLUME;
     if (bg.paused) {
       void bg.play().catch(() => {});
     }
@@ -608,6 +680,7 @@ export function BookWrapper({
     setRecordingTarget(null);
     setCheckpointPronResult(null);
     setActiveVocab(null);
+    setShowVocabPopover(false);
     setSelectedOption(null);
     setEmojiBurstKey(0);
 
@@ -665,9 +738,8 @@ export function BookWrapper({
     const nextPage = currentPage + 1;
     playSfx(nextPage === outroPage ? "victory" : "tap");
 
-    // 3. In handleNextPage
     if (isMusicEnabled && !isAudioMuted && ambientAudioRef.current?.paused) {
-      ambientAudioRef.current.volume = AMBIENT_VOLUME; // was 0.1
+      ambientAudioRef.current.volume = AMBIENT_VOLUME;
       void ambientAudioRef.current.play().catch(() => {});
     }
 
@@ -695,6 +767,14 @@ export function BookWrapper({
     nextSet.add(currentPage);
     setCompletedCheckpoints(nextSet);
     syncProgress(currentPage, nextSet);
+  };
+
+  const handleExitBook = () => {
+    ambientAudioRef.current?.pause();
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    onBackToLibrary();
   };
 
   const isCurrentPageSolved = completedCheckpoints.has(currentPage);
@@ -730,8 +810,793 @@ export function BookWrapper({
 
   let runningFlatWordIdx = 0;
 
+  // =========================================================================
+  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
+  // Automatically activates on Mobile Landscape OR when Fullscreen is toggled!
+  // Covers Dashboard Topbar completely via `fixed inset-0 z-[60]`.
+  // =========================================================================
+  if (isImmersiveCinema) {
+    return (
+      <div
+        ref={wrapperRef}
+        className="fixed inset-0 z-[60] flex h-dvh w-dvw flex-col overflow-hidden bg-slate-950 text-white select-none"
+      >
+        <AnimatePresence mode="wait">
+          {currentPage === 0 ? (
+            /* ================= LANDSCAPE COVER ================= */
+            <motion.div
+              key="cinema-intro"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="relative flex h-full w-full items-end"
+            >
+              {/* Full-bleed cover media */}
+              <div className="absolute inset-0">
+                {book.mediaUrls?.introVideoUrl ? (
+                  <video
+                    src={book.mediaUrls.introVideoUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <motion.img
+                    src={
+                      book.mediaUrls?.coverImageUrl || book.characterAvatarUrl
+                    }
+                    alt={currentTranslation?.title}
+                    animate={{ scale: [1.0, 1.06] }}
+                    transition={{
+                      duration: 14,
+                      repeat: Infinity,
+                      repeatType: "reverse",
+                      ease: "easeInOut",
+                    }}
+                    className="h-full w-full object-cover"
+                  />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-black/30" />
+              </div>
+
+              {/* Floating Back + Exit Fullscreen */}
+              <div className="absolute inset-x-4 top-3 z-20 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleExitBook}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Bookshelf</span>
+                </button>
+
+                {!isMobileLandscape && (
+                  <button
+                    type="button"
+                    onClick={toggleCinemaFullscreen}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
+                  >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span>Exit Cinema</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Bottom Horizontal Cover Content */}
+              <div className="relative z-10 flex w-full items-end justify-between gap-4 px-5 pb-4 pt-12 sm:px-8 sm:pb-6">
+                <div className="min-w-0 max-w-lg">
+                  <div className="mb-1.5 flex items-center gap-1.5">
+                    <span className="rounded-md bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
+                      {book.levelBand}
+                    </span>
+                    <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white capitalize backdrop-blur-md">
+                      {book.genre}
+                    </span>
+                  </div>
+                  <h1 className="truncate text-xl font-black tracking-tight sm:text-3xl">
+                    {currentTranslation?.title}
+                  </h1>
+                  <p className="mt-1 line-clamp-2 text-xs font-medium text-white/85 sm:text-sm">
+                    {currentTranslation?.synopsis}
+                  </p>
+                </div>
+
+                {/* Compact Mode Switch + Start Button */}
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <div className="flex items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
+                    <button
+                      type="button"
+                      onClick={() => setReadingMode("read")}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                        readingMode === "read"
+                          ? "bg-emerald-400 text-slate-950"
+                          : "text-white/75"
+                      }`}
+                    >
+                      <Mic className="h-3 w-3" />
+                      <span>Read</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReadingMode("listen")}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                        readingMode === "listen"
+                          ? "bg-sky-400 text-slate-950"
+                          : "text-white/75"
+                      }`}
+                    >
+                      <Headphones className="h-3 w-3" />
+                      <span>Listen</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleNextPage}
+                    className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-2.5 text-xs font-black text-white shadow-xl sm:text-sm"
+                  >
+                    {readingMode === "read" ? (
+                      <Mic className="h-4 w-4" />
+                    ) : (
+                      <Play className="h-4 w-4 fill-current" />
+                    )}
+                    <span>Start Story</span>
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          ) : currentPage >= 1 && currentPage <= totalPages ? (
+            /* ================= LANDSCAPE IMMERSIVE STORY PAGE ================= */
+            <motion.div
+              key={`cinema-page-${currentPage}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="relative h-full w-full overflow-hidden"
+            >
+              {/* 100% FULL-BLEED KEN BURNS ARTWORK (Tap anywhere to toggle Top HUD!) */}
+              <div
+                onClick={() => setShowHudInCinema((prev) => !prev)}
+                className="absolute inset-0 cursor-pointer"
+              >
+                <motion.img
+                  key={`cinema-art-${currentPage}-${activePageImageUrl}`}
+                  src={activePageImageUrl}
+                  alt={`Page ${currentPage}`}
+                  animate={cameraMotion}
+                  transition={{
+                    duration: 16,
+                    repeat: Infinity,
+                    repeatType: "reverse",
+                    ease: "easeInOut",
+                  }}
+                  className="h-full w-full object-cover will-change-transform"
+                />
+
+                {/* Top & Bottom Cinema Vignettes */}
+                <div
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent transition-opacity duration-300 ${
+                    showHudInCinema ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%] bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent" />
+              </div>
+
+              {/* FLOATING TOP CINEMA HUD (Auto-hideable on tap) */}
+              <div
+                className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-3 transition-all duration-250 ${
+                  showHudInCinema
+                    ? "translate-y-0 opacity-100"
+                    : "-translate-y-full opacity-0 pointer-events-none"
+                }`}
+              >
+                {/* Left: Exit + Page Indicator */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExitBook}
+                    className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-black/55 px-2.5 py-1.5 text-[11px] font-black text-white backdrop-blur-md hover:bg-black/80"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Bookshelf</span>
+                  </button>
+
+                  <span className="rounded-xl border border-white/15 bg-black/55 px-2.5 py-1.5 text-[11px] font-black text-white backdrop-blur-md">
+                    {currentPage}/{totalPages}
+                  </span>
+
+                  {currentPagePron && (
+                    <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/40 bg-emerald-950/80 px-2.5 py-1.5 text-[11px] font-black text-emerald-300 backdrop-blur-md">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {currentPagePron.overallScore}%
+                    </span>
+                  )}
+                </div>
+
+                {/* Center: Ultra-slim progress dots */}
+                <div className="hidden items-center gap-1 sm:flex">
+                  {Array.from({ length: totalPages }).map((_, idx) => {
+                    const pNum = idx + 1;
+                    const isCurrent = currentPage === pNum;
+                    const isDone = completedCheckpoints.has(pNum);
+                    return (
+                      <div
+                        key={pNum}
+                        className={`h-1.5 rounded-full transition-all ${
+                          isCurrent
+                            ? "w-6 bg-emerald-400"
+                            : isDone
+                              ? "w-2 bg-emerald-400/70"
+                              : "w-1.5 bg-white/30"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Right: Compact Glass Controls */}
+                <div className="flex items-center gap-1.5">
+                  {/* Read/Listen Mode Switch */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReadingMode((m) => (m === "read" ? "listen" : "read"))
+                    }
+                    className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-black text-white backdrop-blur-md ${
+                      readingMode === "read"
+                        ? "bg-emerald-500/90"
+                        : "bg-blue-600/90"
+                    }`}
+                  >
+                    {readingMode === "read" ? (
+                      <>
+                        <Mic className="h-3 w-3" />
+                        <span>Read</span>
+                      </>
+                    ) : (
+                      <>
+                        <Headphones className="h-3 w-3" />
+                        <span>Listen</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Vocab Spotlight Popover Toggle */}
+                  {(activePageContent?.definitions?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSfx("tap");
+                        setShowVocabPopover((v) => !v);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-black backdrop-blur-md transition ${
+                        showVocabPopover
+                          ? "border-emerald-400 bg-emerald-500 text-slate-950"
+                          : "border-white/20 bg-black/55 text-emerald-300"
+                      }`}
+                    >
+                      <BookOpenCheck className="h-3.5 w-3.5" />
+                      <span>Words</span>
+                    </button>
+                  )}
+
+                  {/* Checkpoint Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx("tap");
+                      setIsCheckpointDrawerOpen(true);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-xl border-b-2 px-2.5 py-1.5 text-[11px] font-black shadow-md ${
+                      isCurrentPageSolved
+                        ? "border-emerald-700 bg-emerald-500 text-white"
+                        : "border-orange-700 bg-amber-400 text-slate-950"
+                    }`}
+                  >
+                    {isCurrentPageSolved ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    <span>{isCurrentPageSolved ? "Solved" : "Quiz"}</span>
+                  </button>
+
+                  {/* EN Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setShowTranslations((prev) => !prev)}
+                    className="rounded-xl border border-white/20 bg-black/55 px-2 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-md"
+                  >
+                    {showTranslations ? "EN" : "EN off"}
+                  </button>
+
+                  {/* Music & Mute */}
+                  <button
+                    type="button"
+                    onClick={() => setIsMusicEnabled((p) => !p)}
+                    className={`rounded-xl border border-white/15 p-1.5 backdrop-blur-md ${
+                      isMusicEnabled
+                        ? "bg-indigo-500/70 text-white"
+                        : "bg-black/55 text-white/45"
+                    }`}
+                  >
+                    <Music className="h-3.5 w-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAudioMuted((p) => !p)}
+                    className="rounded-xl border border-white/15 bg-black/55 p-1.5 text-white backdrop-blur-md"
+                  >
+                    {isAudioMuted ? (
+                      <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+                    )}
+                  </button>
+
+                  {!isMobileLandscape && (
+                    <button
+                      type="button"
+                      onClick={toggleCinemaFullscreen}
+                      className="rounded-xl border border-white/20 bg-black/55 p-1.5 text-white backdrop-blur-md hover:bg-black/80"
+                      title="Exit Cinema Fullscreen"
+                    >
+                      <Minimize2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* OPTIONAL FLOATING VOCAB STRIP (Appears cleanly above subtitles when tapped) */}
+              <AnimatePresence>
+                {(showVocabPopover || activeVocab) &&
+                  (activePageContent?.definitions?.length ?? 0) > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      className="absolute inset-x-3 top-12 z-20 flex items-center justify-center sm:top-14"
+                    >
+                      <div className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/20 bg-slate-950/85 px-2.5 py-1.5 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {activePageContent?.definitions?.map((defn, idx) => {
+                          const isSelected = activeVocab?.word === defn.word;
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => handleTapVocab(defn)}
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-black transition ${
+                                isSelected
+                                  ? "bg-sky-500 text-white"
+                                  : "bg-white/10 text-white hover:bg-white/20"
+                              }`}
+                            >
+                              <Volume2 className="h-3 w-3 text-sky-300" />
+                              <span>{defn.word}</span>
+                              <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                                {defn.translation}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowVocabPopover(false);
+                            setActiveVocab(null);
+                          }}
+                          className="ml-1 rounded-full bg-white/10 p-1 text-white/70 hover:bg-white/20"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+              </AnimatePresence>
+
+              {/* BOTTOM CINEMA SUBTITLE + INLINE NAVIGATION DOCK */}
+              <div className="absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 px-4 pb-3 pt-6 sm:px-7 sm:pb-5">
+                {/* Left Action Cluster: Prev + Mic + Play */}
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrevPage}
+                    className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/20 bg-black/55 text-white backdrop-blur-md transition active:scale-95"
+                    title="Previous Page"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+
+                  {readingMode === "read" && (
+                    <button
+                      type="button"
+                      onClick={handleReadPageAloud}
+                      className={`flex h-11 w-11 items-center justify-center rounded-2xl border-b-4 shadow-xl transition active:translate-y-0.5 active:border-b-0 ${
+                        recordingTarget === "page" && pronStatus === "listening"
+                          ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
+                          : recordingTarget === "page" &&
+                              pronStatus === "analyzing"
+                            ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
+                            : "border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
+                      }`}
+                      title="Tap and read out loud"
+                    >
+                      {recordingTarget === "page" &&
+                      pronStatus === "analyzing" ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <Mic className="h-5 w-5" />
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handlePlayAllSentences}
+                    disabled={isPlayDisabled}
+                    className={`flex h-11 w-11 items-center justify-center rounded-2xl border-b-4 shadow-xl transition ${
+                      isPlayDisabled
+                        ? "cursor-not-allowed border-slate-700 bg-slate-800/80 text-slate-500"
+                        : isPlayingPage
+                          ? "border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
+                          : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
+                    }`}
+                    title={
+                      isPlayDisabled
+                        ? "Read aloud first to unlock narrator"
+                        : "Play narrator"
+                    }
+                  >
+                    {isPlayingPage ? (
+                      <Square className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Play className="ml-0.5 h-5 w-5 fill-current" />
+                    )}
+                  </button>
+                </div>
+
+                {/* Center Cinema Subtitles */}
+                <div className="min-w-0 flex-1 text-center">
+                  {readingMode === "read" &&
+                    !hasReadCurrentPageAloud &&
+                    pronStatus === "idle" && (
+                      <p className="mb-1 text-[10px] font-black tracking-wider text-emerald-300 uppercase drop-shadow">
+                        🎙️ Tap Mic &amp; read out loud to continue
+                      </p>
+                    )}
+
+                  {recordingTarget === "page" && pronStatus !== "idle" && (
+                    <p className="mb-1 text-[10px] font-black tracking-wider text-amber-300 uppercase drop-shadow">
+                      {pronStatus === "listening"
+                        ? "🎙️ Listening... Tap mic when finished"
+                        : "✨ Highlighting pronunciation..."}
+                    </p>
+                  )}
+
+                  <div className="text-base leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-xl md:text-2xl">
+                    {activePageContent?.sentences.map((sent, sIdx) => {
+                      const isSentenceActive = activeSentenceIdx === sIdx;
+                      const words = sent.textTarget.trim().split(/\s+/);
+
+                      return (
+                        <span
+                          key={sent.sentenceIndex ?? sIdx}
+                          onClick={() => handleTapSentence(sIdx, sent)}
+                          className={`mr-2 inline rounded-lg px-0.5 py-0.5 transition-opacity ${
+                            isPlayDisabled ? "cursor-default" : "cursor-pointer"
+                          } ${
+                            activeSentenceIdx !== null && !isSentenceActive
+                              ? "opacity-65"
+                              : "opacity-100"
+                          }`}
+                        >
+                          {words.map((wordToken, wIdx) => {
+                            const flatIdx = runningFlatWordIdx++;
+                            const isWordHighlighted =
+                              isSentenceActive && activeWordIdx === wIdx;
+                            const cleanToken = wordToken
+                              .toLowerCase()
+                              .replace(/[.,!?'"«»]/g, "");
+                            const matchedDefn = pageVocabSet.get(cleanToken);
+                            const pronClass = getWordPronClass(
+                              wordToken,
+                              flatIdx,
+                            );
+
+                            return (
+                              <span
+                                key={wIdx}
+                                onClick={(e) => {
+                                  if (matchedDefn) {
+                                    e.stopPropagation();
+                                    handleTapVocab(matchedDefn);
+                                  }
+                                }}
+                                className={`mr-1 inline-block rounded-lg px-1 py-0.5 transition-all duration-150 ${
+                                  isWordHighlighted
+                                    ? "-translate-y-0.5 scale-105 bg-amber-300 text-slate-950 shadow-[0_0_20px_rgba(252,211,77,0.75)]"
+                                    : pronClass
+                                      ? pronClass
+                                      : matchedDefn
+                                        ? "text-emerald-300 underline decoration-emerald-400 decoration-2 underline-offset-4"
+                                        : ""
+                                }`}
+                              >
+                                {wordToken}
+                              </span>
+                            );
+                          })}
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  {showTranslations && (
+                    <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)] sm:text-sm">
+                      {activePageContent?.sentences
+                        .map((s) => s.textNative)
+                        .join(" ")}
+                    </p>
+                  )}
+                </div>
+
+                {/* Right Action: Next Page / Read Gate / Checkpoint Gate */}
+                <div className="shrink-0">
+                  {isCurrentPageGated ? (
+                    readingMode === "read" ? (
+                      <button
+                        type="button"
+                        onClick={handleReadPageAloud}
+                        className={`inline-flex h-11 items-center gap-1.5 rounded-2xl border-b-4 px-4 text-xs font-black shadow-xl active:translate-y-0.5 active:border-b-0 ${
+                          recordingTarget === "page" &&
+                          pronStatus === "listening"
+                            ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
+                            : "border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
+                        }`}
+                      >
+                        <Mic className="h-4 w-4 shrink-0" />
+                        <span>
+                          {recordingTarget === "page" &&
+                          pronStatus === "listening"
+                            ? "Done"
+                            : "Read"}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSfx("tap");
+                          setIsCheckpointDrawerOpen(true);
+                        }}
+                        className="inline-flex h-11 items-center gap-1.5 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 text-xs font-black text-slate-950 shadow-xl active:translate-y-0.5 active:border-b-0"
+                      >
+                        <HelpCircle className="h-4 w-4 shrink-0" />
+                        <span>Quiz</span>
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleNextPage}
+                      className="inline-flex h-11 items-center gap-1 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-4 text-xs font-black text-white shadow-xl active:translate-y-0.5 active:border-b-0"
+                    >
+                      <span>{currentPage === totalPages ? "Finish" : "Next"}</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          ) : (
+            /* ================= LANDSCAPE OUTRO ================= */
+            <motion.div
+              key="cinema-outro"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex h-full w-full items-center justify-center p-4"
+            >
+              <div className="flex w-full max-w-lg items-center gap-5 rounded-3xl border-2 border-b-[5px] border-slate-700 bg-slate-900/95 p-5 shadow-2xl">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-xl font-black text-slate-950 shadow-lg">
+                  {totalPages}/{totalPages}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xl font-black text-white">
+                    Story Completed! 🏆
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-300">
+                    You finished{" "}
+                    <span className="font-bold text-sky-400">
+                      {currentTranslation?.title}
+                    </span>
+                    .
+                  </p>
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSfx("tap");
+                        setCurrentPage(1);
+                        setCompletedCheckpoints(new Set());
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-black text-white hover:bg-white/20"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Read Again</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExitBook}
+                      className="inline-flex items-center gap-1.5 rounded-xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-4 py-2 text-xs font-black text-white"
+                    >
+                      <span>Bookshelf</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* CHECKPOINT DRAWER INSIDE CINEMA LAYER (z-[70] so it sits above fixed cinema!) */}
+        <AnimatePresence>
+          {isCheckpointDrawerOpen && activePageContent?.checkpoint && (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsCheckpointDrawerOpen(false)}
+                className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs"
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 16, scale: 0.98 }}
+                className="fixed inset-x-4 top-3 bottom-3 z-[80] mx-auto my-auto flex max-h-[92dvh] w-auto max-w-xl flex-col overflow-y-auto rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-4 text-slate-900 shadow-2xl sm:p-6"
+              >
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-black text-blue-700 uppercase">
+                      <Sparkles className="h-3 w-3" />
+                      Page {currentPage} Challenge
+                    </span>
+                    <h3 className="mt-1 text-sm font-extrabold text-slate-900 sm:text-base">
+                      {activePageContent.checkpoint.questionNative}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCheckpointDrawerOpen(false)}
+                    className="rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {activePageContent.checkpoint.type === "multiple_choice" &&
+                shuffledOptions.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {shuffledOptions.map((opt, i) => {
+                      const isSelected = selectedOption?.text === opt.text;
+                      const isCorrectSelection = isSelected && opt.isCorrect;
+                      const isWrongSelection = isSelected && !opt.isCorrect;
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => {
+                            setSelectedOption(opt);
+                            if (opt.isCorrect) {
+                              playSfx("correct");
+                              setEmojiBurstKey((prev) => prev + 1);
+                              handleCompleteCurrentCheckpoint();
+                            } else {
+                              playSfx("wrong");
+                              setWrongShakeKey((prev) => prev + 1);
+                            }
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-2xl border-2 border-b-4 px-3.5 py-2.5 text-left text-xs font-black transition ${
+                            isCorrectSelection
+                              ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
+                              : isWrongSelection
+                                ? "border-rose-400 bg-rose-50 text-rose-900"
+                                : "border-slate-200 bg-white text-slate-800 hover:border-sky-300"
+                          }`}
+                        >
+                          <span>{opt.text}</span>
+                          <span className="shrink-0 text-xs">
+                            {isCorrectSelection
+                              ? "✓"
+                              : isWrongSelection
+                                ? "✗"
+                                : String.fromCharCode(65 + i)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="rounded-2xl bg-sky-50 p-3 text-center">
+                      <p className="text-base font-black text-sky-900">
+                        {
+                          activePageContent.checkpoint.speakChallenge
+                            ?.targetPhrase
+                        }
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCheckpointSpeak}
+                      className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 py-3 text-xs font-black text-white ${
+                        recordingTarget === "checkpoint" &&
+                        pronStatus === "listening"
+                          ? "animate-pulse border-rose-800 bg-rose-500"
+                          : isCurrentPageSolved
+                            ? "border-emerald-700 bg-emerald-500"
+                            : "border-blue-800 bg-blue-600"
+                      }`}
+                    >
+                      <Mic className="h-4 w-4" />
+                      <span>
+                        {recordingTarget === "checkpoint" &&
+                        pronStatus === "listening"
+                          ? "Listening... Tap when done"
+                          : isCurrentPageSolved
+                            ? "Great Job Reading! 🎉"
+                            : "Tap & Read Phrase Out Loud"}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5">
+                  <p className="flex-1 text-xs font-semibold text-slate-600">
+                    {selectedOption
+                      ? `${selectedOption.isCorrect ? "🎉 Spot on! " : "💡 Hint: "}${selectedOption.spriteReaction}`
+                      : isCurrentPageSolved
+                        ? "🎉 Ready for the next page!"
+                        : "Complete the challenge to continue..."}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!isCurrentPageSolved}
+                    onClick={handleNextPage}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-4 py-2 text-xs font-black ${
+                      isCurrentPageSolved
+                        ? "border-b-4 border-emerald-700 bg-emerald-500 text-white"
+                        : "bg-slate-200 text-slate-400"
+                    }`}
+                  >
+                    <span>
+                      {currentPage === totalPages ? "Finish" : "Next"}
+                    </span>
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // STANDARD PORTRAIT & DESKTOP VIEW (With Cinema Fullscreen Button in Header)
+  // =========================================================================
   return (
-    <div className="relative flex min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full flex-col overflow-x-hidden animate-bg text-slate-900">
+    <div
+      ref={wrapperRef}
+      className="relative flex min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full flex-col overflow-x-hidden animate-bg text-slate-900"
+    >
       {/* DYNAMIC AMBILIGHT CINEMA BACKDROP */}
       {ambientBackdropUrl && (
         <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -745,16 +1610,11 @@ export function BookWrapper({
         </div>
       )}
 
-      {/* =====================================================================
-          1. 3D TACTILE HEADER BAR (Compact on mobile so nothing clips off right)
-          ===================================================================== */}
+      {/* 1. 3D TACTILE HEADER BAR */}
       <header className="sticky top-0 z-20 flex h-12 sm:h-14 w-full items-center justify-between gap-2 border-b border-slate-200/70 bg-white/90 px-2.5 backdrop-blur-md sm:px-8">
         <button
           type="button"
-          onClick={() => {
-            ambientAudioRef.current?.pause();
-            onBackToLibrary();
-          }}
+          onClick={handleExitBook}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-1.5 sm:px-3.5 text-xs font-black text-slate-700 transition hover:border-sky-300 active:translate-y-0.5 active:border-b-0"
           title="Back to Bookshelf"
         >
@@ -915,16 +1775,23 @@ export function BookWrapper({
               <Volume2 className="h-4 w-4 text-blue-600" />
             )}
           </button>
+
+          {/* Cinema Fullscreen Toggle (Works on iPad / Desktop / Portrait Mobile too!) */}
+          <button
+            type="button"
+            onClick={toggleCinemaFullscreen}
+            className="rounded-xl bg-slate-100 p-1.5 sm:p-2 text-slate-700 transition hover:bg-slate-200"
+            title="Immersive Cinema Mode"
+          >
+            <Maximize2 className="h-4 w-4 text-slate-700" />
+          </button>
         </div>
       </header>
 
-      {/* =====================================================================
-          2. MAIN CINEMA STORYBOOK STAGE
-          ===================================================================== */}
+      {/* 2. MAIN CINEMA STORYBOOK STAGE */}
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-3 py-3 sm:px-6">
         <AnimatePresence mode="wait">
           {currentPage === 0 ? (
-            /* ================= PAGE 0: CINEMATIC COVER (Stacks cleanly on mobile!) ================= */
             <motion.div
               key="book-intro"
               initial={{ opacity: 0, scale: 0.98 }}
@@ -933,7 +1800,6 @@ export function BookWrapper({
               className="relative w-full overflow-hidden rounded-3xl sm:rounded-[2.25rem] border-2 border-b-[6px] border-slate-900 bg-slate-950 shadow-2xl"
             >
               <div className="relative w-full bg-slate-950 sm:aspect-[16/9] sm:min-h-[440px]">
-                {/* Cover Art / Intro Video: 16:10 hero on mobile, full bleed on sm+ */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
                   {book.mediaUrls?.introVideoUrl ? (
                     <video
@@ -963,7 +1829,6 @@ export function BookWrapper({
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-black/30 to-transparent sm:from-black/95 sm:via-black/45" />
                 </div>
 
-                {/* Cover Content: stacked below art on mobile, overlaid at bottom on sm+ */}
                 <div className="relative -mt-6 flex flex-col items-start justify-end px-4 pt-2 pb-5 text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0 sm:p-10">
                   <div className="mb-2.5 flex items-center gap-2">
                     <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 sm:px-3 sm:py-1 text-[10px] sm:text-[11px] font-black tracking-wide text-slate-950 uppercase">
@@ -981,7 +1846,6 @@ export function BookWrapper({
                     {currentTranslation?.synopsis}
                   </p>
 
-                  {/* CHOOSE HOW TO EXPERIENCE THIS STORY */}
                   <div className="mt-4 sm:mt-5 grid w-full max-w-xl grid-cols-1 gap-2 sm:gap-2.5 sm:grid-cols-2">
                     <button
                       type="button"
@@ -1074,7 +1938,6 @@ export function BookWrapper({
               </div>
             </motion.div>
           ) : currentPage >= 1 && currentPage <= totalPages ? (
-            /* ================= PAGES 1..N: CLEAN STACK ON MOBILE, CINEMA OVERLAY ON DESKTOP ================= */
             <motion.div
               key={`page-${currentPage}`}
               initial={{ opacity: 0, y: 12, scale: 0.99 }}
@@ -1084,7 +1947,6 @@ export function BookWrapper({
               className="flex w-full flex-col gap-3"
             >
               <div className="relative w-full overflow-hidden rounded-3xl sm:rounded-[2.25rem] border-2 border-b-[6px] border-slate-900/90 bg-slate-950 shadow-2xl sm:aspect-[16/9]">
-                {/* Illustration Area: unobstructed 16:10 on mobile, full bleed on sm+ */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
                   <motion.img
                     key={`art-${currentPage}-${activePageImageUrl}`}
@@ -1109,7 +1971,6 @@ export function BookWrapper({
                     }`}
                   />
 
-                  {/* Top Badges inside Illustration */}
                   <div className="absolute inset-x-3 top-3 sm:inset-x-4 sm:top-4 z-10 flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-1 sm:px-3.5 text-[11px] sm:text-xs font-black text-white shadow-sm backdrop-blur-md">
@@ -1154,10 +2015,8 @@ export function BookWrapper({
                   </div>
                 </div>
 
-                {/* CINEMA SUBTITLE STAGE: Cleanly stacked below art on mobile, overlaid on sm+ */}
                 <div className="relative z-10 flex flex-col gap-3 bg-slate-950 px-4 pt-2 pb-4 sm:absolute sm:inset-x-7 sm:bottom-5 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:bg-transparent sm:p-0">
                   <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center gap-3">
-                    {/* Controls Row on mobile (stays side-by-side with text on sm+) */}
                     <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
                       <div className="flex items-center gap-2">
                         {readingMode === "read" && (
@@ -1218,7 +2077,6 @@ export function BookWrapper({
                         )}
                       </div>
 
-                      {/* Hide EN button moves into controls row on mobile */}
                       <button
                         type="button"
                         onClick={() => setShowTranslations((prev) => !prev)}
@@ -1316,7 +2174,6 @@ export function BookWrapper({
                     </div>
                   </div>
 
-                  {/* Desktop Hide EN button */}
                   <button
                     type="button"
                     onClick={() => setShowTranslations((prev) => !prev)}
@@ -1327,7 +2184,6 @@ export function BookWrapper({
                 </div>
               </div>
 
-              {/* BOTTOM BAR: WORD SPOTLIGHT + PAGE NAVIGATION */}
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white/95 px-3.5 py-3 sm:px-4 shadow-md backdrop-blur-md">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-[11px] font-black tracking-wide text-emerald-800 uppercase">
@@ -1438,7 +2294,6 @@ export function BookWrapper({
               </div>
             </motion.div>
           ) : (
-            /* ================= OUTRO: 3D COMPLETION CARD ================= */
             <motion.div
               key="book-outro"
               initial={{ opacity: 0, scale: 0.96 }}
@@ -1479,10 +2334,7 @@ export function BookWrapper({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    ambientAudioRef.current?.pause();
-                    onBackToLibrary();
-                  }}
+                  onClick={handleExitBook}
                   className="w-full rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 py-3.5 text-xs font-black text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
                 >
                   Back to Bookshelf
@@ -1493,9 +2345,7 @@ export function BookWrapper({
         </AnimatePresence>
       </main>
 
-      {/* =====================================================================
-          3. CHECKPOINT DRAWER (Zero Score Punishment on Speak Challenges)
-          ===================================================================== */}
+      {/* 3. CHECKPOINT DRAWER (Portrait & Desktop) */}
       <AnimatePresence>
         {isCheckpointDrawerOpen && activePageContent?.checkpoint && (
           <>

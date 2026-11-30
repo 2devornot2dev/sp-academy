@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -75,12 +75,37 @@ function VocabBridgeContent({
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [isFinishing, setIsFinishing] = useState(false);
+  const stageCardRef = useRef<HTMLDivElement>(null);
 
   const { syncCart } = useMatrix();
 
   useEffect(() => {
     preloadSfx();
   }, []);
+
+  // Automatically snap back to the top whenever the bridge step changes
+  useEffect(() => {
+    // 1. Reset browser window scroll (mobile Safari / Chrome)
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+
+    const el = stageCardRef.current;
+    if (!el) return;
+
+    // 2. Reset the stage card itself + any scrollable child step inside it
+    el.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    el.querySelectorAll<HTMLElement>(".overflow-y-auto").forEach((child) => {
+      child.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    });
+
+    // 3. Walk up the DOM tree and reset any dashboard <main> or layout scroll container
+    let parent = el.parentElement;
+    while (parent) {
+      if (parent.scrollTop > 0) {
+        parent.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      }
+      parent = parent.parentElement;
+    }
+  }, [step]);
 
   const userId = bridge.userId;
   const targetLang = bridge.course?.targetLanguage || "fr-FR";
@@ -304,7 +329,10 @@ function VocabBridgeContent({
         {/* =================================================================
             RIGHT SIDE: MAIN CONTENT STAGE CARD
             ================================================================= */}
-        <div className="relative flex min-h-0 flex-1 flex-col justify-center overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm md:min-h-[640px] md:rounded-[2rem]">
+        <div
+          ref={stageCardRef}
+          className="relative flex min-h-0 flex-1 flex-col justify-center overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm md:min-h-[640px] md:rounded-[2rem]"
+        >
           {isFinishing && (
             <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/85 backdrop-blur-xs">
               <Loader2 className="h-9 w-9 animate-spin text-blue-600" />
