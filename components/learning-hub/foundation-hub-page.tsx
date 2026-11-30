@@ -34,6 +34,7 @@ import { PastActivitySlimList } from "./past-activity-slim-list";
 import { WordMatrixCard } from "./word-matrix-card";
 import { SpriteChat } from "@/components/sprite/sprite-chat";
 import { VocabLadderHubCard } from "@/components/learning-hub/ladder/vocab-ladder-hub-card";
+import { SkoolVipBanner } from "@/components/skool/banner";
 import type { LadderOverviewData } from "@/app/actions/ladder-actions";
 
 type Props = {
@@ -42,6 +43,13 @@ type Props = {
   generationData?: UserGenerationData | null;
   ladder?: LadderOverviewData | null;
   isTrial?: boolean;
+  skoolVip?: {
+    isPaid: boolean;
+    userId: string;
+    defaultEmail: string;
+    alreadyClaimedInDb: boolean;
+    initialInvitedEmail: string | null;
+  };
 };
 
 export default function FoundationHubPage({
@@ -50,6 +58,7 @@ export default function FoundationHubPage({
   generationData,
   ladder = null,
   isTrial = false,
+  skoolVip,
 }: Props) {
   const router = useRouter();
   const {
@@ -332,7 +341,18 @@ export default function FoundationHubPage({
         streak={1}
       />
 
-      <main className="relative z-20 mx-auto -mt-10 sm:-mt-12 max-w-7xl px-4 sm:px-6 pb-20 lg:px-8">
+      <main className="relative z-20 mx-auto -mt-10 sm:-mt-12 max-w-7xl space-y-5 px-4 sm:px-6 pb-20 lg:px-8">
+        {/* PAID MEMBER SKOOL VIP PASS BANNER (Auto-hides once claimed/dismissed) */}
+        {skoolVip && (
+          <SkoolVipBanner
+            isPaid={skoolVip.isPaid}
+            userId={skoolVip.userId}
+            defaultEmail={skoolVip.defaultEmail}
+            alreadyClaimedInDb={skoolVip.alreadyClaimedInDb}
+            initialInvitedEmail={skoolVip.initialInvitedEmail}
+          />
+        )}
+
         <div className="grid grid-cols-1 items-stretch gap-5 sm:gap-8 lg:grid-cols-12">
           {/* LEFT / MAIN COLUMN */}
           <div className="flex flex-col justify-between gap-5 sm:gap-7 lg:col-span-8">

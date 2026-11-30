@@ -75,3 +75,19 @@ export async function notifyLambdaError({
     { channel: "alerts" },
   );
 }
+
+export async function notifySkoolVipCode({
+  name,
+  email,
+  plan,
+  vipCode,
+}: {
+  name: string;
+  email: string;
+  plan: string;
+  vipCode: string;
+}) {
+  await sendTelegramPing(
+    `👑 Skool VIP Code Claimed\nUser: ${name}\nEmail: ${email}\nPlan: ${plan}\nCode: ${vipCode}`,
+  );
+}

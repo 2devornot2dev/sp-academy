@@ -7,6 +7,7 @@ import { getUserGeneration } from "@/lib/upstash";
 import { PronunciationProvider } from "@/context/pronunciation-context";
 import { MatrixProvider } from "@/context/matrix-context";
 import { getLadderOverview } from "@/app/actions/ladder-actions";
+import { prisma } from "@/lib/prisma";
 
 export default async function Page({
   searchParams,
@@ -18,12 +19,21 @@ export default async function Page({
   const setupToken =
     typeof params?.setup === "string" ? params.setup : undefined;
 
-  const [path, userLang, generationData, entitlements] = await Promise.all([
-    getLearningPath(user.id),
-    getUserLanguage(user.id),
-    getUserGeneration(setupToken),
-    getUserEntitlements(user.id),
-  ]);
+  const [path, userLang, generationData, entitlements, dbUser] =
+    await Promise.all([
+      getLearningPath(user.id),
+      getUserLanguage(user.id),
+      getUserGeneration(setupToken),
+      getUserEntitlements(user.id),
+      prisma.user.findUnique({
+        where: { id: user.id },
+        select: {
+          email: true,
+          hasClaimedSkool: true,
+          skoolInvitedEmail: true,
+        },
+      }),
+    ]);
 
   const activeTargetLang =
     path?.standardTrack?.targetLanguage ||
@@ -40,8 +50,15 @@ export default async function Page({
           generationData={generationData}
           ladder={ladderOverview}
           isTrial={entitlements.isTrial}
+          skoolVip={{
+            isPaid: entitlements.isPaid,
+            userId: user.id,
+            defaultEmail: dbUser?.email || (user as any)?.email || "",
+            alreadyClaimedInDb: Boolean(dbUser?.hasClaimedSkool),
+            initialInvitedEmail: dbUser?.skoolInvitedEmail ?? null,
+          }}
         />
       </MatrixProvider>
     </PronunciationProvider>
   );
-}
+};

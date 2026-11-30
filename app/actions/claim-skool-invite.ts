@@ -6,12 +6,10 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-guard";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/prisma";
+import { notifySkoolVipCode } from "@/lib/telegram";
 
 const DEFAULT_SKOOL_URL = "https://www.skool.com/spoon-academy-7773";
 
-/**
- * Generates an unforgeable 6-char HMAC VIP code for a paid userId (e.g. "SPN-VIP-9A4C2E")
- */
 function buildVipCode(userId: string): string {
   const secret = process.env.WEBHOOK_SECRET || "spoon-hobby-skool-vip-secret";
   const hash = crypto
@@ -39,22 +37,31 @@ export async function claimSkoolHobbyPass(): Promise<{
       vipCode: "",
       email: "",
       skoolGroupUrl: "",
-      error: "The Spoon Skool HQ is exclusive to paid Founder & Unlimited+ members.",
+      error:
+        "The Spoon Skool HQ is exclusive to paid Founder & Unlimited+ members.",
     };
   }
 
   const dbUser = await prisma.user.findUnique({
     where: { id: sessionUser.id },
-    select: { email: true },
+    select: {
+      email: true,
+      firstName: true,
+      lastName: true,
+      skoolInvitedEmail: true,
+    },
   });
 
   const email = (dbUser?.email || sessionUser.email || "").trim().toLowerCase();
+  const fullName =
+    [dbUser?.firstName, dbUser?.lastName].filter(Boolean).join(" ") ||
+    "Spoon Member";
   const vipCode = buildVipCode(sessionUser.id);
   const skoolGroupUrl =
     process.env.NEXT_PUBLIC_SKOOL_GROUP_URL || DEFAULT_SKOOL_URL;
 
-  // Store their generated VIP code + email in `skoolInvitedEmail` in Prisma
-  // so you can always see/search `SPN-VIP-XXXXXX` in Prisma Studio or your DB!
+  const alreadyLogged = dbUser?.skoolInvitedEmail?.startsWith(vipCode);
+
   await prisma.user
     .update({
       where: { id: sessionUser.id },
@@ -64,6 +71,15 @@ export async function claimSkoolHobbyPass(): Promise<{
     })
     .catch(() => {});
 
+  if (!alreadyLogged) {
+    await notifySkoolVipCode({
+      name: fullName,
+      email,
+      plan: entitlements.plan,
+      vipCode,
+    });
+  }
+
   return {
     ok: true,
     vipCode,
@@ -72,10 +88,6 @@ export async function claimSkoolHobbyPass(): Promise<{
   };
 }
 
-/**
- * Marks `hasClaimedSkool = true` in Prisma when they click "Done" or "X"
- * so the banner permanently disappears across all their devices.
- */
 export async function dismissSkoolVipBanner(): Promise<void> {
   const sessionUser = await requireUser();
   await prisma.user
