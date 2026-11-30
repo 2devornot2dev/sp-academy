@@ -9,6 +9,8 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   Mic,
   Play,
@@ -32,11 +34,14 @@ export default function MilestoneGraduationView({
 }) {
   const router = useRouter();
   const { graduation, bossStage, isTrial } = data;
-  const gradData = graduation.graduationData as unknown as GraduationData | null;
+  const gradData =
+    graduation.graduationData as unknown as GraduationData | null;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [hasCelebrated, setHasCelebrated] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
 
   // Poll while still BUILDING (e.g. user beat the Boss faster than Replicate finished)
   useEffect(() => {
@@ -97,6 +102,10 @@ export default function MilestoneGraduationView({
     try {
       playSfx("tap");
       if (audioRef.current) audioRef.current.pause();
+      if (playingKey === id) {
+        setPlayingKey(null);
+        return;
+      }
       const a = new Audio(url);
       audioRef.current = a;
       setPlayingKey(id);
@@ -104,6 +113,28 @@ export default function MilestoneGraduationView({
       void a.play();
     } catch {
       setPlayingKey(null);
+    }
+  };
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el || canDoItems.length === 0) return;
+    const cardWidth = el.firstElementChild?.clientWidth || el.clientWidth;
+    const idx = Math.round(el.scrollLeft / (cardWidth + 10));
+    setActiveSlide(Math.min(canDoItems.length - 1, Math.max(0, idx)));
+  };
+
+  const scrollToSlide = (idx: number) => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const child = el.children[idx] as HTMLElement | undefined;
+    if (child) {
+      playSfx("tap");
+      el.scrollTo({
+        left: child.offsetLeft - 12,
+        behavior: "smooth",
+      });
+      setActiveSlide(idx);
     }
   };
 
@@ -116,7 +147,7 @@ export default function MilestoneGraduationView({
   if (graduation.status === "BUILDING") {
     return (
       <div className="flex min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full items-center justify-center animate-bg p-4">
-        <div className="w-full max-w-md rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-8 text-center shadow-xl">
+        <div className="w-full max-w-md rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-7 text-center shadow-xl">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white">
             <Loader2 className="h-8 w-8 animate-spin" />
           </div>
@@ -135,7 +166,7 @@ export default function MilestoneGraduationView({
   if (graduation.status === "FAILED" || !gradData) {
     return (
       <div className="flex min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full items-center justify-center animate-bg p-4">
-        <div className="w-full max-w-md rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-8 text-center shadow-xl space-y-5">
+        <div className="w-full max-w-md rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-7 text-center shadow-xl space-y-5">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white">
             <Trophy className="h-8 w-8" />
           </div>
@@ -147,17 +178,17 @@ export default function MilestoneGraduationView({
               You defeated the Boss and unlocked the next stage of your journey.
             </p>
           </div>
-          <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="grid grid-cols-2 gap-2.5">
             <Link
               href="/books"
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 bg-white px-4 py-3 text-xs font-black text-slate-700 hover:bg-slate-50"
+              className="flex items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 bg-white px-3 py-3 text-xs font-black text-slate-700 hover:bg-slate-50"
             >
               <BookOpen className="h-4 w-4 text-amber-600" />
               <span>Story Books</span>
             </Link>
             <Link
               href="/conversation"
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 bg-white px-4 py-3 text-xs font-black text-slate-700 hover:bg-slate-50"
+              className="flex items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 bg-white px-3 py-3 text-xs font-black text-slate-700 hover:bg-slate-50"
             >
               <Mic className="h-4 w-4 text-purple-600" />
               <span>3-Min AI Chat</span>
@@ -176,37 +207,42 @@ export default function MilestoneGraduationView({
   }
 
   return (
-    <div className="min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full animate-bg px-3 py-4 font-sans text-slate-900 sm:px-6 sm:py-8">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-5">
-        {/* ================= SCENE 1: 10s SPRITE VIDEO & HYPE ================= */}
-        <section className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl sm:rounded-[2rem]">
-          {/* Top Celebration Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-emerald-50 via-sky-50 to-indigo-50 px-4 py-3 sm:px-6">
-            <div className="inline-flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-xl border-b-2 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white">
-                <Trophy className="h-4 w-4" />
-              </span>
-              <span className="text-xs sm:text-sm font-black tracking-tight text-slate-900">
-                {gradData.badgeTitle}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {bossScore !== null && bossTotal && (
-                <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black text-emerald-800">
-                  Boss Defeated • {bossScore}/{bossTotal}
+    <div className="min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full animate-bg px-2.5 py-3 font-sans text-slate-900 sm:px-6 sm:py-6">
+      <div className="mx-auto w-full max-w-6xl">
+        {/* =====================================================================
+            RESPONSIVE GRID:
+            - Mobile/Tablet: Compact vertical stack with swipe carousel
+            - Desktop (lg+): 12-col split so Video is on Left, Mastery & Actions on Right!
+            ===================================================================== */}
+        <div className="grid grid-cols-1 gap-3.5 sm:gap-5 lg:grid-cols-12 lg:items-start">
+          {/* ================= LEFT / TOP COLUMN (7 cols on lg): VIDEO + COACH TOAST ================= */}
+          <section className="overflow-hidden rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl lg:col-span-7">
+            {/* Compact Celebration Header Strip */}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-emerald-50/90 via-sky-50/90 to-indigo-50/90 px-3.5 py-2.5 sm:px-5 sm:py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-b-2 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-2xs">
+                  <Trophy className="h-3.5 w-3.5" />
                 </span>
-              )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-black tracking-wider text-amber-800 uppercase">
-                <Sparkles className="h-3 w-3" />
-                Milestone {gradData.milestoneIndex}
-              </span>
-            </div>
-          </div>
+                <h1 className="truncate text-xs font-black tracking-tight text-slate-900 sm:text-base">
+                  {gradData.badgeTitle}
+                </h1>
+              </div>
 
-          <div className="p-4 sm:p-6 space-y-4">
-            {/* 4:3 Video / Cover Stage */}
-            <div className="relative mx-auto aspect-[4/3] w-full max-w-xl overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-950 shadow-inner">
+              <div className="flex shrink-0 items-center gap-1.5">
+                {bossScore !== null && bossTotal && (
+                  <span className="rounded-full border border-emerald-200 bg-emerald-100/90 px-2.5 py-0.5 text-[10px] font-black text-emerald-800 sm:text-[11px]">
+                    Boss {bossScore}/{bossTotal}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-900 uppercase">
+                  <Sparkles className="h-2.5 w-2.5 text-amber-600" />
+                  <span>M{gradData.milestoneIndex}</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Edge-to-Edge Video Stage (No double-padded box!) */}
+            <div className="relative aspect-[16/11] sm:aspect-[16/10] w-full bg-slate-950">
               {videoUrl ? (
                 <video
                   src={videoUrl}
@@ -227,9 +263,9 @@ export default function MilestoneGraduationView({
                     <button
                       type="button"
                       onClick={() => playUrl("native", nativeAudioUrl)}
-                      className="absolute right-3 bottom-3 inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-2.5 text-xs font-black text-white shadow-lg"
+                      className="absolute right-3 bottom-3 inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-2 text-xs font-black text-white shadow-lg active:translate-y-0.5 active:border-b-0"
                     >
-                      <Play className="h-4 w-4 fill-current" />
+                      <Play className="h-3.5 w-3.5 fill-current" />
                       <span>Hear {gradData.spriteName}</span>
                     </button>
                   )}
@@ -245,19 +281,23 @@ export default function MilestoneGraduationView({
               )}
             </div>
 
-            {/* Coach Quote + Target-Language Toast */}
-            <div className="rounded-2xl border-2 border-sky-100 bg-sky-50/60 p-3.5 sm:p-4 space-y-3">
-              <p className="flex items-start gap-2 text-xs sm:text-sm font-bold leading-relaxed text-slate-700">
-                <Quote className="mt-0.5 h-4 w-4 shrink-0 rotate-180 text-blue-500" />
-                <span>{gradData.speechNative}</span>
-              </p>
+            {/* Unified Coach Quote + Target-Language Toast Bar */}
+            <div className="divide-y divide-slate-100 bg-gradient-to-b from-sky-50/40 to-white">
+              {/* Coach Personal Note */}
+              <div className="px-3.5 py-3 sm:px-5 sm:py-3.5">
+                <p className="flex items-start gap-2 text-xs leading-relaxed font-bold text-slate-700 sm:text-sm">
+                  <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 rotate-180 text-blue-500 sm:h-4 sm:w-4" />
+                  <span>{gradData.speechNative}</span>
+                </p>
+              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-sky-200/80">
-                <div className="min-w-0">
-                  <p className="text-sm sm:text-base font-black text-slate-900">
+              {/* Toast Row */}
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-5 sm:py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-black text-slate-900 sm:text-base">
                     &ldquo;{gradData.speechTarget}&rdquo;
                   </p>
-                  <p className="text-[11px] font-semibold text-slate-500">
+                  <p className="truncate text-[11px] font-semibold text-slate-500">
                     {gradData.speechTargetGloss}
                   </p>
                 </div>
@@ -266,171 +306,260 @@ export default function MilestoneGraduationView({
                   <button
                     type="button"
                     onClick={() => playUrl("target-toast", targetAudioUrl)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-2 px-3 py-2 text-xs font-black text-white transition ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-[3px] px-3.5 py-2 text-xs font-black text-white transition active:translate-y-0.5 active:border-b-0 ${
                       playingKey === "target-toast"
                         ? "border-emerald-700 bg-emerald-500"
                         : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 hover:brightness-105"
                     }`}
                   >
-                    <Volume2 className="h-4 w-4" />
+                    <Volume2 className="h-3.5 w-3.5" />
                     <span>Hear Toast</span>
                   </button>
                 )}
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* ================= SCENE 2: LOOK WHAT YOU CAN DO NOW ================= */}
-        <section className="rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-4 shadow-lg sm:rounded-[2rem] sm:p-6">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 uppercase">
-              Look What You Can Actually Do Now
-            </h2>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-700 uppercase">
-              {canDoItems.length} Spoons Mastered
-            </span>
-          </div>
+          {/* ================= RIGHT / BOTTOM COLUMN (5 cols on lg): CAROUSEL + SIDE-BY-SIDE ACTIONS ================= */}
+          <div className="flex flex-col gap-3.5 sm:gap-4 lg:col-span-5">
+            {/* SCENE 2: LOOK WHAT YOU CAN DO NOW (Horizontal Swipe Carousel) */}
+            <section className="overflow-hidden rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white py-3.5 shadow-lg sm:py-4">
+              {/* Header + Carousel Controls */}
+              <div className="mb-2.5 flex items-center justify-between gap-2 px-3.5 sm:px-5">
+                <div>
+                  <span className="text-[10px] font-black tracking-widest text-emerald-600 uppercase">
+                    {canDoItems.length} Spoons Mastered
+                  </span>
+                  <h2 className="text-xs font-black tracking-tight text-slate-900 uppercase sm:text-sm">
+                    Look What You Can Do Now
+                  </h2>
+                </div>
 
-          <div className="space-y-2.5">
-            {canDoItems.map((item, idx) => {
-              const audioUrl = canDoAudioUrls[idx];
-              const isPlaying = playingKey === `spoon-${item.spoonNumber}`;
-
-              return (
-                <div
-                  key={item.spoonNumber}
-                  className="flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-200/80 bg-emerald-50/40 p-3 sm:p-4"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-black tracking-wider text-emerald-700 uppercase">
-                        Spoon {item.spoonNumber} • {item.canDoNative}
-                      </span>
-                      <p className="mt-0.5 text-sm sm:text-base font-black text-slate-900">
-                        &ldquo;{item.targetSentence}&rdquo;
-                      </p>
-                      <p className="text-xs font-semibold text-slate-500">
-                        {item.nativeSentence}
-                      </p>
-                    </div>
-                  </div>
-
-                  {audioUrl && (
+                {/* Slide Counter & Arrow Controls */}
+                {canDoItems.length > 1 && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() =>
+                        scrollToSlide(Math.max(0, activeSlide - 1))
+                      }
+                      disabled={activeSlide === 0}
+                      aria-label="Previous phrase"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="min-w-[2.2rem] text-center text-[11px] font-black text-slate-600">
+                      {activeSlide + 1}/{canDoItems.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        scrollToSlide(
+                          Math.min(canDoItems.length - 1, activeSlide + 1)
+                        )
+                      }
+                      disabled={activeSlide === canDoItems.length - 1}
+                      aria-label="Next phrase"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Horizontal Snap Carousel Track */}
+              <div
+                ref={carouselRef}
+                onScroll={handleCarouselScroll}
+                className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3.5 pb-1 sm:px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {canDoItems.map((item, idx) => {
+                  const audioUrl = canDoAudioUrls[idx];
+                  const isPlaying = playingKey === `spoon-${item.spoonNumber}`;
+
+                  return (
+                    <div
+                      key={item.spoonNumber}
+                      onClick={() =>
+                        audioUrl &&
                         playUrl(`spoon-${item.spoonNumber}`, audioUrl)
                       }
-                      aria-label={`Play Spoon ${item.spoonNumber} phrase`}
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-b-[3px] text-white transition ${
+                      role={audioUrl ? "button" : undefined}
+                      tabIndex={audioUrl ? 0 : undefined}
+                      className={`flex w-[86%] shrink-0 snap-center flex-col justify-between rounded-2xl border-2 p-3.5 transition-all sm:w-[88%] ${
                         isPlaying
-                          ? "border-emerald-700 bg-emerald-500"
-                          : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 hover:brightness-105"
+                          ? "border-emerald-500 bg-emerald-50/80 shadow-sm"
+                          : "border-emerald-200/90 bg-gradient-to-br from-emerald-50/50 via-white to-teal-50/30 hover:border-emerald-300"
                       }`}
                     >
-                      <Volume2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 px-2 py-0.5 text-[10px] font-black tracking-wider text-emerald-800 uppercase">
+                            <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                            <span className="truncate">
+                              Spoon {item.spoonNumber}
+                            </span>
+                          </div>
+                          <p className="mt-1 line-clamp-1 text-[11px] font-extrabold text-emerald-700">
+                            {item.canDoNative}
+                          </p>
+                        </div>
 
-        {/* ================= SCENE 3 (PHASE 0.5): VOICE CLONE SLOT ================= */}
-        {SHOW_VOICE_CLONE_TEASER && (
-          <section className="rounded-3xl border-2 border-dashed border-indigo-300 bg-indigo-50/60 p-4 sm:p-5">
-            <p className="text-xs font-black text-indigo-900">
-              Voice Cloning (Phase 0.5)
-            </p>
-          </section>
-        )}
+                        {audioUrl && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playUrl(`spoon-${item.spoonNumber}`, audioUrl);
+                            }}
+                            aria-label={`Play Spoon ${item.spoonNumber} phrase`}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-b-[3px] text-white transition active:translate-y-0.5 active:border-b-0 ${
+                              isPlaying
+                                ? "border-emerald-700 bg-emerald-500"
+                                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 hover:brightness-105"
+                            }`}
+                          >
+                            <Volume2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
 
-        {/* ================= SCENE 4: USE IT BEFORE YOU LOSE IT ================= */}
-        <section className="rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-4 shadow-lg sm:rounded-[2rem] sm:p-6 space-y-4">
-          <div>
-            <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 uppercase">
-              Use It Before You Lose It
-            </h2>
-            <p className="mt-0.5 text-xs sm:text-sm font-semibold text-slate-500">
-              Lock in{" "}
-              <span className="font-black text-slate-700">
-                {gradData.milestoneTheme}
-              </span>{" "}
-              with a quick story or live 3-minute chat.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Link
-              href="/books"
-              className="group flex flex-col justify-between gap-3 rounded-2xl border-2 border-b-4 border-amber-200 border-b-amber-300 bg-amber-50/60 p-4 transition hover:-translate-y-0.5 hover:border-amber-400"
-            >
-              <div className="space-y-1">
-                <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950">
-                  <BookOpen className="h-4 w-4" />
-                </div>
-                <h3 className="pt-1 text-sm font-black text-slate-900">
-                  Read a Story Book
-                </h3>
-                <p className="text-xs font-semibold text-slate-600">
-                  Spot your new phrases inside a real story—even 5 minutes locks
-                  them into memory.
-                </p>
+                      <div className="mt-2.5 border-t border-emerald-100/80 pt-2">
+                        <p className="text-sm leading-snug font-black text-slate-900 sm:text-base">
+                          &ldquo;{item.targetSentence}&rdquo;
+                        </p>
+                        <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                          {item.nativeSentence}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-black text-amber-800">
-                <span>Open Story Books</span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
 
-            <Link
-              href="/conversation"
-              className="group flex flex-col justify-between gap-3 rounded-2xl border-2 border-b-4 border-purple-200 border-b-purple-300 bg-purple-50/60 p-4 transition hover:-translate-y-0.5 hover:border-purple-400"
-            >
-              <div className="space-y-1">
-                <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-b-2 border-purple-900 bg-gradient-to-b from-violet-500 to-purple-700 text-white">
-                  <Mic className="h-4 w-4" />
+              {/* Interactive Pagination Dots */}
+              {canDoItems.length > 1 && (
+                <div className="mt-2.5 flex items-center justify-center gap-1.5">
+                  {canDoItems.map((item, idx) => (
+                    <button
+                      key={item.spoonNumber}
+                      type="button"
+                      onClick={() => scrollToSlide(idx)}
+                      aria-label={`Go to Spoon ${item.spoonNumber}`}
+                      className={`h-1.5 rounded-full transition-all ${
+                        activeSlide === idx
+                          ? "w-5 bg-emerald-500"
+                          : "w-1.5 bg-slate-200 hover:bg-slate-300"
+                      }`}
+                    />
+                  ))}
                 </div>
-                <h3 className="pt-1 text-sm font-black text-slate-900">
-                  3-Min AI Conversation
-                </h3>
-                <p className="text-xs font-semibold text-slate-600">
-                  Test yourself in a live 3-minute voice chat on{" "}
-                  {gradData.milestoneTheme}—no pressure.
+              )}
+            </section>
+
+            {/* SCENE 3 (PHASE 0.5): VOICE CLONE SLOT */}
+            {SHOW_VOICE_CLONE_TEASER && (
+              <section className="rounded-3xl border-2 border-dashed border-indigo-300 bg-indigo-50/60 p-3.5">
+                <p className="text-xs font-black text-indigo-900">
+                  Voice Cloning (Phase 0.5)
                 </p>
+              </section>
+            )}
+
+            {/* SCENE 4: USE IT BEFORE YOU LOSE IT (Side-by-Side 2-Col Grid on Mobile & Desktop!) */}
+            <section className="rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white p-3.5 shadow-lg sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-black tracking-tight text-slate-900 uppercase sm:text-sm">
+                    Use It Before You Lose It
+                  </h2>
+                  <p className="text-[11px] font-semibold text-slate-500 sm:text-xs">
+                    Lock in{" "}
+                    <span className="font-extrabold text-slate-700">
+                      {gradData.milestoneTheme}
+                    </span>{" "}
+                    right now:
+                  </p>
+                </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-black text-purple-800">
-                <span>Start 3-Min AI Chat</span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-          </div>
 
-          {/* Up Next + Primary CTA */}
-          <div className="rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80 space-y-3">
-            <p className="text-xs font-bold text-slate-600">
-              <span className="font-black text-blue-700 uppercase">
-                Up Next:
-              </span>{" "}
-              {gradData.nextMilestoneTeaser}
-            </p>
+              {/* Always 2 Columns Side-by-Side */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link
+                  href="/books"
+                  className="group flex flex-col justify-between rounded-2xl border-2 border-b-4 border-amber-200 border-b-amber-300 bg-gradient-to-b from-amber-50/80 to-orange-50/40 p-3 transition hover:-translate-y-0.5 hover:border-amber-400 active:translate-y-0.5"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs">
+                        <BookOpen className="h-4 w-4" />
+                      </div>
+                      <h3 className="text-xs font-black leading-tight text-slate-900 sm:text-sm">
+                        Story Books
+                      </h3>
+                    </div>
+                    <p className="mt-2 line-clamp-2 text-[11px] leading-snug font-semibold text-slate-600">
+                      Spot your new phrases inside a real 5-min story.
+                    </p>
+                  </div>
 
-            <Link
-              href={isTrial ? "/learning-hub" : "/learning-hub"}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 py-3.5 text-sm font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-            >
-              <span>
-                {isTrial && gradData.milestoneIndex === 1
-                  ? "Back to Learning Hub (Unlock Milestone 2)"
-                  : `Continue to Milestone ${gradData.milestoneIndex + 1}`}
-              </span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+                  <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-black text-amber-800">
+                    <span>Read Now</span>
+                    <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </Link>
+
+                <Link
+                  href="/conversation"
+                  className="group flex flex-col justify-between rounded-2xl border-2 border-b-4 border-purple-200 border-b-purple-300 bg-gradient-to-b from-purple-50/80 to-indigo-50/40 p-3 transition hover:-translate-y-0.5 hover:border-purple-400 active:translate-y-0.5"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-b-2 border-purple-900 bg-gradient-to-b from-violet-500 to-purple-700 text-white shadow-2xs">
+                        <Mic className="h-4 w-4" />
+                      </div>
+                      <h3 className="text-xs font-black leading-tight text-slate-900 sm:text-sm">
+                        3-Min AI Chat
+                      </h3>
+                    </div>
+                    <p className="mt-2 line-clamp-2 text-[11px] leading-snug font-semibold text-slate-600">
+                      Live voice practice on {gradData.milestoneTheme}.
+                    </p>
+                  </div>
+
+                  <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-black text-purple-800">
+                    <span>Start Chat</span>
+                    <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </Link>
+              </div>
+
+              {/* Up Next Teaser + Primary 3D CTA Button */}
+              <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/80 space-y-2.5">
+                <p className="text-[11px] leading-snug font-bold text-slate-600 sm:text-xs">
+                  <span className="font-black text-blue-700 uppercase">
+                    Up Next:{" "}
+                  </span>
+                  {gradData.nextMilestoneTeaser}
+                </p>
+
+                <Link
+                  href="/learning-hub"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 py-3.5 text-sm font-black text-white shadow-md shadow-blue-500/20 transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                >
+                  <span>
+                    {isTrial && gradData.milestoneIndex === 1
+                      ? "Back to Learning Hub (Unlock Milestone 2)"
+                      : `Continue to Milestone ${gradData.milestoneIndex + 1}`}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </section>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   );
