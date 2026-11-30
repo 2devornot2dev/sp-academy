@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -96,6 +96,7 @@ interface FoundationContentProps {
 function FoundationContent({ foundation }: FoundationContentProps) {
   const [step, setStep] = useState(1);
   const [isFinishing, setIsFinishing] = useState(false);
+  const stageCardRef = useRef<HTMLDivElement>(null);
 
   const { syncCart } = useMatrix();
   const router = useRouter();
@@ -103,6 +104,30 @@ function FoundationContent({ foundation }: FoundationContentProps) {
   useEffect(() => {
     preloadSfx();
   }, []);
+
+  // Automatically scroll back to the top whenever the step changes
+  useEffect(() => {
+    // 1. Reset browser window scroll (mobile Safari / Chrome)
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+
+    const el = stageCardRef.current;
+    if (!el) return;
+
+    // 2. Reset the stage card itself + any scrollable child step inside it
+    el.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    el.querySelectorAll<HTMLElement>(".overflow-y-auto").forEach((child) => {
+      child.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    });
+
+    // 3. Walk up the DOM tree and reset any dashboard <main> or layout scroll container
+    let parent = el.parentElement;
+    while (parent) {
+      if (parent.scrollTop > 0) {
+        parent.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      }
+      parent = parent.parentElement;
+    }
+  }, [step]);
 
   const userId = foundation.userId;
   const courseId = foundation.foundationCourseId;
@@ -404,7 +429,10 @@ function FoundationContent({ foundation }: FoundationContentProps) {
         {/* =================================================================
             RIGHT SIDE: MAIN INTERACTIVE STAGE CARD
             ================================================================= */}
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 md:min-h-[620px] md:rounded-[2rem]">
+        <div
+          ref={stageCardRef}
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 md:min-h-[620px] md:rounded-[2rem]"
+        >
           {isFinishing && (
             <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/85 backdrop-blur-xs">
               <Loader2 className="h-9 w-9 animate-spin text-blue-600" />
