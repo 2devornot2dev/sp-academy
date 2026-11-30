@@ -376,6 +376,11 @@ model User {
   bookProgress           UserBookProgress[]
   userLadderProgresses   UserLadderProgress[]
   milestoneGraduations   MilestoneGraduation[]
+
+  // SKOOL 
+
+  hasClaimedSkool   Boolean  @default(false)
+  skoolInvitedEmail String?
 }
 
 model BillingInformation {
