@@ -204,34 +204,34 @@ export function OutroStep({
 
   return (
     <>
-      <div className="mx-auto flex h-full max-w-4xl flex-col justify-between overflow-y-auto p-6 md:p-8 animate-in fade-in duration-500">
-        {/* Header */}
-        <div className="mb-6 flex items-center justify-between shrink-0">
+      <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-4 py-3 sm:px-8 sm:py-6 animate-in fade-in duration-500">
+        {/* TOP CONTENT GROUP */}
+        <div className="space-y-4 sm:space-y-5">
+          {/* 1. Compact Header */}
           <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-emerald-600 uppercase">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-emerald-600 uppercase">
+              <Sparkles className="h-3 w-3" />
               Mission Debrief with {spriteName}
             </span>
-            <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 md:text-3xl">
+            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
               Mission Accomplished!
             </h1>
           </div>
-        </div>
 
-        {/* SPRITE + VECTOR STAGE + 3D DEBRIEF BUBBLE */}
-        <div className="relative mb-8 overflow-hidden rounded-3xl border-2 border-slate-200/80 bg-gradient-to-br from-emerald-50/50 via-white to-teal-50/40 p-6 shadow-sm md:p-7 shrink-0">
-          <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center">
-            {/* LEFT: 3D Sprite Avatar Pedestal */}
-            <div className="flex shrink-0 flex-col items-center">
-              <div className="relative">
+          {/* 2. UNBOXED SPRITE HEADER + SPEECH BUBBLE (No double-card nesting!) */}
+          <div className="relative">
+            {/* Top Row: Avatar on Left + Side-by-Side Audio Controls on Right */}
+            <div className="flex items-center gap-3.5">
+              {/* Compact 3D Sprite Avatar */}
+              <div className="relative shrink-0">
                 {isSpeaking && (
-                  <span className="absolute -inset-2 animate-pulse rounded-3xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-sky-500 opacity-35 blur-md" />
+                  <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-sky-500 opacity-35 blur-sm" />
                 )}
 
                 <motion.div
                   animate={
                     isSpeaking
-                      ? { y: [0, -4, 0], scale: [1, 1.03, 1] }
+                      ? { y: [0, -3, 0], scale: [1, 1.03, 1] }
                       : { y: 0, scale: 1 }
                   }
                   transition={{
@@ -239,7 +239,7 @@ export function OutroStep({
                     duration: 1.4,
                     ease: "easeInOut",
                   }}
-                  className="relative h-28 w-28 overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 bg-gradient-to-b from-emerald-100/80 to-white shadow-lg md:h-32 md:w-32"
+                  className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-emerald-200 bg-gradient-to-b from-emerald-100/90 to-white shadow-md sm:h-20 sm:w-20"
                 >
                   <img
                     src={spriteSrc}
@@ -248,197 +248,233 @@ export function OutroStep({
                   />
                 </motion.div>
 
-                <div className="absolute -bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border-b-2 border-slate-950 bg-slate-900 px-3 py-0.5 text-[11px] font-black tracking-wider text-white uppercase shadow">
+                <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border-b-2 border-slate-950 bg-slate-900 px-2 py-0.5 text-[9px] font-black tracking-wider text-white uppercase shadow">
                   <span
-                    className={`h-2 w-2 rounded-full ${
+                    className={`h-1.5 w-1.5 rounded-full ${
                       isSpeaking ? "animate-ping bg-emerald-400" : "bg-teal-400"
                     }`}
                   />
                   {spriteName}
                 </div>
               </div>
+
+              {/* Right: 2-Column Audio Switcher */}
+              <div className="flex-1">
+                <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
+                  Listen to {spriteName}&apos;s Debrief
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {/* Native Play Button */}
+                  <button
+                    type="button"
+                    disabled={isLoading || !nativeUrl}
+                    onClick={() => toggleAudio("native")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                      activeAudio === "native"
+                        ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
+                        : displayedTranscript === "native"
+                          ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-sm"
+                          : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    <span className="text-sm leading-none">
+                      {nativeMeta.flag}
+                    </span>
+                    {isLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : activeAudio === "native" ? (
+                      <>
+                        <Square className="h-3 w-3 shrink-0 fill-current" />
+                        <span className="truncate">Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Debrief</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Target Play Button */}
+                  <button
+                    type="button"
+                    disabled={isLoading || !targetUrl}
+                    onClick={() => toggleAudio("target")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                      activeAudio === "target"
+                        ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
+                        : displayedTranscript === "target"
+                          ? "border-teal-800 bg-gradient-to-b from-teal-500 to-emerald-600 text-white shadow-sm"
+                          : "border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100"
+                    }`}
+                  >
+                    <span className="text-sm leading-none">
+                      {targetMeta.flag}
+                    </span>
+                    {isLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : activeAudio === "target" ? (
+                      <>
+                        <Square className="h-3 w-3 shrink-0 fill-current" />
+                        <span className="truncate">Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3 shrink-0 fill-current" />
+                        <span className="truncate">In Target</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* RIGHT: Combined Speech Bubble with 3D Audio Buttons */}
+            {/* Speech Bubble Tail + Transcript Box */}
             <div
-              className={`flex-1 rounded-3xl border-2 p-5 transition-all duration-300 ${
+              className={`relative mt-3.5 rounded-2xl border-2 px-4 py-3.5 transition-all duration-300 sm:p-5 ${
                 activeAudio === "native"
-                  ? "border-emerald-400 bg-white shadow-md ring-2 ring-emerald-400/20"
+                  ? "border-emerald-400 bg-emerald-50/40 shadow-sm"
                   : activeAudio === "target"
-                    ? "border-teal-500 bg-teal-50/40 shadow-md ring-2 ring-teal-500/20"
-                    : "border-slate-200/90 bg-white/95 shadow-2xs"
+                    ? "border-teal-400 bg-teal-50/40 shadow-sm"
+                    : "border-slate-200/90 bg-slate-50/70"
               }`}
             >
-              {/* Top Controls Row */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                {/* Native Play Button */}
-                <button
-                  type="button"
-                  disabled={isLoading || !nativeUrl}
-                  onClick={() => toggleAudio("native")}
-                  className={`inline-flex items-center gap-2 rounded-xl border-b-[3px] px-4 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
-                    activeAudio === "native"
-                      ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
-                      : displayedTranscript === "native"
-                        ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-sm"
-                        : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  <span className="text-sm leading-none">{nativeMeta.flag}</span>
-                  {isLoading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : activeAudio === "native" ? (
-                    <>
-                      <Square className="h-3 w-3 fill-current" />
-                      <span>Stop Debrief</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="h-3.5 w-3.5" />
-                      <span>Play Debrief</span>
-                    </>
-                  )}
-                </button>
+              {/* Speech pointer triangle pointing up to Vox/Vivi */}
+              <div
+                className={`absolute -top-2 left-6 h-3.5 w-3.5 rotate-45 border-t-2 border-l-2 transition-colors duration-300 sm:left-8 ${
+                  activeAudio === "native"
+                    ? "border-emerald-400 bg-emerald-50"
+                    : activeAudio === "target"
+                      ? "border-teal-400 bg-teal-50"
+                      : "border-slate-200/90 bg-slate-50"
+                }`}
+              />
 
-                {/* Target Play Button */}
-                <button
-                  type="button"
-                  disabled={isLoading || !targetUrl}
-                  onClick={() => toggleAudio("target")}
-                  className={`inline-flex items-center gap-2 rounded-xl border-b-[3px] px-4 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
-                    activeAudio === "target"
-                      ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
-                      : displayedTranscript === "target"
-                        ? "border-teal-800 bg-gradient-to-b from-teal-500 to-emerald-600 text-white shadow-sm"
-                        : "border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100"
-                  }`}
-                >
-                  <span className="text-sm leading-none">{targetMeta.flag}</span>
-                  {isLoading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : activeAudio === "target" ? (
-                    <>
-                      <Square className="h-3 w-3 fill-current" />
-                      <span>Stop Target</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3 w-3 fill-current" />
-                      <span>Listen in Target</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Transcript Display */}
-              <div className="mt-4 border-t border-slate-100 pt-3.5">
-                <AnimatePresence mode="wait">
-                  {displayedTranscript === "target" && handoff.outroTarget ? (
-                    <motion.p
-                      key="target-transcript"
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2 }}
-                      className="text-base leading-relaxed font-bold text-teal-950"
-                    >
-                      {handoff.outroTarget}
-                    </motion.p>
-                  ) : (
-                    <motion.p
-                      key="native-transcript"
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2 }}
-                      className="text-base leading-relaxed font-semibold text-slate-700"
-                    >
-                      {handoff.outroNative ||
-                        `Tap a button above to hear ${spriteName}'s mission debrief.`}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
-              </div>
+              <AnimatePresence mode="wait">
+                {displayedTranscript === "target" && handoff.outroTarget ? (
+                  <motion.p
+                    key="target-transcript"
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -3 }}
+                    transition={{ duration: 0.15 }}
+                    className="text-sm leading-relaxed font-bold text-teal-950 sm:text-base"
+                  >
+                    {handoff.outroTarget}
+                  </motion.p>
+                ) : (
+                  <motion.p
+                    key="native-transcript"
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -3 }}
+                    transition={{ duration: 0.15 }}
+                    className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base"
+                  >
+                    {handoff.outroNative ||
+                      `Tap a button above to hear ${spriteName}'s mission debrief.`}
+                  </motion.p>
+                )}
+              </AnimatePresence>
             </div>
           </div>
-        </div>
 
-        {/* 🧠 MINI MATRIX DASHBOARD */}
-        <div className="mb-6 shrink-0">
-          <div className="group relative overflow-hidden rounded-3xl bg-slate-900 p-1 shadow-lg">
-            <div className="relative z-10 flex flex-col items-center justify-between gap-6 rounded-[22px] bg-slate-900 p-5 sm:flex-row sm:p-6">
-              <div className="w-full flex-1 text-center sm:text-left">
-                <div className="mb-3 flex items-center justify-center gap-2 text-xs font-bold tracking-widest text-sky-400 uppercase sm:justify-start">
-                  <BrainCircuit size={16} /> Matrix Synced
+          {/* 3. 🧠 COMPACT MINI MATRIX BANNER */}
+          <div
+            onClick={() => {
+              if (!isMatrixLoading) {
+                playSfx("tap");
+                setIsDrawerOpen(true);
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                if (!isMatrixLoading) {
+                  playSfx("tap");
+                  setIsDrawerOpen(true);
+                }
+              }
+            }}
+            className="group relative cursor-pointer overflow-hidden rounded-2xl bg-slate-900 p-4 shadow-md transition-all hover:brightness-105 active:scale-[0.99] sm:p-5"
+          >
+            <div className="relative z-10 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-sky-400 uppercase">
+                  <BrainCircuit size={14} />
+                  <span>Matrix Synced</span>
                 </div>
 
                 {isMatrixLoading ? (
-                  <div className="flex h-8 items-center justify-center gap-2 text-slate-400 sm:justify-start">
-                    <Loader2 size={18} className="animate-spin" /> Compiling
-                    stats...
+                  <div className="mt-1 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Compiling stats...</span>
                   </div>
                 ) : (
-                  <>
-                    <h3 className="mb-3 text-2xl font-extrabold text-white">
-                      {matrixStats.totalWords} Words Tracked
-                    </h3>
-
-                    <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
-                      {matrixStats.topWords.map((w, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200"
-                        >
-                          {w.word}
-                        </span>
-                      ))}
-                      {matrixStats.totalWords > 5 && (
-                        <span className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-400">
-                          +{matrixStats.totalWords - 5} more
-                        </span>
-                      )}
-                    </div>
-                  </>
+                  <h3 className="mt-0.5 text-lg font-black text-white sm:text-xl">
+                    {matrixStats.totalWords} Words Tracked
+                  </h3>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  playSfx("tap");
-                  setIsDrawerOpen(true);
-                }}
-                disabled={isMatrixLoading}
-                className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 font-bold text-slate-900 transition-all hover:bg-slate-100 active:scale-95 disabled:opacity-50 sm:w-auto"
-              >
-                <span>View Details</span>
-                <ChevronRight size={18} />
-              </button>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-900 shadow-2xs transition-transform group-hover:translate-x-0.5 sm:px-4 sm:py-2.5">
+                <span>Details</span>
+                <ChevronRight size={15} />
+              </span>
             </div>
+
+            {/* Word Chips Row */}
+            {!isMatrixLoading && matrixStats.topWords.length > 0 && (
+              <div className="relative z-10 mt-3 flex flex-wrap gap-1.5">
+                {matrixStats.topWords.map((w, idx) => (
+                  <span
+                    key={idx}
+                    className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200"
+                  >
+                    {w.word}
+                  </span>
+                ))}
+                {matrixStats.totalWords > 5 && (
+                  <span className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400">
+                    +{matrixStats.totalWords - 5} more
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-sky-600/20 to-emerald-600/20 opacity-50 blur-xl transition-opacity group-hover:opacity-100" />
           </div>
         </div>
 
-        {/* Feedback Footer & 3D Complete Button */}
-        <div className="mt-auto border-t border-slate-100 pt-6 text-center">
-          <h3 className="mb-4 text-sm font-black tracking-wider text-slate-900 uppercase">
-            How was today&apos;s Spoon?
-          </h3>
+        {/* 4. COMPACT FEEDBACK FOOTER & 3D COMPLETE BUTTON */}
+        <div className="mt-4 border-t border-slate-100 pt-3.5 sm:mt-6 sm:pt-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-xs font-black tracking-wider text-slate-700 uppercase">
+              How was today&apos;s Spoon?
+            </h3>
+            {!feedback && (
+              <span className="text-[11px] font-bold text-slate-400">
+                Select one to finish
+              </span>
+            )}
+          </div>
 
-          <div className="mb-6 flex justify-center gap-4 sm:gap-6">
+          {/* 3-Column Horizontal Rating Pills (Saves ~70px vertical height) */}
+          <div className="mb-3.5 grid grid-cols-3 gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => handleSelectFeedback("hard")}
               disabled={isFinishing}
-              className={`flex flex-col items-center gap-2 rounded-2xl p-3 transition-all ${
+              className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
                 feedback === "hard"
-                  ? "scale-110 border-b-4 border-rose-600 bg-rose-100 text-rose-700 shadow-md"
-                  : "bg-white text-slate-400 hover:scale-105 hover:bg-rose-50 hover:text-rose-500"
+                  ? "border-rose-600 bg-rose-50 text-rose-700 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/40 hover:text-rose-600"
               }`}
             >
-              <Frown size={36} />
-              <span className="text-[10px] font-black tracking-widest uppercase sm:text-xs">
+              <Frown size={20} className="shrink-0" />
+              <span className="text-xs font-black tracking-wider uppercase">
                 Hard
               </span>
             </button>
@@ -447,14 +483,14 @@ export function OutroStep({
               type="button"
               onClick={() => handleSelectFeedback("ok")}
               disabled={isFinishing}
-              className={`flex flex-col items-center gap-2 rounded-2xl p-3 transition-all ${
+              className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
                 feedback === "ok"
-                  ? "scale-110 border-b-4 border-blue-600 bg-blue-100 text-blue-700 shadow-md"
-                  : "bg-white text-slate-400 hover:scale-105 hover:bg-blue-50 hover:text-blue-500"
+                  ? "border-blue-600 bg-blue-50 text-blue-700 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-blue-200 hover:bg-blue-50/40 hover:text-blue-600"
               }`}
             >
-              <Meh size={36} />
-              <span className="text-[10px] font-black tracking-widest uppercase sm:text-xs">
+              <Meh size={20} className="shrink-0" />
+              <span className="text-xs font-black tracking-wider uppercase">
                 OK
               </span>
             </button>
@@ -463,14 +499,14 @@ export function OutroStep({
               type="button"
               onClick={() => handleSelectFeedback("easy")}
               disabled={isFinishing}
-              className={`flex flex-col items-center gap-2 rounded-2xl p-3 transition-all ${
+              className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
                 feedback === "easy"
-                  ? "scale-110 border-b-4 border-emerald-600 bg-emerald-100 text-emerald-700 shadow-md"
-                  : "bg-white text-slate-400 hover:scale-105 hover:bg-emerald-50 hover:text-emerald-500"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-700 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-600"
               }`}
             >
-              <Smile size={36} />
-              <span className="text-[10px] font-black tracking-widest uppercase sm:text-xs">
+              <Smile size={20} className="shrink-0" />
+              <span className="text-xs font-black tracking-wider uppercase">
                 Easy
               </span>
             </button>
@@ -480,9 +516,9 @@ export function OutroStep({
             type="button"
             onClick={handleFinish}
             disabled={!feedback || isFinishing}
-            className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-b-4 px-10 py-4 text-base font-black transition-all ${
+            className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black transition-all sm:py-4 sm:text-base ${
               feedback && !isFinishing
-                ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-lg shadow-blue-500/25 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md shadow-blue-500/20 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
                 : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
             }`}
           >
@@ -498,8 +534,9 @@ export function OutroStep({
               </>
             )}
           </button>
+
           {finishError && (
-            <p className="mt-3 text-sm font-semibold text-rose-600">
+            <p className="mt-2 text-center text-xs font-semibold text-rose-600 sm:text-sm">
               {finishError}
             </p>
           )}
@@ -529,7 +566,7 @@ export function OutroStep({
               transition={{ type: "spring", damping: 26, stiffness: 260 }}
               className="relative flex h-full w-full max-w-3xl flex-col bg-slate-50 shadow-2xl"
             >
-              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/85 px-6 py-4 shadow-sm backdrop-blur-md">
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md sm:px-6 sm:py-4">
                 <div className="flex items-center gap-2 font-black text-slate-900">
                   <BrainCircuit className="text-sky-500" />
                   <h2>Detailed Neural Matrix</h2>
@@ -546,7 +583,7 @@ export function OutroStep({
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-6 md:p-8">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
                 <WordMatrix userId={userId} targetLang={targetLang} />
               </div>
             </motion.div>

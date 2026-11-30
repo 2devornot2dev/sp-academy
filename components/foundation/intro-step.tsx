@@ -136,34 +136,34 @@ export function IntroStep({
   const isSpeaking = activeAudio !== null;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-4xl flex-col justify-between overflow-y-auto p-6 sm:p-10 animate-in fade-in duration-500">
-      {/* 1. Header */}
-      <div className="mb-6 flex items-center justify-between">
+    <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-4 py-3 sm:px-8 sm:py-6 animate-in fade-in duration-500">
+      {/* TOP CONTENT GROUP */}
+      <div className="space-y-4 sm:space-y-5">
+        {/* 1. Compact Header */}
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-blue-600 uppercase">
-            <Sparkles className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-blue-600 uppercase">
+            <Sparkles className="h-3 w-3" />
             Mission Briefing with {spriteName}
           </span>
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
             Lesson Overview
           </h1>
         </div>
-      </div>
 
-      {/* 2. SPRITE STAGE + 3D AUDIO BRIEFING BUBBLE */}
-      <div className="relative mb-6 overflow-hidden rounded-3xl border-2 border-slate-200/80 bg-gradient-to-br from-sky-50/50 via-white to-indigo-50/40 p-6 shadow-xs sm:p-7">
-        <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center">
-          {/* LEFT: 3D Sprite Avatar Pedestal */}
-          <div className="flex shrink-0 flex-col items-center">
-            <div className="relative">
+        {/* 2. UNBOXED SPRITE HEADER + SPEECH BUBBLE (No double-card nesting!) */}
+        <div className="relative">
+          {/* Top Row: Avatar on Left + Side-by-Side Audio Controls on Right */}
+          <div className="flex items-center gap-3.5">
+            {/* Compact 3D Sprite Avatar */}
+            <div className="relative shrink-0">
               {isSpeaking && (
-                <span className="absolute -inset-2 animate-pulse rounded-3xl bg-gradient-to-tr from-sky-400 via-blue-500 to-indigo-500 opacity-35 blur-md" />
+                <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-sky-400 via-blue-500 to-indigo-500 opacity-35 blur-sm" />
               )}
 
               <motion.div
                 animate={
                   isSpeaking
-                    ? { y: [0, -4, 0], scale: [1, 1.03, 1] }
+                    ? { y: [0, -3, 0], scale: [1, 1.03, 1] }
                     : { y: 0, scale: 1 }
                 }
                 transition={{
@@ -171,7 +171,7 @@ export function IntroStep({
                   duration: 1.4,
                   ease: "easeInOut",
                 }}
-                className="relative h-28 w-28 overflow-hidden rounded-3xl border-2 border-b-[5px] border-blue-200 bg-gradient-to-b from-sky-100/80 to-white shadow-lg md:h-32 md:w-32"
+                className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-blue-200 bg-gradient-to-b from-sky-100/90 to-white shadow-md sm:h-20 sm:w-20"
               >
                 <img
                   src={spriteSrc}
@@ -180,175 +180,186 @@ export function IntroStep({
                 />
               </motion.div>
 
-              <div className="absolute -bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border-b-2 border-slate-950 bg-slate-900 px-3 py-0.5 text-[11px] font-black tracking-wider text-white uppercase shadow">
+              <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border-b-2 border-slate-950 bg-slate-900 px-2 py-0.5 text-[9px] font-black tracking-wider text-white uppercase shadow">
                 <span
-                  className={`h-2 w-2 rounded-full ${
+                  className={`h-1.5 w-1.5 rounded-full ${
                     isSpeaking ? "animate-ping bg-emerald-400" : "bg-sky-400"
                   }`}
                 />
                 {spriteName}
               </div>
             </div>
+
+            {/* Right: 2-Column Audio Switcher (Never wraps awkwardly on mobile) */}
+            <div className="flex-1">
+              <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
+                Listen to {spriteName}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {/* Native Briefing 3D Button */}
+                <button
+                  type="button"
+                  disabled={isLoading || !nativeUrl}
+                  onClick={() => toggleAudio("native")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                    activeAudio === "native"
+                      ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
+                      : displayedTranscript === "native"
+                        ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
+                        : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <span className="text-sm leading-none">{nativeMeta.flag}</span>
+                  {isLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : activeAudio === "native" ? (
+                    <>
+                      <Square className="h-3 w-3 shrink-0 fill-current" />
+                      <span className="truncate">Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">Briefing</span>
+                    </>
+                  )}
+                </button>
+
+                {/* Target Intro 3D Button */}
+                <button
+                  type="button"
+                  disabled={isLoading || !targetUrl}
+                  onClick={() => toggleAudio("target")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                    activeAudio === "target"
+                      ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
+                      : displayedTranscript === "target"
+                        ? "border-indigo-800 bg-gradient-to-b from-indigo-500 to-violet-600 text-white shadow-sm"
+                        : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                  }`}
+                >
+                  <span className="text-sm leading-none">{targetMeta.flag}</span>
+                  {isLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : activeAudio === "target" ? (
+                    <>
+                      <Square className="h-3 w-3 shrink-0 fill-current" />
+                      <span className="truncate">Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3 w-3 shrink-0 fill-current" />
+                      <span className="truncate">In Target</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* RIGHT: Combined Speech Bubble with 3D Audio Buttons */}
+          {/* Speech Bubble Tail + Transcript Box */}
           <div
-            className={`flex-1 rounded-3xl border-2 p-5 transition-all duration-300 ${
+            className={`relative mt-3.5 rounded-2xl border-2 px-4 py-3.5 transition-all duration-300 sm:p-5 ${
               activeAudio === "native"
-                ? "border-sky-400 bg-white shadow-md ring-2 ring-sky-400/20"
+                ? "border-sky-400 bg-sky-50/30 shadow-sm"
                 : activeAudio === "target"
-                  ? "border-indigo-500 bg-indigo-50/40 shadow-md ring-2 ring-indigo-500/20"
-                  : "border-slate-200/90 bg-white/95 shadow-2xs"
+                  ? "border-indigo-400 bg-indigo-50/40 shadow-sm"
+                  : "border-slate-200/90 bg-slate-50/70"
             }`}
           >
-            {/* Top 3D Audio Controls */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Native Briefing 3D Button */}
-              <button
-                type="button"
-                disabled={isLoading || !nativeUrl}
-                onClick={() => toggleAudio("native")}
-                className={`inline-flex items-center gap-2 rounded-xl border-b-[3px] px-4 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
-                  activeAudio === "native"
-                    ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
-                    : displayedTranscript === "native"
-                      ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
-                      : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                <span className="text-sm leading-none">{nativeMeta.flag}</span>
-                {isLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : activeAudio === "native" ? (
-                  <>
-                    <Square className="h-3 w-3 fill-current" />
-                    <span>Stop Briefing</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="h-3.5 w-3.5" />
-                    <span>Play Briefing</span>
-                  </>
-                )}
-              </button>
+            {/* Little speech triangle pointing up to the avatar */}
+            <div
+              className={`absolute -top-2 left-6 h-3.5 w-3.5 rotate-45 border-t-2 border-l-2 transition-colors duration-300 sm:left-8 ${
+                activeAudio === "native"
+                  ? "border-sky-400 bg-sky-50"
+                  : activeAudio === "target"
+                    ? "border-indigo-400 bg-indigo-50"
+                    : "border-slate-200/90 bg-slate-50"
+              }`}
+            />
 
-              {/* Target Intro 3D Button */}
-              <button
-                type="button"
-                disabled={isLoading || !targetUrl}
-                onClick={() => toggleAudio("target")}
-                className={`inline-flex items-center gap-2 rounded-xl border-b-[3px] px-4 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
-                  activeAudio === "target"
-                    ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
-                    : displayedTranscript === "target"
-                      ? "border-indigo-800 bg-gradient-to-b from-indigo-500 to-violet-600 text-white shadow-sm"
-                      : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                }`}
-              >
-                <span className="text-sm leading-none">{targetMeta.flag}</span>
-                {isLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : activeAudio === "target" ? (
-                  <>
-                    <Square className="h-3 w-3 fill-current" />
-                    <span>Stop Target</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3 w-3 fill-current" />
-                    <span>Listen in Target</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Transcript Display */}
-            <div className="mt-4 border-t border-slate-100 pt-3.5">
-              <AnimatePresence mode="wait">
-                {displayedTranscript === "target" && introTarget ? (
-                  <motion.p
-                    key="target-transcript"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                    className="text-base leading-relaxed font-bold text-indigo-950"
-                  >
-                    {introTarget}
-                  </motion.p>
-                ) : (
-                  <motion.p
-                    key="native-transcript"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                    className="text-base leading-relaxed font-semibold text-slate-700"
-                  >
-                    {introNative ||
-                      `Tap a button above to hear ${spriteName}'s briefing.`}
-                  </motion.p>
-                )}
-              </AnimatePresence>
-            </div>
+            <AnimatePresence mode="wait">
+              {displayedTranscript === "target" && introTarget ? (
+                <motion.p
+                  key="target-transcript"
+                  initial={{ opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.15 }}
+                  className="text-sm leading-relaxed font-bold text-indigo-950 sm:text-base"
+                >
+                  {introTarget}
+                </motion.p>
+              ) : (
+                <motion.p
+                  key="native-transcript"
+                  initial={{ opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.15 }}
+                  className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base"
+                >
+                  {introNative ||
+                    `Tap a button above to hear ${spriteName}'s briefing.`}
+                </motion.p>
+              )}
+            </AnimatePresence>
           </div>
         </div>
+
+        {/* 3. MAIN TARGET SENTENCE (Sleek & Tactile) */}
+        <button
+          type="button"
+          onClick={() =>
+            targetSentence && speak(targetSentence, { each: true })
+          }
+          className="group w-full rounded-2xl border-2 border-b-4 border-sky-200 bg-gradient-to-b from-sky-50/70 to-white px-4 py-3.5 text-left shadow-2xs transition-all hover:border-sky-400 active:translate-y-0.5 active:border-b-2 sm:p-5 sm:text-center"
+        >
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-100/90 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-blue-700 uppercase">
+            <Volume2 className="h-3 w-3" />
+            <span>Target Sentence • Tap to Hear</span>
+          </div>
+          <p className="text-lg leading-snug font-black text-slate-900 transition-colors group-hover:text-blue-600 sm:text-2xl">
+            &ldquo;{targetSentence}&rdquo;
+          </p>
+        </button>
+
+        {/* 4. VOCABULARY & CHUNKS TO MASTER */}
+        {chunks.length > 0 && (
+          <div>
+            <h3 className="mb-2 text-[10px] font-black tracking-widest text-slate-400 uppercase">
+              Key Building Blocks
+            </h3>
+            <div className="flex flex-wrap gap-1.5 sm:gap-2">
+              {chunks.map((chunk: string, idx: number) => (
+                <span
+                  key={idx}
+                  className="rounded-xl border border-b-[3px] border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs sm:text-sm"
+                >
+                  {chunk}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 3. MAIN TARGET SENTENCE (Tap to Hear!) */}
-      <button
-        type="button"
-        onClick={() => targetSentence && speak(targetSentence, { each: true })}
-        className="group mb-6 w-full rounded-3xl border-2 border-b-[5px] border-sky-200 bg-gradient-to-b from-sky-50/60 to-white p-6 text-center shadow-2xs transition-all hover:-translate-y-0.5 hover:border-sky-400 active:translate-y-0.5 active:border-b-2"
-      >
-        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-0.5 text-[10px] font-black tracking-widest text-blue-700 uppercase">
-          <Volume2 className="h-3 w-3" />
-          <span>Main Target Sentence • Tap to Listen</span>
-        </div>
-        <p className="text-2xl leading-snug font-black text-slate-900 sm:text-3xl group-hover:text-blue-600 transition-colors">
-          &ldquo;{targetSentence}&rdquo;
-        </p>
-      </button>
-
-      {/* 4. VOCABULARY & CHUNKS TO MASTER */}
-      {chunks.length > 0 && (
-        <div className="mb-6">
-          <h3 className="mb-2.5 text-[11px] font-black tracking-widest text-slate-400 uppercase">
-            Key Building Blocks in This Spoon
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {chunks.map((chunk: string, idx: number) => (
-              <span
-                key={idx}
-                className="rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-3.5 py-1.5 text-xs sm:text-sm font-bold text-slate-700 shadow-2xs"
-              >
-                {chunk}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 5. FOOTER */}
-      <div className="mt-auto flex flex-col items-center justify-between gap-4 border-t border-slate-100 pt-5 sm:flex-row">
-        <div className="flex items-center gap-3 text-center sm:text-left">
-          <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-b-[3px] border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white">
-            <Target className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-[10px] font-black tracking-widest text-blue-600 uppercase">
-              Final Mission Goal
-            </p>
-            <p className="text-sm font-extrabold text-slate-900">
-              Roleplay: {freestyleTopic}
+      {/* 5. COMPACT FOOTER (Fits above the fold on mobile!) */}
+      <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:pt-4">
+        {freestyleTopic && (
+          <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-100/80 px-3 py-1.5 sm:justify-start sm:bg-transparent sm:p-0">
+            <Target className="h-3.5 w-3.5 shrink-0 text-blue-600 sm:h-4 sm:w-4" />
+            <p className="truncate text-xs font-extrabold text-slate-700 sm:text-sm">
+              <span className="font-black text-blue-600 uppercase">Goal: </span>
+              {freestyleTopic}
             </p>
           </div>
-        </div>
+        )}
 
         <button
           type="button"
           onClick={handleStart}
-          className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-10 py-4 text-base font-black text-white shadow-lg shadow-blue-500/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-3.5 text-sm font-black text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:py-4 sm:text-base"
         >
           <span>Begin Scene Context</span>
           <ArrowRight size={18} />
