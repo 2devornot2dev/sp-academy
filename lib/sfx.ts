@@ -11,7 +11,10 @@ export type SfxName =
   | "like"
   | "graduation";
 
-const SFX_CONFIG: Record<SfxName, { src: string; volume: number; loop?: boolean }> = {
+const SFX_CONFIG: Record<
+  SfxName,
+  { src: string; volume: number; loop?: boolean }
+> = {
   tap: { src: "/sfx/tap.mp3", volume: 0.25 },
   correct: { src: "/sfx/correct.mp3", volume: 0.4 },
   wrong: { src: "/sfx/wrong.mp3", volume: 0.35 },
@@ -27,6 +30,7 @@ const SFX_CONFIG: Record<SfxName, { src: string; volume: number; loop?: boolean 
 const MUTE_STORAGE_KEY = "spoon-sfx-muted";
 const audioCache = new Map<SfxName, HTMLAudioElement>();
 let preloaded = false;
+let pendingLoopUnlockCleanup: (() => void) | null = null;
 
 export function isSfxMuted(): boolean {
   if (typeof window === "undefined") return false;
@@ -77,6 +81,7 @@ export function preloadSfx(): void {
 
 /**
  * Plays a sound effect with 0ms delay. Independent of word/TTS audio.
+ * For looping tracks like "graduation", automatically retries on first user gesture if autoplay was blocked.
  */
 export function playSfx(
   name: SfxName,
@@ -88,18 +93,49 @@ export function playSfx(
     const base = getOrCreateAudio(name);
     if (!base) return null;
 
+    const shouldLoop = options?.loop ?? Boolean(SFX_CONFIG[name].loop);
+    const targetVolume = options?.volume ?? SFX_CONFIG[name].volume;
+
     // Allow rapid overlapping pops on fast taps without cutting off previous tap
     if (name === "tap" && !base.paused) {
       const clone = base.cloneNode() as HTMLAudioElement;
-      clone.volume = options?.volume ?? SFX_CONFIG[name].volume;
+      clone.volume = targetVolume;
       void clone.play().catch(() => {});
       return clone;
     }
 
-    base.loop = options?.loop ?? Boolean(SFX_CONFIG[name].loop);
-    base.volume = options?.volume ?? SFX_CONFIG[name].volume;
-    base.currentTime = 0;
-    void base.play().catch(() => {});
+    base.loop = shouldLoop;
+    base.volume = targetVolume;
+
+    // If it's a looping track and already playing, don't reset currentTime to 0
+    if (!shouldLoop || base.paused) {
+      base.currentTime = 0;
+    }
+
+    const playPromise = base.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Browser blocked autoplay on mount — unlock on first touch/click if looping track
+        if (shouldLoop && !pendingLoopUnlockCleanup) {
+          const unlock = () => {
+            if (!isSfxMuted() && base.paused) {
+              base.loop = true;
+              void base.play().catch(() => {});
+            }
+            cleanup();
+          };
+          const cleanup = () => {
+            window.removeEventListener("pointerdown", unlock);
+            window.removeEventListener("keydown", unlock);
+            pendingLoopUnlockCleanup = null;
+          };
+          pendingLoopUnlockCleanup = cleanup;
+          window.addEventListener("pointerdown", unlock, { once: true });
+          window.addEventListener("keydown", unlock, { once: true });
+        }
+      });
+    }
+
     return base;
   } catch {
     return null;
@@ -107,10 +143,13 @@ export function playSfx(
 }
 
 /**
- * Stops a currently playing sound effect or background track (like "graduation").
+ * Stops a currently playing sound effect or background loop (like "graduation").
  */
 export function stopSfx(name: SfxName): void {
   if (typeof window === "undefined") return;
+  if (name === "graduation" && pendingLoopUnlockCleanup) {
+    pendingLoopUnlockCleanup();
+  }
   const audio = audioCache.get(name);
   if (audio) {
     audio.pause();
