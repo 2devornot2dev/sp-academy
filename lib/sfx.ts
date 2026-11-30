@@ -8,9 +8,10 @@ export type SfxName =
   | "victory"
   | "heart-lost"
   | "notify"
-  | "like";
+  | "like"
+  | "graduation";
 
-const SFX_CONFIG: Record<SfxName, { src: string; volume: number }> = {
+const SFX_CONFIG: Record<SfxName, { src: string; volume: number; loop?: boolean }> = {
   tap: { src: "/sfx/tap.mp3", volume: 0.25 },
   correct: { src: "/sfx/correct.mp3", volume: 0.4 },
   wrong: { src: "/sfx/wrong.mp3", volume: 0.35 },
@@ -19,7 +20,8 @@ const SFX_CONFIG: Record<SfxName, { src: string; volume: number }> = {
   victory: { src: "/sfx/victory.mp3", volume: 0.5 },
   "heart-lost": { src: "/sfx/heart-lost.mp3", volume: 0.4 },
   notify: { src: "/sfx/notify.mp3", volume: 0.35 },
-  like: {src: "/sfx/like.mp3", volume: 0.4}
+  like: { src: "/sfx/like.mp3", volume: 0.4 },
+  graduation: { src: "/sfx/graduation.mp3", volume: 0.45, loop: true },
 };
 
 const MUTE_STORAGE_KEY = "spoon-sfx-muted";
@@ -39,6 +41,9 @@ export function setSfxMuted(muted: boolean): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(MUTE_STORAGE_KEY, muted ? "1" : "0");
+    if (muted) {
+      audioCache.forEach((audio) => audio.pause());
+    }
   } catch {
     // Ignore storage errors
   }
@@ -53,12 +58,13 @@ function getOrCreateAudio(name: SfxName): HTMLAudioElement | null {
   const audio = new Audio(cfg.src);
   audio.preload = "auto";
   audio.volume = cfg.volume;
+  audio.loop = Boolean(cfg.loop);
   audioCache.set(name, audio);
   return audio;
 }
 
 /**
- * Call once on mount in your layout or top-level provider to warm all 8 MP3s in memory.
+ * Call once on mount in your layout or top-level provider to warm all MP3s in memory.
  */
 export function preloadSfx(): void {
   if (typeof window === "undefined" || preloaded) return;
@@ -72,24 +78,53 @@ export function preloadSfx(): void {
 /**
  * Plays a sound effect with 0ms delay. Independent of word/TTS audio.
  */
-export function playSfx(name: SfxName): void {
-  if (typeof window === "undefined" || isSfxMuted()) return;
+export function playSfx(
+  name: SfxName,
+  options?: { loop?: boolean; volume?: number }
+): HTMLAudioElement | null {
+  if (typeof window === "undefined" || isSfxMuted()) return null;
 
   try {
     const base = getOrCreateAudio(name);
-    if (!base) return;
+    if (!base) return null;
 
     // Allow rapid overlapping pops on fast taps without cutting off previous tap
     if (name === "tap" && !base.paused) {
       const clone = base.cloneNode() as HTMLAudioElement;
-      clone.volume = SFX_CONFIG[name].volume;
+      clone.volume = options?.volume ?? SFX_CONFIG[name].volume;
       void clone.play().catch(() => {});
-      return;
+      return clone;
     }
 
+    base.loop = options?.loop ?? Boolean(SFX_CONFIG[name].loop);
+    base.volume = options?.volume ?? SFX_CONFIG[name].volume;
     base.currentTime = 0;
     void base.play().catch(() => {});
+    return base;
   } catch {
-    // Ignore autoplay/browser blocks
+    return null;
+  }
+}
+
+/**
+ * Stops a currently playing sound effect or background track (like "graduation").
+ */
+export function stopSfx(name: SfxName): void {
+  if (typeof window === "undefined") return;
+  const audio = audioCache.get(name);
+  if (audio) {
+    audio.pause();
+    audio.currentTime = 0;
+  }
+}
+
+/**
+ * Adjusts volume of an active track (great for ducking background music while TTS/video plays).
+ */
+export function setSfxVolume(name: SfxName, volume: number): void {
+  if (typeof window === "undefined") return;
+  const audio = audioCache.get(name);
+  if (audio) {
+    audio.volume = Math.max(0, Math.min(1, volume));
   }
 }

@@ -13,19 +13,29 @@ import {
   ChevronRight,
   Loader2,
   Mic,
+  Music,
   Play,
   Quote,
   Sparkles,
   Trophy,
   Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useS3Media } from "@/context/s3-context";
-import { playSfx, preloadSfx } from "@/lib/sfx";
+import {
+  playSfx,
+  preloadSfx,
+  setSfxVolume,
+  stopSfx,
+} from "@/lib/sfx";
 import type { GraduationData } from "@/lib/graduation/schemas";
 import type { GraduationPageData } from "@/app/(dashboard)/foundation/actions/get-graduation-data";
 
 // Flip to true in Phase 0.5 once Voice Cloning is wired
 const SHOW_VOICE_CLONE_TEASER = false;
+
+const BG_NORMAL_VOL = 0.42;
+const BG_DUCKED_VOL = 0.12;
 
 export default function MilestoneGraduationView({
   data,
@@ -40,6 +50,8 @@ export default function MilestoneGraduationView({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [isBgMusicOn, setIsBgMusicOn] = useState(true);
   const [hasCelebrated, setHasCelebrated] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
 
@@ -52,9 +64,11 @@ export default function MilestoneGraduationView({
     return () => clearInterval(interval);
   }, [graduation.status, router]);
 
+  // Preload SFX & clean up voice + graduation music when leaving the page
   useEffect(() => {
     preloadSfx();
     return () => {
+      stopSfx("graduation");
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -62,10 +76,11 @@ export default function MilestoneGraduationView({
     };
   }, []);
 
+  // Trigger confetti + background graduation anthem when READY
   useEffect(() => {
     if (graduation.status === "READY" && !hasCelebrated) {
       setHasCelebrated(true);
-      playSfx("victory");
+      playSfx("graduation", { loop: true, volume: BG_NORMAL_VOL });
       confetti({
         particleCount: 140,
         spread: 80,
@@ -74,6 +89,30 @@ export default function MilestoneGraduationView({
       });
     }
   }, [graduation.status, hasCelebrated]);
+
+  // Automatically duck background graduation music whenever video or TTS audio is speaking
+  useEffect(() => {
+    if (!isBgMusicOn) return;
+    const isVoiceActive = isVideoPlaying || playingKey !== null;
+    setSfxVolume(
+      "graduation",
+      isVoiceActive ? BG_DUCKED_VOL : BG_NORMAL_VOL
+    );
+  }, [isVideoPlaying, playingKey, isBgMusicOn]);
+
+  const toggleBgMusic = () => {
+    if (isBgMusicOn) {
+      stopSfx("graduation");
+      setIsBgMusicOn(false);
+    } else {
+      const isVoiceActive = isVideoPlaying || playingKey !== null;
+      playSfx("graduation", {
+        loop: true,
+        volume: isVoiceActive ? BG_DUCKED_VOL : BG_NORMAL_VOL,
+      });
+      setIsBgMusicOn(true);
+    }
+  };
 
   const canDoItems = gradData?.canDoItems || [];
 
@@ -209,11 +248,6 @@ export default function MilestoneGraduationView({
   return (
     <div className="min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full animate-bg px-2.5 py-3 font-sans text-slate-900 sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        {/* =====================================================================
-            RESPONSIVE GRID:
-            - Mobile/Tablet: Compact vertical stack with swipe carousel
-            - Desktop (lg+): 12-col split so Video is on Left, Mastery & Actions on Right!
-            ===================================================================== */}
         <div className="grid grid-cols-1 gap-3.5 sm:gap-5 lg:grid-cols-12 lg:items-start">
           {/* ================= LEFT / TOP COLUMN (7 cols on lg): VIDEO + COACH TOAST ================= */}
           <section className="overflow-hidden rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl lg:col-span-7">
@@ -238,10 +272,37 @@ export default function MilestoneGraduationView({
                   <Sparkles className="h-2.5 w-2.5 text-amber-600" />
                   <span>M{gradData.milestoneIndex}</span>
                 </span>
+
+                {/* Background Graduation Music Toggle */}
+                <button
+                  type="button"
+                  onClick={toggleBgMusic}
+                  aria-label={
+                    isBgMusicOn
+                      ? "Mute graduation music"
+                      : "Play graduation music"
+                  }
+                  title={
+                    isBgMusicOn
+                      ? "Mute graduation music"
+                      : "Play graduation music"
+                  }
+                  className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
+                    isBgMusicOn
+                      ? "border-sky-200 bg-sky-100 text-blue-700 hover:bg-sky-200"
+                      : "border-slate-200 bg-slate-100 text-slate-400 hover:bg-slate-200"
+                  }`}
+                >
+                  {isBgMusicOn ? (
+                    <Music className="h-3 w-3" />
+                  ) : (
+                    <VolumeX className="h-3 w-3" />
+                  )}
+                </button>
               </div>
             </div>
 
-            {/* Edge-to-Edge Video Stage (No double-padded box!) */}
+            {/* Edge-to-Edge Video Stage (Auto-ducks background music while playing!) */}
             <div className="relative aspect-[16/11] sm:aspect-[16/10] w-full bg-slate-950">
               {videoUrl ? (
                 <video
@@ -250,6 +311,9 @@ export default function MilestoneGraduationView({
                   controls
                   autoPlay
                   playsInline
+                  onPlay={() => setIsVideoPlaying(true)}
+                  onPause={() => setIsVideoPlaying(false)}
+                  onEnded={() => setIsVideoPlaying(false)}
                   className="h-full w-full object-cover"
                 />
               ) : coverUrl ? (
@@ -283,7 +347,6 @@ export default function MilestoneGraduationView({
 
             {/* Unified Coach Quote + Target-Language Toast Bar */}
             <div className="divide-y divide-slate-100 bg-gradient-to-b from-sky-50/40 to-white">
-              {/* Coach Personal Note */}
               <div className="px-3.5 py-3 sm:px-5 sm:py-3.5">
                 <p className="flex items-start gap-2 text-xs leading-relaxed font-bold text-slate-700 sm:text-sm">
                   <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 rotate-180 text-blue-500 sm:h-4 sm:w-4" />
@@ -291,7 +354,6 @@ export default function MilestoneGraduationView({
                 </p>
               </div>
 
-              {/* Toast Row */}
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-5 sm:py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-black text-slate-900 sm:text-base">
@@ -324,7 +386,6 @@ export default function MilestoneGraduationView({
           <div className="flex flex-col gap-3.5 sm:gap-4 lg:col-span-5">
             {/* SCENE 2: LOOK WHAT YOU CAN DO NOW (Horizontal Swipe Carousel) */}
             <section className="overflow-hidden rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white py-3.5 shadow-lg sm:py-4">
-              {/* Header + Carousel Controls */}
               <div className="mb-2.5 flex items-center justify-between gap-2 px-3.5 sm:px-5">
                 <div>
                   <span className="text-[10px] font-black tracking-widest text-emerald-600 uppercase">
@@ -335,7 +396,6 @@ export default function MilestoneGraduationView({
                   </h2>
                 </div>
 
-                {/* Slide Counter & Arrow Controls */}
                 {canDoItems.length > 1 && (
                   <div className="flex items-center gap-1.5">
                     <button
@@ -489,6 +549,7 @@ export default function MilestoneGraduationView({
               <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/books"
+                  onClick={() => stopSfx("graduation")}
                   className="group flex flex-col justify-between rounded-2xl border-2 border-b-4 border-amber-200 border-b-amber-300 bg-gradient-to-b from-amber-50/80 to-orange-50/40 p-3 transition hover:-translate-y-0.5 hover:border-amber-400 active:translate-y-0.5"
                 >
                   <div>
@@ -513,6 +574,7 @@ export default function MilestoneGraduationView({
 
                 <Link
                   href="/conversation"
+                  onClick={() => stopSfx("graduation")}
                   className="group flex flex-col justify-between rounded-2xl border-2 border-b-4 border-purple-200 border-b-purple-300 bg-gradient-to-b from-purple-50/80 to-indigo-50/40 p-3 transition hover:-translate-y-0.5 hover:border-purple-400 active:translate-y-0.5"
                 >
                   <div>
@@ -547,6 +609,7 @@ export default function MilestoneGraduationView({
 
                 <Link
                   href="/learning-hub"
+                  onClick={() => stopSfx("graduation")}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 py-3.5 text-sm font-black text-white shadow-md shadow-blue-500/20 transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
                 >
                   <span>
