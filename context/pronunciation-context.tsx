@@ -1,3 +1,4 @@
+// context/pronunciation-context.tsx
 "use client";
 
 import React, {
@@ -6,14 +7,26 @@ import React, {
   useState,
   useRef,
   useCallback,
+  useEffect,
   ReactNode,
 } from "react";
-import type * as sdk from "microsoft-cognitiveservices-speech-sdk";
 
 import { getAzureSpeechToken } from "@/app/actions/azure-speech";
-import { PronunciationScore, evaluatePronunciation } from "../lib/azure/index";
+import {
+  PronunciationScore,
+  AssessmentController,
+  evaluatePronunciation,
+} from "../lib/azure/index";
 
 export type AssessmentStatus = "idle" | "listening" | "analyzing";
+
+interface CachedToken {
+  data: string | { token: string; region?: string };
+  fetchedAt: number;
+}
+
+// Azure auth tokens are valid for 10 minutes; refresh after 8 minutes
+const TOKEN_TTL_MS = 8 * 60 * 1000;
 
 interface PronunciationContextProps {
   status: AssessmentStatus;
@@ -41,67 +54,124 @@ export const PronunciationProvider = ({
   const [status, setStatus] = useState<AssessmentStatus>("idle");
   const [score, setScore] = useState<PronunciationScore | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const recognizerRef = useRef<sdk.SpeechRecognizer | null>(null);
+
+  const controllerRef = useRef<AssessmentController | null>(null);
+  const tokenCacheRef = useRef<CachedToken | null>(null);
+  const tokenInFlightRef = useRef<Promise<
+    string | { token: string; region?: string }
+  > | null>(null);
+
+  const getCachedToken = useCallback(async () => {
+    const cached = tokenCacheRef.current;
+    if (cached && Date.now() - cached.fetchedAt < TOKEN_TTL_MS) {
+      return cached.data;
+    }
+
+    if (tokenInFlightRef.current) {
+      return tokenInFlightRef.current;
+    }
+
+    const req = getAzureSpeechToken()
+      .then((data) => {
+        tokenCacheRef.current = { data, fetchedAt: Date.now() };
+        tokenInFlightRef.current = null;
+        return data;
+      })
+      .catch((err) => {
+        tokenInFlightRef.current = null;
+        throw err;
+      });
+
+    tokenInFlightRef.current = req;
+    return req;
+  }, []);
+
+  // Pre-warm Azure Speech token on mount so the very first mic click has ~0ms token latency
+  useEffect(() => {
+    void getCachedToken().catch(() => {});
+  }, [getCachedToken]);
+
+  // Clean up any active recording if provider unmounts
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.cancel();
+      controllerRef.current = null;
+    };
+  }, []);
 
   const assessSpeech = useCallback(
     async (text: string, targetLanguage: string) => {
+      // Cancel any stale session before starting a new one
+      if (controllerRef.current) {
+        controllerRef.current.cancel();
+        controllerRef.current = null;
+      }
+
       try {
         setScore(null);
         setError(null);
 
-        const token = await getAzureSpeechToken();
-        
+        const token = await getCachedToken();
+
         const result = await evaluatePronunciation(
           text,
           targetLanguage,
           token,
-          (recognizer) => {
-            recognizerRef.current = recognizer;
+          (controller) => {
+            controllerRef.current = controller;
           },
           () => {
             setStatus("analyzing");
           },
           () => {
-            setStatus("listening"); // <-- Fires when Azure's mic & WebSocket are actually open
+            setStatus("listening");
           },
         );
 
         setScore(result);
-        return result; // 🟢 RETURN RESULT HERE
+        return result;
       } catch (err: any) {
-        setError(typeof err === "string" ? err : err.message || err.toString());
+        const msg =
+          typeof err === "string" ? err : err?.message || String(err);
+
+        // If the cached token somehow expired early (401/Auth), invalidate it for next click
+        if (
+          msg.toLowerCase().includes("401") ||
+          msg.toLowerCase().includes("auth") ||
+          msg.toLowerCase().includes("token")
+        ) {
+          tokenCacheRef.current = null;
+        }
+
+        if (msg !== "Assessment canceled") {
+          setError(msg);
+        }
         return null;
       } finally {
-        recognizerRef.current = null;
+        controllerRef.current = null;
         setStatus("idle");
       }
     },
-    [],
+    [getCachedToken],
   );
 
   const cancelAssessment = useCallback(() => {
-    recognizerRef.current?.close();
-    recognizerRef.current = null;
+    controllerRef.current?.cancel();
+    controllerRef.current = null;
     setStatus("idle");
   }, []);
 
   const reset = useCallback(() => {
+    controllerRef.current?.cancel();
+    controllerRef.current = null;
     setScore(null);
     setError(null);
     setStatus("idle");
   }, []);
 
   const stopRecording = useCallback(() => {
-    if (recognizerRef.current) {
-      recognizerRef.current.stopContinuousRecognitionAsync(
-        () => {
-          setStatus("idle");
-        },
-        (err) => {
-          console.error("Failed to stop recognition:", err);
-          setStatus("idle");
-        },
-      );
+    if (controllerRef.current) {
+      controllerRef.current.stop();
     } else {
       setStatus("idle");
     }
