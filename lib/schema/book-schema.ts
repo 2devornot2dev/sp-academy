@@ -5,6 +5,18 @@ import { z } from "zod";
 /*  Sentences                                                                 */
 /* -------------------------------------------------------------------------- */
 
+export const SentenceSfxCue = z.object({
+  category: z.string(),
+  slug: z.string(),
+  prompt: z.string(),
+  emoji: z.string(),
+  label: z.string(),
+  trigger: z.enum(["start", "end"]),
+  audioS3Key: z.string().nullish(),
+});
+
+export type SentenceSfxCue = z.infer<typeof SentenceSfxCue>;
+
 export const WordTimestampSchema = z.object({
   word: z.string(),
   startMs: z.number(),
@@ -17,6 +29,7 @@ export const BookSentenceSchema = z.object({
   textNative: z.string(),
   audioS3Key: z.string().default(""),
   wordTimestamps: z.array(WordTimestampSchema).default([]),
+  sfx: SentenceSfxCue.nullish()
 });
 
 /* -------------------------------------------------------------------------- */

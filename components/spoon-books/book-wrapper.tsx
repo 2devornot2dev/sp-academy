@@ -37,6 +37,8 @@ import type {
   PageDefinition,
   BookSentence,
 } from "@/lib/schema/book-schema";
+import { SfxPillBar } from "./sfx-pill";
+import type { SentenceSfxCue } from "@/lib/schema/book-schema";
 
 const CELEBRATION_EMOJIS = [
   { emoji: "🎉", left: "12%", delay: 0, xDrift: -18 },
@@ -203,6 +205,13 @@ export function BookWrapper({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ambientAudioRef = useRef<HTMLAudioElement | null>(null);
+  const sfxAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [activeSfxSentenceIdx, setActiveSfxSentenceIdx] = useState<
+    number | null
+  >(null);
+  const [sfxUrlOverrides, setSfxUrlOverrides] = useState<
+    Record<string, string>
+  >({});
   const rafRef = useRef<number | null>(null);
   const sequenceCancelledRef = useRef<boolean>(false);
 
@@ -430,10 +439,48 @@ export function BookWrapper({
   const resolveAudioUrl = useCallback(
     (s3Key?: string | null) => {
       if (!s3Key) return undefined;
-      return book.mediaUrls?.sentenceAudioUrls?.[s3Key] || s3Key;
+      return (
+        sfxUrlOverrides[s3Key] ||
+        book.mediaUrls?.sentenceAudioUrls?.[s3Key] ||
+        s3Key
+      );
     },
-    [book.mediaUrls?.sentenceAudioUrls],
+    [book.mediaUrls?.sentenceAudioUrls, sfxUrlOverrides],
   );
+
+  const playSentenceSfx = useCallback(
+    (sfx?: SentenceSfxCue | null, idx?: number, overrideUrl?: string) => {
+      if (!sfx?.audioS3Key || isAudioMuted) return;
+      const url = overrideUrl || resolveAudioUrl(sfx.audioS3Key);
+      if (!url || !url.startsWith("http")) return;
+
+      if (sfxAudioRef.current) {
+        sfxAudioRef.current.pause();
+      }
+      const sfxAudio = new Audio(url);
+      sfxAudio.volume = 0.48;
+      sfxAudioRef.current = sfxAudio;
+
+      if (typeof idx === "number") {
+        setActiveSfxSentenceIdx(idx);
+        setTimeout(() => {
+          setActiveSfxSentenceIdx((cur) => (cur === idx ? null : cur));
+        }, 1600);
+      }
+      void sfxAudio.play().catch(() => {});
+    },
+    [isAudioMuted, resolveAudioUrl],
+  );
+
+  const pageSfxCues = useMemo(() => {
+    const list: Array<{ sentenceIdx: number; sfx: SentenceSfxCue }> = [];
+    (activePageContent?.sentences || []).forEach((s, idx) => {
+      if (s.sfx?.audioS3Key) {
+        list.push({ sentenceIdx: idx, sfx: s.sfx });
+      }
+    });
+    return list;
+  }, [activePageContent?.sentences]);
 
   const playSentenceWithWordTracking = useCallback(
     (sentence: BookSentence): Promise<void> => {
@@ -495,6 +542,9 @@ export function BookWrapper({
 
         audio.onplay = () => {
           setActiveWordIdx(0);
+          if (sentence.sfx && sentence.sfx.trigger !== "end") {
+            playSentenceSfx(sentence.sfx, sentence.sentenceIndex ?? 0);
+          }
           rafRef.current = requestAnimationFrame(updateWordHighlight);
         };
 
@@ -507,7 +557,12 @@ export function BookWrapper({
           resolve();
         };
 
-        audio.onended = cleanupAndResolve;
+        audio.onended = () => {
+          if (sentence.sfx?.trigger === "end") {
+            playSentenceSfx(sentence.sfx, sentence.sentenceIndex ?? 0);
+          }
+          cleanupAndResolve();
+        };
         audio.onerror = cleanupAndResolve;
         audio.play().catch(cleanupAndResolve);
       });
@@ -918,6 +973,7 @@ export function BookWrapper({
 
                 <div className="flex shrink-0 flex-col items-end gap-2">
                   <div className="flex items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
+                    
                     <button
                       type="button"
                       onClick={() => setReadingMode("read")}
@@ -1345,6 +1401,19 @@ export function BookWrapper({
 
                 {/* Right Action: Next Page / Read Gate / Checkpoint Gate */}
                 <div className="shrink-0">
+                  <SfxPillBar
+                      cues={pageSfxCues}
+                      activeSfxSentenceIdx={activeSfxSentenceIdx}
+                      onPlaySfx={(sfx, overrideUrl) =>
+                        playSentenceSfx(sfx, undefined, overrideUrl)
+                      }
+                      onSfxUrlUpdated={(s3Key, newUrl) =>
+                        setSfxUrlOverrides((prev) => ({
+                          ...prev,
+                          [s3Key]: newUrl,
+                        }))
+                      }
+                    />
                   {isCurrentPageGated ? (
                     readingMode === "read" ? (
                       <button
@@ -1381,7 +1450,9 @@ export function BookWrapper({
                       onClick={handleNextPage}
                       className="inline-flex h-11 items-center gap-1 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-4 text-xs font-black text-white shadow-xl active:translate-y-0.5 active:border-b-0"
                     >
-                      <span>{currentPage === totalPages ? "Finish" : "Next"}</span>
+                      <span>
+                        {currentPage === totalPages ? "Finish" : "Next"}
+                      </span>
                       <ChevronRight className="h-4 w-4" />
                     </button>
                   )}
@@ -2221,6 +2292,19 @@ export function BookWrapper({
                 </div>
 
                 <div className="flex w-full sm:w-auto sm:ml-auto items-center gap-2">
+                  <SfxPillBar
+                      cues={pageSfxCues}
+                      activeSfxSentenceIdx={activeSfxSentenceIdx}
+                      onPlaySfx={(sfx, overrideUrl) =>
+                        playSentenceSfx(sfx, undefined, overrideUrl)
+                      }
+                      onSfxUrlUpdated={(s3Key, newUrl) =>
+                        setSfxUrlOverrides((prev) => ({
+                          ...prev,
+                          [s3Key]: newUrl,
+                        }))
+                      }
+                    />
                   <button
                     type="button"
                     onClick={handlePrevPage}

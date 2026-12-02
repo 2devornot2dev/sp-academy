@@ -71,6 +71,9 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
     for (const page of trans.pages || []) {
       for (const sent of page.sentences || []) {
         if (sent.audioS3Key) audioKeysToSign.add(sent.audioS3Key);
+        if ((sent as any).sfx?.audioS3Key) {
+          audioKeysToSign.add((sent as any).sfx.audioS3Key);
+        }
       }
       for (const defn of page.definitions || []) {
         if (defn.audioS3Key) audioKeysToSign.add(defn.audioS3Key);
