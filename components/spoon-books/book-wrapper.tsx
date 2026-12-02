@@ -212,10 +212,8 @@ export function BookWrapper({
   const [showHudInCinema, setShowHudInCinema] = useState(true);
   const [showVocabPopover, setShowVocabPopover] = useState(false);
 
-  // True whenever phone is rotated to landscape OR user clicked Fullscreen Cinema
   const isImmersiveCinema = isMobileLandscape || manualCinemaMode;
 
-  // Lock body scroll when in fixed full-viewport cinema takeover
   useEffect(() => {
     if (!isImmersiveCinema) return;
     const prevOverflow = document.body.style.overflow;
@@ -225,7 +223,6 @@ export function BookWrapper({
     };
   }, [isImmersiveCinema]);
 
-  // Sync manualCinemaMode if user presses ESC to exit native Fullscreen
   useEffect(() => {
     const onFsChange = () => {
       if (!document.fullscreenElement) {
@@ -249,7 +246,7 @@ export function BookWrapper({
         await document.exitFullscreen();
       }
     } catch {
-      // iOS Safari doesn't support requestFullscreen on div — fixed inset-0 handles it seamlessly!
+      // iOS Safari fallback handled via fixed inset-0
     }
   }, [manualCinemaMode]);
 
@@ -392,8 +389,12 @@ export function BookWrapper({
     isRecording,
   ]);
 
+  // Keep latest activePageContent in a ref so shuffledOptions only re-shuffles when page/lang actually changes!
+  const latestPageContentRef = useRef(activePageContent);
+  latestPageContentRef.current = activePageContent;
+
   const shuffledOptions = useMemo(() => {
-    const opts = activePageContent?.checkpoint?.options;
+    const opts = latestPageContentRef.current?.checkpoint?.options;
     if (!opts) return [];
 
     const shuffled = [...opts];
@@ -402,7 +403,8 @@ export function BookWrapper({
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     return shuffled;
-  }, [activePageContent?.checkpoint]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, selectedLang]);
 
   const stopAudio = useCallback(() => {
     sequenceCancelledRef.current = true;
@@ -674,9 +676,28 @@ export function BookWrapper({
     syncProgress,
   ]);
 
+  // Keep latest callbacks in refs so background Server Action refreshes from `saveBookProgress`
+  // never re-trigger page reset, never wipe `selectedOption`, and never restart narration on the same page!
+  const runPageNarrationRef = useRef(runPageNarration);
+  runPageNarrationRef.current = runPageNarration;
+
+  const stopAudioRef = useRef(stopAudio);
+  stopAudioRef.current = stopAudio;
+
+  const cancelAssessmentRef = useRef(cancelAssessment);
+  cancelAssessmentRef.current = cancelAssessment;
+
+  const lastPageTriggerKeyRef = useRef<string>("");
+
   useEffect(() => {
-    stopAudio();
-    cancelAssessment();
+    const pageKey = `${selectedLang}:${currentPage}:${readingMode}`;
+    if (lastPageTriggerKeyRef.current === pageKey) {
+      return;
+    }
+    lastPageTriggerKeyRef.current = pageKey;
+
+    stopAudioRef.current();
+    cancelAssessmentRef.current();
     setRecordingTarget(null);
     setCheckpointPronResult(null);
     setActiveVocab(null);
@@ -684,29 +705,26 @@ export function BookWrapper({
     setSelectedOption(null);
     setEmojiBurstKey(0);
 
+    const sentences = latestPageContentRef.current?.sentences;
     if (
       readingMode === "listen" &&
       !isAudioMuted &&
       currentPage >= 1 &&
       currentPage <= totalPages &&
-      activePageContent?.sentences?.length
+      sentences?.length
     ) {
       const timer = setTimeout(() => {
-        void runPageNarration(activePageContent.sentences);
+        void runPageNarrationRef.current(sentences);
       }, 480);
       return () => clearTimeout(timer);
     }
-  }, [
-    currentPage,
-    selectedLang,
-    readingMode,
-    isAudioMuted,
-    totalPages,
-    activePageContent,
-    runPageNarration,
-    stopAudio,
-    cancelAssessment,
-  ]);
+  }, [currentPage, selectedLang, readingMode, isAudioMuted, totalPages]);
+
+  const openCheckpointDrawer = useCallback(() => {
+    playSfx("tap");
+    stopAudio();
+    setIsCheckpointDrawerOpen(true);
+  }, [stopAudio]);
 
   const handleTapSentence = useCallback(
     async (index: number, sentence: BookSentence) => {
@@ -812,8 +830,6 @@ export function BookWrapper({
 
   // =========================================================================
   // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
-  // Automatically activates on Mobile Landscape OR when Fullscreen is toggled!
-  // Covers Dashboard Topbar completely via `fixed inset-0 z-[60]`.
   // =========================================================================
   if (isImmersiveCinema) {
     return (
@@ -831,7 +847,6 @@ export function BookWrapper({
               exit={{ opacity: 0 }}
               className="relative flex h-full w-full items-end"
             >
-              {/* Full-bleed cover media */}
               <div className="absolute inset-0">
                 {book.mediaUrls?.introVideoUrl ? (
                   <video
@@ -861,7 +876,6 @@ export function BookWrapper({
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-black/30" />
               </div>
 
-              {/* Floating Back + Exit Fullscreen */}
               <div className="absolute inset-x-4 top-3 z-20 flex items-center justify-between">
                 <button
                   type="button"
@@ -884,7 +898,6 @@ export function BookWrapper({
                 )}
               </div>
 
-              {/* Bottom Horizontal Cover Content */}
               <div className="relative z-10 flex w-full items-end justify-between gap-4 px-5 pb-4 pt-12 sm:px-8 sm:pb-6">
                 <div className="min-w-0 max-w-lg">
                   <div className="mb-1.5 flex items-center gap-1.5">
@@ -903,7 +916,6 @@ export function BookWrapper({
                   </p>
                 </div>
 
-                {/* Compact Mode Switch + Start Button */}
                 <div className="flex shrink-0 flex-col items-end gap-2">
                   <div className="flex items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
                     <button
@@ -958,7 +970,6 @@ export function BookWrapper({
               transition={{ duration: 0.25 }}
               className="relative h-full w-full overflow-hidden"
             >
-              {/* 100% FULL-BLEED KEN BURNS ARTWORK (Tap anywhere to toggle Top HUD!) */}
               <div
                 onClick={() => setShowHudInCinema((prev) => !prev)}
                 className="absolute inset-0 cursor-pointer"
@@ -977,7 +988,6 @@ export function BookWrapper({
                   className="h-full w-full object-cover will-change-transform"
                 />
 
-                {/* Top & Bottom Cinema Vignettes */}
                 <div
                   className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent transition-opacity duration-300 ${
                     showHudInCinema ? "opacity-100" : "opacity-0"
@@ -986,7 +996,7 @@ export function BookWrapper({
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%] bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent" />
               </div>
 
-              {/* FLOATING TOP CINEMA HUD (Auto-hideable on tap) */}
+              {/* FLOATING TOP CINEMA HUD */}
               <div
                 className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-3 transition-all duration-250 ${
                   showHudInCinema
@@ -994,7 +1004,6 @@ export function BookWrapper({
                     : "-translate-y-full opacity-0 pointer-events-none"
                 }`}
               >
-                {/* Left: Exit + Page Indicator */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1017,7 +1026,6 @@ export function BookWrapper({
                   )}
                 </div>
 
-                {/* Center: Ultra-slim progress dots */}
                 <div className="hidden items-center gap-1 sm:flex">
                   {Array.from({ length: totalPages }).map((_, idx) => {
                     const pNum = idx + 1;
@@ -1038,9 +1046,7 @@ export function BookWrapper({
                   })}
                 </div>
 
-                {/* Right: Compact Glass Controls */}
                 <div className="flex items-center gap-1.5">
-                  {/* Read/Listen Mode Switch */}
                   <button
                     type="button"
                     onClick={() =>
@@ -1065,7 +1071,6 @@ export function BookWrapper({
                     )}
                   </button>
 
-                  {/* Vocab Spotlight Popover Toggle */}
                   {(activePageContent?.definitions?.length ?? 0) > 0 && (
                     <button
                       type="button"
@@ -1084,13 +1089,9 @@ export function BookWrapper({
                     </button>
                   )}
 
-                  {/* Checkpoint Button */}
                   <button
                     type="button"
-                    onClick={() => {
-                      playSfx("tap");
-                      setIsCheckpointDrawerOpen(true);
-                    }}
+                    onClick={openCheckpointDrawer}
                     className={`inline-flex items-center gap-1 rounded-xl border-b-2 px-2.5 py-1.5 text-[11px] font-black shadow-md ${
                       isCurrentPageSolved
                         ? "border-emerald-700 bg-emerald-500 text-white"
@@ -1105,7 +1106,6 @@ export function BookWrapper({
                     <span>{isCurrentPageSolved ? "Solved" : "Quiz"}</span>
                   </button>
 
-                  {/* EN Toggle */}
                   <button
                     type="button"
                     onClick={() => setShowTranslations((prev) => !prev)}
@@ -1114,7 +1114,6 @@ export function BookWrapper({
                     {showTranslations ? "EN" : "EN off"}
                   </button>
 
-                  {/* Music & Mute */}
                   <button
                     type="button"
                     onClick={() => setIsMusicEnabled((p) => !p)}
@@ -1152,7 +1151,7 @@ export function BookWrapper({
                 </div>
               </div>
 
-              {/* OPTIONAL FLOATING VOCAB STRIP (Appears cleanly above subtitles when tapped) */}
+              {/* OPTIONAL FLOATING VOCAB STRIP */}
               <AnimatePresence>
                 {(showVocabPopover || activeVocab) &&
                   (activePageContent?.definitions?.length ?? 0) > 0 && (
@@ -1201,7 +1200,6 @@ export function BookWrapper({
 
               {/* BOTTOM CINEMA SUBTITLE + INLINE NAVIGATION DOCK */}
               <div className="absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 px-4 pb-3 pt-6 sm:px-7 sm:pb-5">
-                {/* Left Action Cluster: Prev + Mic + Play */}
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
@@ -1370,10 +1368,7 @@ export function BookWrapper({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          playSfx("tap");
-                          setIsCheckpointDrawerOpen(true);
-                        }}
+                        onClick={openCheckpointDrawer}
                         className="inline-flex h-11 items-center gap-1.5 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 text-xs font-black text-slate-950 shadow-xl active:translate-y-0.5 active:border-b-0"
                       >
                         <HelpCircle className="h-4 w-4 shrink-0" />
@@ -1444,7 +1439,7 @@ export function BookWrapper({
           )}
         </AnimatePresence>
 
-        {/* CHECKPOINT DRAWER INSIDE CINEMA LAYER (z-[70] so it sits above fixed cinema!) */}
+        {/* CHECKPOINT DRAWER INSIDE CINEMA LAYER */}
         <AnimatePresence>
           {isCheckpointDrawerOpen && activePageContent?.checkpoint && (
             <>
@@ -1622,7 +1617,6 @@ export function BookWrapper({
           <span className="hidden sm:inline">Bookshelf</span>
         </button>
 
-        {/* Center Title + Progress Pills */}
         <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
           <span className="max-w-full truncate text-[11px] font-black text-slate-900 sm:max-w-md sm:text-sm">
             {currentTranslation?.title || book.slug}
@@ -1648,9 +1642,7 @@ export function BookWrapper({
           </div>
         </div>
 
-        {/* Right Controls */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Mobile compact Read/Listen switch */}
           <button
             type="button"
             onClick={() =>
@@ -1672,7 +1664,6 @@ export function BookWrapper({
             )}
           </button>
 
-          {/* Desktop Read/Listen switch */}
           <div className="hidden items-center rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200/70 md:flex">
             <button
               type="button"
@@ -1776,7 +1767,6 @@ export function BookWrapper({
             )}
           </button>
 
-          {/* Cinema Fullscreen Toggle (Works on iPad / Desktop / Portrait Mobile too!) */}
           <button
             type="button"
             onClick={toggleCinemaFullscreen}
@@ -1990,10 +1980,7 @@ export function BookWrapper({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        playSfx("tap");
-                        setIsCheckpointDrawerOpen(true);
-                      }}
+                      onClick={openCheckpointDrawer}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-[3px] px-3 py-1.5 sm:px-4 text-[11px] sm:text-xs font-black shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 ${
                         isCurrentPageSolved
                           ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
@@ -2266,10 +2253,7 @@ export function BookWrapper({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          playSfx("tap");
-                          setIsCheckpointDrawerOpen(true);
-                        }}
+                        onClick={openCheckpointDrawer}
                         className="inline-flex flex-[1.5] sm:flex-initial items-center justify-center gap-2 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 sm:px-5 py-2.5 text-xs font-black text-slate-950 shadow-md shadow-amber-500/20 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
                       >
                         <HelpCircle className="h-4 w-4 shrink-0" />
