@@ -10,22 +10,24 @@ import {
   Search,
   Play,
   BookOpen,
-  Flame,
-  Zap,
-  Orbit,
   Layers,
   RotateCcw,
   Eye,
   Film,
 } from "lucide-react";
+import type { DbBookCharacter } from "@/lib/actions/get-books";
 
 export interface BookshelfItem {
   id: string;
   slug: string;
   title: string;
   synopsis: string;
+  characterId?: string | null;
+  characterSlug?: string | null;
   characterName: string;
   characterAvatarUrl: string;
+  seriesTitle?: string | null;
+  episodeNumber?: number | null;
   levelBand: string;
   genre: string;
   coverUrl: string;
@@ -38,99 +40,87 @@ export interface BookshelfItem {
   availableLanguages: string[];
 }
 
-interface SeriesCategory {
-  id: string;
-  name: string;
-  seriesTitle: string;
-  tagline: string;
-  matchCharacter: string | null; // null = All
-  badgeBg: string;
-  icon: React.ReactNode;
-  avatarUrl?: string;
+const ACCENT_BADGE_MAP: Record<string, string> = {
+  emerald: "bg-emerald-100 text-emerald-800",
+  violet: "bg-violet-100 text-violet-800",
+  amber: "bg-amber-100 text-amber-800",
+  sky: "bg-sky-100 text-sky-800",
+};
+
+function matchesCharacter(
+  book: BookshelfItem,
+  char: DbBookCharacter,
+): boolean {
+  if (book.characterId && book.characterId === char.id) return true;
+  if (
+    book.characterSlug &&
+    book.characterSlug.toLowerCase() === char.slug.toLowerCase()
+  ) {
+    return true;
+  }
+  return book.characterName.toLowerCase() === char.name.toLowerCase();
 }
 
-const SPOON_SERIES_CATEGORIES: SeriesCategory[] = [
-  {
-    id: "all",
-    name: "All Stories",
-    seriesTitle: "Complete Catalog",
-    tagline: "Every interactive story",
-    matchCharacter: null,
-    badgeBg: "bg-sky-100 text-blue-700",
-    icon: <Layers className="h-4 w-4 text-blue-600" />,
-  },
-  {
-    id: "q-to",
-    name: "Q-to",
-    seriesTitle: "Chronicles of Pluto",
-    tagline: "Alien baby adventures",
-    matchCharacter: "q-to",
-    badgeBg: "bg-violet-100 text-violet-700",
-    icon: <Orbit className="h-4 w-4 text-violet-600" />,
-    avatarUrl:
-      "https://res.cloudinary.com/dmllgn0t7/image/upload/v1793732453/q-to.jpg",
-  },
-  {
-    id: "billy",
-    name: "Billy",
-    seriesTitle: "The Trap",
-    tagline: "Street-smart hustles",
-    matchCharacter: "billy",
-    badgeBg: "bg-amber-100 text-amber-800",
-    icon: <Flame className="h-4 w-4 text-amber-600" />,
-    avatarUrl:
-      "https://res.cloudinary.com/dmllgn0t7/image/upload/v1793817840/cover.png",
-  },
-  {
-    id: "momentum-man",
-    name: "Momentum Man",
-    seriesTitle: "Momentum Universe",
-    tagline: "Kinetic heroics",
-    matchCharacter: "momentum",
-    badgeBg: "bg-cyan-100 text-cyan-700",
-    icon: <Zap className="h-4 w-4 text-cyan-600" />,
-  },
-];
-
-export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
-  const [selectedSeries, setSelectedSeries] = useState<string>("all");
+export function BookshelfClient({
+  books,
+  characters = [],
+}: {
+  books: BookshelfItem[];
+  characters?: DbBookCharacter[];
+}) {
+  const [selectedCharSlug, setSelectedCharSlug] = useState<string>("all");
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>(
+    {},
+  );
 
-  // 1. Count books per character series
+  // If `characters` table is empty, derive character list dynamically from existing books
+  const activeCharacters: DbBookCharacter[] = useMemo(() => {
+    if (characters.length > 0) return characters;
+    const map = new Map<string, DbBookCharacter>();
+    for (const b of books) {
+      const slug =
+        b.characterSlug || b.characterName.toLowerCase().replace(/\s+/g, "-");
+      if (!map.has(slug)) {
+        map.set(slug, {
+          id: b.characterId || slug,
+          slug,
+          name: b.characterName,
+          seriesTitle: b.seriesTitle || null,
+          avatarUrl: b.characterAvatarUrl,
+          levelBand: b.levelBand,
+          defaultGenre: b.genre,
+          accentColor: "sky",
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [characters, books]);
+
   const seriesCounts = useMemo(() => {
     const counts: Record<string, number> = { all: books.length };
-    for (const cat of SPOON_SERIES_CATEGORIES) {
-      if (!cat.matchCharacter) continue;
-      counts[cat.id] = books.filter((b) =>
-        b.characterName
-          .toLowerCase()
-          .includes(cat.matchCharacter!.toLowerCase())
-      ).length;
+    for (const char of activeCharacters) {
+      counts[char.slug] = books.filter((b) => matchesCharacter(b, char)).length;
     }
     return counts;
-  }, [books]);
+  }, [books, activeCharacters]);
 
-  // 2. Books belonging to the currently selected Character Series
   const seriesBooks = useMemo(() => {
-    const activeCat = SPOON_SERIES_CATEGORIES.find(
-      (c) => c.id === selectedSeries
+    const activeChar = activeCharacters.find(
+      (c) => c.slug === selectedCharSlug,
     );
-    if (!activeCat?.matchCharacter) return books;
-    return books.filter((b) =>
-      b.characterName
-        .toLowerCase()
-        .includes(activeCat.matchCharacter!.toLowerCase())
-    );
-  }, [books, selectedSeries]);
+    const list = activeChar
+      ? books.filter((b) => matchesCharacter(b, activeChar))
+      : books;
 
-  // 3. Dynamic Hero Book:
-  //    a) Explicitly clicked episode (`selectedBookId`) inside current series
-  //    b) In-progress book in current series
-  //    c) Most recently read book in current series
-  //    d) First index `seriesBooks[0]` in current series (falls back to `books[0]` if series has 0 books)
+    return [...list].sort(
+      (a, b) => (a.episodeNumber ?? 999) - (b.episodeNumber ?? 999),
+    );
+  }, [books, activeCharacters, selectedCharSlug]);
+
   const heroBook = useMemo(() => {
     const pool = seriesBooks.length > 0 ? seriesBooks : books;
     if (!pool.length) return null;
@@ -142,22 +132,17 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
 
     const inProgress = pool
       .filter((b) => !b.isCompleted && b.currentPage > 0)
-      .sort((a, b) =>
-        (b.lastReadAt || "").localeCompare(a.lastReadAt || "")
-      );
+      .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
     if (inProgress.length > 0) return inProgress[0];
 
     const recentlyRead = pool
       .filter((b) => b.lastReadAt)
-      .sort((a, b) =>
-        (b.lastReadAt || "").localeCompare(a.lastReadAt || "")
-      );
+      .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
     if (recentlyRead.length > 0) return recentlyRead[0];
 
     return pool[0];
   }, [books, seriesBooks, selectedBookId]);
 
-  // 4. Filter books for the catalog list below
   const filteredBooks = useMemo(() => {
     return seriesBooks.filter((book) => {
       if (
@@ -166,7 +151,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
       ) {
         return false;
       }
-
       if (selectedStatus === "completed" && !book.isCompleted) return false;
       if (
         selectedStatus === "in-progress" &&
@@ -174,18 +158,15 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
       ) {
         return false;
       }
-
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchTitle = book.title.toLowerCase().includes(q);
-        const matchSynopsis = book.synopsis.toLowerCase().includes(q);
-        const matchChar = book.characterName.toLowerCase().includes(q);
-        const matchGenre = book.genre.toLowerCase().includes(q);
-        if (!matchTitle && !matchSynopsis && !matchChar && !matchGenre) {
-          return false;
-        }
+        return (
+          book.title.toLowerCase().includes(q) ||
+          book.synopsis.toLowerCase().includes(q) ||
+          book.characterName.toLowerCase().includes(q) ||
+          book.genre.toLowerCase().includes(q)
+        );
       }
-
       return true;
     });
   }, [seriesBooks, selectedLevel, selectedStatus, searchQuery]);
@@ -211,34 +192,28 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
     ? Math.min(
         100,
         Math.round(
-          (heroBook.completedCheckpointsCount / heroBook.totalPages) * 100
-        )
+          (heroBook.completedCheckpointsCount / heroBook.totalPages) * 100,
+        ),
       )
     : 0;
 
-  const activeSeriesObj =
-    SPOON_SERIES_CATEGORIES.find((c) => c.id === selectedSeries) ??
-    SPOON_SERIES_CATEGORIES[0];
+  const activeCharObj = activeCharacters.find(
+    (c) => c.slug === selectedCharSlug,
+  );
 
-  const heroEpisodeIndex = heroBook
-    ? seriesBooks.findIndex((b) => b.id === heroBook.id)
-    : -1;
+  const heroEpisodeNum =
+    heroBook?.episodeNumber ??
+    (heroBook
+      ? Math.max(1, seriesBooks.findIndex((b) => b.id === heroBook.id) + 1)
+      : 1);
 
   return (
     <div className="relative z-20 mx-auto -mt-6 max-w-7xl space-y-8 px-6 lg:px-8">
-      {/* =====================================================================
-          UNIFIED 3D HERO CARD:
-          Left: Dynamic Video/Cover Preview for Currently Selected Series/Episode
-          Right: Character Series Selector + Interactive Episode Switcher
-          ===================================================================== */}
       {heroBook && (
         <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* -------------------------------------------------------------
-                LEFT (7 COLS): Dynamic 16:9 Video/Cover Preview
-                ------------------------------------------------------------- */}
+            {/* LEFT (7 COLS): Dynamic 16:9 Video/Cover Preview */}
             <div className="relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-slate-950 p-6 sm:min-h-[460px] sm:p-8 lg:col-span-7">
-              {/* Keyed by heroBook.id so switching episodes immediately reloads video/cover! */}
               {heroBook.introVideoUrl ? (
                 <video
                   key={`vid-${heroBook.id}`}
@@ -259,26 +234,18 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                 />
               )}
 
-              {/* Scrim Overlay */}
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/50 to-black/30" />
 
-              {/* Top Row: Dynamic Status Tag + Character Pill */}
               <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1 text-[11px] font-black tracking-wide text-slate-900 uppercase shadow-md backdrop-blur-md">
                   <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                   {selectedBookId === heroBook.id
-                    ? `Selected Preview${
-                        heroEpisodeIndex >= 0
-                          ? ` • Ep. ${heroEpisodeIndex + 1}`
-                          : ""
-                      }`
+                    ? `Selected Preview • Ep. ${heroEpisodeNum}`
                     : !heroBook.isCompleted && heroBook.currentPage > 0
                       ? `Continue • Page ${heroBook.currentPage}`
                       : heroBook.lastReadAt
                         ? "Last Read Story"
-                        : `Featured • Ep. ${
-                            heroEpisodeIndex >= 0 ? heroEpisodeIndex + 1 : 1
-                          }`}
+                        : `Featured • Ep. ${heroEpisodeNum}`}
                 </span>
 
                 <div className="flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/75 py-1 pr-3 pl-1 text-white backdrop-blur-md">
@@ -293,15 +260,12 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                 </div>
               </div>
 
-              {/* Bottom Overlaid Metadata, Progress, and 3D Action CTA */}
               <div className="relative z-10 space-y-4 pt-16 text-white">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    {heroEpisodeIndex >= 0 && (
-                      <span className="rounded-lg bg-sky-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
-                        Episode {heroEpisodeIndex + 1}
-                      </span>
-                    )}
+                    <span className="rounded-lg bg-sky-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
+                      Episode {heroEpisodeNum}
+                    </span>
                     <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
                       {heroBook.levelBand}
                     </span>
@@ -322,7 +286,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                   </p>
                 </div>
 
-                {/* Progress Bar */}
                 <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                     <span className="inline-flex items-center gap-1.5">
@@ -343,7 +306,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                   </div>
                 </div>
 
-                {/* Bottom Row: Language Pills + 3D Play CTA */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <div className="flex items-center gap-1.5">
                     {heroBook.availableLanguages.map((lang) => (
@@ -373,34 +335,50 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
               </div>
             </div>
 
-            {/* -------------------------------------------------------------
-                RIGHT (5 COLS): Character Series Selector + Episode Picker
-                ------------------------------------------------------------- */}
+            {/* RIGHT (5 COLS): DB-Driven Character Series Selector + Episode Picker */}
             <div className="flex flex-col justify-between border-t border-slate-100 bg-slate-50/70 p-5 sm:p-6 lg:col-span-5 lg:border-t-0 lg:border-l">
               <div className="space-y-4">
-                {/* 1. Character Series Grid (2x2 Compact 3D Buttons) */}
                 <div>
-                  <div className="mb-2.5 flex items-center justify-between">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
                     <h3 className="text-xs font-black tracking-wider text-slate-800 uppercase">
                       1. Choose Character Series
                     </h3>
-                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[10px] font-black text-slate-700">
-                      {books.length} Stories
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCharSlug("all");
+                        setSelectedBookId(null);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black transition ${
+                        selectedCharSlug === "all"
+                          ? "bg-blue-600 text-white shadow-2xs"
+                          : "bg-slate-200/80 text-slate-700 hover:bg-slate-300/80"
+                      }`}
+                    >
+                      <Layers className="h-3 w-3" />
+                      <span>All Stories ({books.length})</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
-                    {SPOON_SERIES_CATEGORIES.map((cat) => {
-                      const isSelected = selectedSeries === cat.id;
-                      const count = seriesCounts[cat.id] ?? 0;
+                    {activeCharacters.map((char) => {
+                      const isSelected = selectedCharSlug === char.slug;
+                      const count = seriesCounts[char.slug] ?? 0;
+                      const showAvatar =
+                        char.avatarUrl && !brokenAvatars[char.slug];
+                      const badgeCls =
+                        ACCENT_BADGE_MAP[char.accentColor || "sky"] ||
+                        ACCENT_BADGE_MAP.sky;
 
                       return (
                         <button
-                          key={cat.id}
+                          key={char.id}
                           type="button"
                           onClick={() => {
-                            setSelectedSeries(cat.id);
-                            setSelectedBookId(null); // Auto-loads this character's last read or Ep 1 into the Hero Preview!
+                            setSelectedCharSlug(
+                              isSelected ? "all" : char.slug,
+                            );
+                            setSelectedBookId(null);
                           }}
                           className={`group flex items-center gap-2.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all duration-150 ${
                             isSelected
@@ -408,24 +386,30 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                               : "border-slate-200/90 border-b-slate-300 bg-white/90 hover:-translate-y-0.5 hover:border-sky-300 active:translate-y-0.5 active:border-b-2"
                           }`}
                         >
-                          {cat.avatarUrl ? (
+                          {showAvatar ? (
                             <img
-                              src={cat.avatarUrl}
-                              alt={cat.name}
-                              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-2xs"
+                              src={char.avatarUrl}
+                              alt={char.name}
+                              onError={() =>
+                                setBrokenAvatars((prev) => ({
+                                  ...prev,
+                                  [char.slug]: true,
+                                }))
+                              }
+                              className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-2xs"
                             />
                           ) : (
                             <div
-                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${cat.badgeBg}`}
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black uppercase ${badgeCls}`}
                             >
-                              {cat.icon}
+                              {char.name.slice(0, 2)}
                             </div>
                           )}
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-1">
                               <p className="truncate text-xs font-black text-slate-900">
-                                {cat.name}
+                                {char.name}
                               </p>
                               <span
                                 className={`shrink-0 rounded-full px-1.5 py-0.2 text-[9px] font-black ${
@@ -437,9 +421,13 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                                 {count}
                               </span>
                             </div>
-                            <p className="truncate text-[10px] font-bold text-slate-400">
-                              {cat.seriesTitle}
-                            </p>
+                            <div className="mt-0.5 flex items-center gap-1">
+                              <span
+                                className={`rounded px-1.5 py-0.2 text-[9px] font-black uppercase ${badgeCls}`}
+                              >
+                                {char.levelBand}
+                              </span>
+                            </div>
                           </div>
                         </button>
                       );
@@ -447,12 +435,14 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                   </div>
                 </div>
 
-                {/* 2. Episodes in Selected Series (Click to Preview in Hero Video!) */}
+                {/* 2. Episodes in Selected Series */}
                 <div className="space-y-2 border-t border-slate-200/70 pt-3.5">
                   <div className="flex items-center justify-between">
                     <h4 className="flex items-center gap-1.5 text-xs font-black tracking-wider text-slate-800 uppercase">
                       <Film className="h-3.5 w-3.5 text-blue-600" />
-                      <span>2. {activeSeriesObj.name} Episodes</span>
+                      <span>
+                        2. {activeCharObj?.name ?? "All Stories"} Episodes
+                      </span>
                     </h4>
                     <span className="text-[10px] font-bold text-blue-600">
                       Click to preview video
@@ -462,7 +452,7 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                   {seriesBooks.length === 0 ? (
                     <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white/70 p-4 text-center">
                       <p className="text-xs font-black text-slate-700">
-                        {activeSeriesObj.name} episodes coming soon!
+                        {activeCharObj?.name} episodes coming soon!
                       </p>
                       <p className="mt-0.5 text-[11px] font-medium text-slate-400">
                         Currently previewing {heroBook.characterName} on the
@@ -473,6 +463,7 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                     <div className="max-h-[195px] space-y-2 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
                       {seriesBooks.map((ep, idx) => {
                         const isCurrentlyPreviewed = heroBook.id === ep.id;
+                        const epNum = ep.episodeNumber ?? idx + 1;
 
                         return (
                           <button
@@ -486,7 +477,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                             }`}
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                              {/* Mini 3D Episode Number Badge */}
                               <div
                                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-b-2 text-[11px] font-black ${
                                   isCurrentlyPreviewed
@@ -494,7 +484,7 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                                     : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
                                 }`}
                               >
-                                #{idx + 1}
+                                #{epNum}
                               </div>
 
                               <div className="min-w-0 flex-1">
@@ -529,10 +519,9 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                 </div>
               </div>
 
-              {/* Bottom Status Helper */}
               <div className="mt-3 flex items-center justify-between border-t border-slate-200/60 pt-3 text-[11px] font-semibold text-slate-400">
                 <span>Now Previewing:</span>
-                <span className="truncate max-w-[180px] font-black text-slate-800">
+                <span className="max-w-[180px] truncate font-black text-slate-800">
                   {heroBook.title}
                 </span>
               </div>
@@ -541,11 +530,8 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
         </div>
       )}
 
-      {/* =====================================================================
-          2. INTERACTIVE STORY CATALOG TABLE & FILTERS
-          ===================================================================== */}
+      {/* 2. INTERACTIVE STORY CATALOG TABLE & FILTERS */}
       <section className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-sm">
-        {/* Filter Toolbar */}
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -559,23 +545,23 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-full bg-slate-100 p-1">
-              {(["all", "beginner", "intermediate", "advanced"] as const).map(
-                (lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setSelectedLevel(lvl)}
-                    className={`rounded-full px-3 py-1 text-[11px] font-extrabold capitalize transition ${
-                      selectedLevel === lvl
-                        ? "bg-white text-slate-900 shadow-2xs"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    {lvl === "all" ? "All Levels" : lvl}
-                  </button>
-                )
-              )}
+            <div className="flex flex-wrap items-center rounded-full bg-slate-100 p-1">
+              {(
+                ["all", "zero", "beginner", "intermediate", "advanced"] as const
+              ).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setSelectedLevel(lvl)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-extrabold capitalize transition ${
+                    selectedLevel === lvl
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {lvl === "all" ? "All Levels" : lvl}
+                </button>
+              ))}
             </div>
 
             <div className="flex items-center rounded-full bg-slate-100 p-1">
@@ -603,7 +589,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
           </div>
         </div>
 
-        {/* Story Rows List */}
         {filteredBooks.length === 0 ? (
           <div className="p-12 text-center">
             <p className="text-sm font-bold text-slate-700">
@@ -612,7 +597,7 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
             <button
               type="button"
               onClick={() => {
-                setSelectedSeries("all");
+                setSelectedCharSlug("all");
                 setSelectedBookId(null);
                 setSelectedLevel("all");
                 setSelectedStatus("all");
@@ -630,8 +615,8 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
               const pct = Math.min(
                 100,
                 Math.round(
-                  (book.completedCheckpointsCount / book.totalPages) * 100
-                )
+                  (book.completedCheckpointsCount / book.totalPages) * 100,
+                ),
               );
               const isPreviewed = heroBook?.id === book.id;
 
@@ -642,7 +627,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                     isPreviewed ? "bg-sky-50/50" : "hover:bg-slate-50/80"
                   }`}
                 >
-                  {/* Left: 16:9 Cover Thumbnail + Title & Synopsis */}
                   <div
                     onClick={() => setSelectedBookId(book.id)}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-4"
@@ -672,6 +656,12 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                           {book.characterName}
                         </span>
 
+                        {book.episodeNumber && (
+                          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-black text-indigo-700 uppercase">
+                            Ep. {book.episodeNumber}
+                          </span>
+                        )}
+
                         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-extrabold text-sky-700 uppercase">
                           {book.levelBand}
                         </span>
@@ -691,7 +681,6 @@ export function BookshelfClient({ books }: { books: BookshelfItem[] }) {
                     </div>
                   </div>
 
-                  {/* Right: Progress + Preview Button + 3D Read CTA */}
                   <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
                     <div className="w-28 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">

@@ -16,6 +16,17 @@ type TranslationsMap = Record<
   z.infer<typeof LocalizedBookTranslationSchema>
 >;
 
+export interface DbBookCharacter {
+  id: string;
+  slug: string;
+  name: string;
+  seriesTitle: string | null;
+  avatarUrl: string;
+  levelBand: string;
+  defaultGenre: string;
+  accentColor: string | null;
+}
+
 async function resolveS3Url(
   key?: string | null,
   fallback = ""
@@ -30,10 +41,13 @@ async function resolveS3Url(
   }
 }
 
-export async function getBookshelfData(): Promise<BookshelfItem[]> {
+export async function getBookshelfData(): Promise<{
+  books: BookshelfItem[];
+  characters: DbBookCharacter[];
+}> {
   const user = await requireUser();
 
-  const [dbUser, books] = await Promise.all([
+  const [dbUser, characters, books] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
       select: {
@@ -41,10 +55,14 @@ export async function getBookshelfData(): Promise<BookshelfItem[]> {
         spriteProfile: { select: { targetLanguage: true } },
       },
     }),
+    prisma.bookCharacter.findMany({
+      orderBy: { createdAt: "asc" },
+    }),
     prisma.spoonBook.findMany({
       where: { isPublished: true },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ episodeNumber: "asc" }, { createdAt: "asc" }],
       include: {
+        character: true,
         progress: {
           where: { userId: user.id },
           orderBy: { updatedAt: "desc" },
@@ -56,7 +74,7 @@ export async function getBookshelfData(): Promise<BookshelfItem[]> {
   const userLang =
     dbUser?.spriteProfile?.targetLanguage || dbUser?.targetLanguage || "fr-FR";
 
-  return Promise.all(
+  const hydratedBooks = await Promise.all(
     books.map(async (book) => {
       const translations = (book.translations || {}) as TranslationsMap;
       const availableLangs = Object.keys(translations);
@@ -73,7 +91,7 @@ export async function getBookshelfData(): Promise<BookshelfItem[]> {
         book.progress[0];
 
       const completedCheckpoints = Array.isArray(
-        userProgress?.completedCheckpoints
+        userProgress?.completedCheckpoints,
       )
         ? (userProgress.completedCheckpoints as number[])
         : [];
@@ -82,8 +100,11 @@ export async function getBookshelfData(): Promise<BookshelfItem[]> {
         Boolean(userProgress?.hasRead || userProgress?.completedAt) ||
         completedCheckpoints.length >= totalPages;
 
+      const avatarFallback =
+        book.character?.avatarUrl || book.characterAvatarUrl;
+
       const [coverUrl, introVideoUrl] = await Promise.all([
-        resolveS3Url(book.coverImageS3Key, book.characterAvatarUrl),
+        resolveS3Url(book.coverImageS3Key, avatarFallback),
         book.introVideoS3Key
           ? resolveS3Url(book.introVideoS3Key, "")
           : Promise.resolve(""),
@@ -96,9 +117,13 @@ export async function getBookshelfData(): Promise<BookshelfItem[]> {
         synopsis:
           activeEdition?.synopsis ||
           `Join ${book.characterName} in this interactive ${totalPages}-page story.`,
-        characterName: book.characterName,
-        characterAvatarUrl: book.characterAvatarUrl,
-        levelBand: book.levelBand,
+        characterId: book.characterId,
+        characterSlug: book.character?.slug || null,
+        characterName: book.character?.name || book.characterName,
+        characterAvatarUrl: avatarFallback,
+        seriesTitle: book.character?.seriesTitle || null,
+        episodeNumber: book.episodeNumber ?? null,
+        levelBand: book.character?.levelBand || book.levelBand,
         genre: book.genre,
         coverUrl,
         introVideoUrl: introVideoUrl || null,
@@ -111,8 +136,10 @@ export async function getBookshelfData(): Promise<BookshelfItem[]> {
           : null,
         availableLanguages: availableLangs,
       };
-    })
+    }),
   );
+
+  return { books: hydratedBooks, characters };
 }
 
 export async function getBookReaderData(identifier: string) {

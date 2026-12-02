@@ -22,7 +22,7 @@ export default async function BooksPage() {
     );
   }
 
-  const hydratedBooks = await getBookshelfData();
+  const { books, characters } = await getBookshelfData();
 
   return (
     <div className="min-h-screen bg-slate-50/60 pb-20">
@@ -54,7 +54,7 @@ export default async function BooksPage() {
         </div>
       </header>
 
-      <BookshelfClient books={hydratedBooks} />
+       <BookshelfClient books={books} characters={characters} />
     </div>
   );
 }

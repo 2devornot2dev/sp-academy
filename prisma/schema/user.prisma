@@ -166,18 +166,19 @@ enum SpoonBookCategory {
 }
 
 model BookCharacter {
-  id          String  @id @default(cuid())
-  slug        String  @unique // "q-to" | "billy-the-trap" | "momentum-man"
-  name        String // "Q-to" | "Billy" | "Momentum Man"
-  seriesTitle String? // "Chronicles of Pluto" | "The Trap" | "Momentum Universe"
-  avatarUrl   String // Canonical Cloudinary reference image
-  description String // Canonical prompt description for Nano Banana consistency!
-  accentColor String? // e.g. "violet" | "amber" | "sky"
+  id           String  @id @default(cuid())
+  slug         String  @unique // "silly-dada" | "q-to" | "billy" | "momentum-man"
+  name         String
+  seriesTitle  String?
+  avatarUrl    String
+  description  String
+  levelBand    String  @default("beginner") // "zero" | "beginner" | "intermediate" | "advanced"
+  defaultGenre String  @default("story")
+  accentColor  String? // "emerald" | "violet" | "amber" | "sky"
 
   books     SpoonBook[]
   createdAt DateTime    @default(now())
 }
-
 model SpoonBook {
   id   String @id @default(cuid())
   slug String @unique
