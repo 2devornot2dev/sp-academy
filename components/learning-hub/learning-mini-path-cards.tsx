@@ -1,3 +1,4 @@
+// components/learning-hub/learning-mini-path-cards.tsx
 "use client";
 
 import { useState } from "react";
@@ -15,6 +16,7 @@ import {
   Flame,
   Shield,
   Loader2,
+  Mic,
 } from "lucide-react";
 import type { LearningPathData } from "@/app/actions/get-learning-path";
 import { activateHardModeTrack } from "@/lib/foundation/advance-build-chain";
@@ -131,7 +133,7 @@ export function LearningPathMiniCards({
   const [isActivatingHardMode, setIsActivatingHardMode] = useState(false);
 
   const isHardView = activeTrack === "HARD" && hardModeUnlocked;
-  
+
   const currentTrackData = isHardView && hardTrack ? hardTrack : standardTrack;
   const nodeStyles = isHardView ? HARD_NODE_3D_STYLES : STANDARD_NODE_3D_STYLES;
 
@@ -275,13 +277,9 @@ export function LearningPathMiniCards({
     (currentIdx / (mapNodes.length - 1)) * 100,
   );
 
-  const mirroredStandardUnit1Lesson = standardTrack.lessons.find(
-    (l) => l.orderIndex === 1,
-  );
-
   return (
     <div
-      className={`space-y-6 overflow-hidden rounded-[2rem] p-6 shadow-sm transition-all duration-500 sm:p-7 ${
+      className={`flex h-full flex-col justify-between gap-5 overflow-hidden rounded-[2rem] p-6 shadow-sm transition-all duration-500 sm:p-7 ${
         isHardView
           ? "bg-slate-950 text-white ring-2 ring-rose-500/40 shadow-2xl shadow-rose-950/30"
           : "bg-white text-slate-900 ring-1 ring-slate-200/70"
@@ -606,6 +604,13 @@ export function LearningPathMiniCards({
         </div>
       )}
 
+      {/* 5 Daily 3-Min AI Convos (Soft Tertiary Grey Tiles) */}
+      <DailyConvoTiles
+        completedToday={(data as any)?.dailyFreestyleCount ?? 0}
+        dailyMax={5}
+        isHardView={isHardView}
+      />
+
       {isHardView && !hardTrack ? null : nextLocked ? (
         <UpNextWideBanner
           type={nextLocked.type}
@@ -777,6 +782,114 @@ function UpNextWideBanner({
             <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DailyConvoTiles({
+  completedToday = 0,
+  dailyMax = 5,
+  isHardView = false,
+}: {
+  completedToday?: number;
+  dailyMax?: number;
+  isHardView?: boolean;
+}) {
+  const slots = Array.from({ length: dailyMax }, (_, i) => i + 1);
+
+  return (
+    <div
+      className={`rounded-2xl p-3.5 ring-1 sm:px-4 ${
+        isHardView
+          ? "bg-slate-900/80 ring-white/10"
+          : "bg-slate-50/90 ring-slate-200/80"
+      }`}
+    >
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-lg border-b-2 ${
+              isHardView
+                ? "border-slate-950 bg-slate-800 text-slate-300"
+                : "border-slate-300 bg-slate-200/90 text-slate-600"
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" />
+          </span>
+          <span
+            className={`text-[11px] font-black tracking-wider uppercase ${
+              isHardView ? "text-slate-300" : "text-slate-600"
+            }`}
+          >
+            Daily 3-Min AI Convos
+          </span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+              isHardView
+                ? "bg-slate-800 text-slate-400"
+                : "bg-slate-200/80 text-slate-600"
+            }`}
+          >
+            {completedToday}/{dailyMax} Today
+          </span>
+        </div>
+
+        <Link
+          href="/conversation"
+          className={`inline-flex items-center gap-1 text-[11px] font-black transition ${
+            isHardView
+              ? "text-slate-300 hover:text-white"
+              : "text-slate-500 hover:text-slate-900"
+          }`}
+        >
+          <span>Start 3-Min Chat</span>
+          <ArrowRight className="h-3 w-3" />
+        </Link>
+      </div>
+
+      {/* 5 Soft Tertiary Grey 3D Tiles */}
+      <div className="grid grid-cols-5 gap-2 sm:gap-2.5">
+        {slots.map((slotNum, idx) => {
+          const isDone = idx < completedToday;
+          const isNext = idx === completedToday;
+
+          return (
+            <Link
+              key={slotNum}
+              href="/conversation"
+              className={`group flex flex-col items-center justify-center gap-1 rounded-xl border border-b-[4px] px-2 py-2.5 text-center transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 ${
+                isHardView
+                  ? isDone
+                    ? "border-slate-700 border-b-slate-950 bg-slate-800 text-emerald-400"
+                    : "border-slate-800 border-b-slate-950 bg-slate-800/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                  : isDone
+                    ? "border-slate-300 border-b-slate-400 bg-slate-200/90 text-slate-800 shadow-2xs"
+                    : isNext
+                      ? "border-slate-300 border-b-slate-400 bg-gradient-to-b from-slate-100 to-slate-200/90 text-slate-700 shadow-2xs hover:from-white hover:to-slate-100"
+                      : "border-slate-200/90 border-b-slate-300 bg-slate-100/80 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              }`}
+            >
+              <div className="flex items-center gap-1">
+                {isDone ? (
+                  <Check className="h-3.5 w-3.5 stroke-[3] text-emerald-600" />
+                ) : (
+                  <Mic
+                    className={`h-3.5 w-3.5 ${
+                      isNext
+                        ? "text-slate-700 group-hover:scale-110 transition-transform"
+                        : "opacity-60"
+                    }`}
+                  />
+                )}
+                <span className="text-[11px] font-black">#{slotNum}</span>
+              </div>
+              <span className="text-[9px] font-extrabold tracking-tight uppercase opacity-75">
+                {isDone ? "Done" : "3 Min"}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

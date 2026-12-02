@@ -1,7 +1,6 @@
 // components/learning-hub/primary-hero-card.tsx
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,59 +15,29 @@ import {
   Crown,
   Lock,
 } from "lucide-react";
-import type { LearningPath, LearningTrack } from "@/app/actions/get-learning-path";
+import type {
+  LearningPath,
+  LearningTrack,
+} from "@/app/actions/get-learning-path";
 import { vocabWordCount } from "@/lib/utils";
 
 type Lesson = LearningTrack["lessons"][number];
 
-/**
- * Image panel on the right side of the card. The panel itself is masked so the
- * photo dissolves into the card's own gradient on md+ (no hard seam where the
- * panel starts), and the tint overlays are semi-transparent so the image stays
- * vivid. On mobile the panel spans the full card, so a slightly stronger tint
- * keeps the text readable.
- */
 const IMAGE_PANEL_MASK =
   "md:[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.55)_22%,black_55%)] md:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.55)_22%,black_55%)]";
 
-const BOSS_THEMES = [
-  {
-    name: "neon-fuchsia",
-    cardBg: "border-purple-950/40 bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 shadow-[0_12px_30px_rgba(147,51,234,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]",
-    scrim: "from-indigo-950/90 via-purple-950/70 to-fuchsia-900/30",
-    glow: "radial-gradient(circle at 85% 20%, rgba(244, 114, 182, 0.35), transparent 60%)",
-    badge: "border-white/30 bg-white/15 text-white",
-    icon: "text-amber-300",
-    accentText: "text-amber-200",
-    avatarBorder: "border-white/80 border-b-4 shadow-purple-900/40",
-    button3D:
-      "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/30",
-  },
-  {
-    name: "cyber-emerald",
-    cardBg: "border-teal-950/40 bg-gradient-to-br from-blue-600 via-teal-600 to-emerald-600 shadow-[0_12px_30px_rgba(16,185,129,0.26),inset_0_2px_0_rgba(255,255,255,0.3)]",
-    scrim: "from-slate-900/85 via-teal-950/65 to-emerald-900/25",
-    glow: "radial-gradient(circle at 85% 20%, rgba(52, 211, 153, 0.35), transparent 60%)",
-    badge: "border-white/30 bg-white/15 text-white",
-    icon: "text-amber-300",
-    accentText: "text-emerald-200",
-    avatarBorder: "border-white/80 border-b-4 shadow-emerald-900/40",
-    button3D:
-      "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/30",
-  },
-  {
-    name: "electric-cyan",
-    cardBg: "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]",
-    scrim: "from-blue-950/85 via-indigo-950/65 to-sky-900/25",
-    glow: "radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.35), transparent 60%)",
-    badge: "border-white/30 bg-white/15 text-white",
-    icon: "text-amber-300",
-    accentText: "text-sky-200",
-    avatarBorder: "border-white/80 border-b-4 shadow-blue-900/40",
-    button3D:
-      "border-emerald-800 bg-gradient-to-b from-emerald-300 via-emerald-400 to-teal-500 text-slate-950 shadow-emerald-500/30",
-  },
-] as const;
+const BOSS_THEME = {
+  cardBg:
+    "border-purple-950/40 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-700 shadow-[0_12px_30px_rgba(147,51,234,0.32),inset_0_2px_0_rgba(255,255,255,0.3)]",
+  scrim: "from-purple-950/90 via-purple-950/70 to-fuchsia-900/30",
+  glow: "radial-gradient(circle at 85% 20%, rgba(232, 121, 249, 0.35), transparent 60%)",
+  badge: "border-white/30 bg-white/15 text-white",
+  icon: "text-amber-300",
+  accentText: "text-fuchsia-200",
+  avatarBorder: "border-white/80 border-b-4 shadow-purple-900/40",
+  button3D:
+    "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/30",
+} as const;
 
 type PrimaryHeroCardProps = {
   path: LearningPath | null;
@@ -95,14 +64,6 @@ export function PrimaryHeroCard({
   getBossHref,
   displayTitles,
 }: PrimaryHeroCardProps) {
-  const [themeIndex, setThemeIndex] = useState(0);
-
-  useEffect(() => {
-    setThemeIndex(Math.floor(Math.random() * BOSS_THEMES.length));
-  }, []);
-
-  const theme = BOSS_THEMES[themeIndex];
-
   if (!path) {
     return (
       <div className="rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
@@ -120,7 +81,7 @@ export function PrimaryHeroCard({
   }
 
   // =========================================================================
-  // 1. WAITING ON GENERATION
+  // 1. WAITING ON GENERATION (Color-matched: Blue / Amber / Purple)
   // =========================================================================
   if (waitingOnSpoon || waitingOnVocab || waitingOnBoss) {
     const spoonNum =
@@ -135,17 +96,25 @@ export function PrimaryHeroCard({
         `Spoon ${spoonNum}`
       : `Spoon ${spoonNum}`;
 
+    const waitingGradient = waitingOnBoss
+      ? "border-purple-950/40 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-700 shadow-[0_12px_30px_rgba(147,51,234,0.3),inset_0_2px_0_rgba(255,255,255,0.3)]"
+      : waitingOnVocab
+        ? "border-orange-950/40 bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 shadow-[0_12px_30px_rgba(234,88,12,0.3),inset_0_2px_0_rgba(255,255,255,0.3)]"
+        : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]";
+
     return (
-      <div className="relative overflow-hidden rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 p-5 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)] sm:p-8">
-        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-cyan-400/30 blur-3xl animate-pulse" />
+      <div
+        className={`relative overflow-hidden rounded-3xl border-b-[6px] p-5 text-white sm:p-8 ${waitingGradient}`}
+      >
+        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-white/20 blur-3xl animate-pulse" />
         <div
-          className="pointer-events-none absolute -bottom-16 right-4 h-56 w-56 rounded-full bg-fuchsia-400/25 blur-3xl animate-pulse"
+          className="pointer-events-none absolute -bottom-16 right-4 h-56 w-56 rounded-full bg-white/15 blur-3xl animate-pulse"
           style={{ animationDelay: "0.8s" }}
         />
 
         <div className="relative z-10">
           <div className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-black tracking-wide text-white uppercase backdrop-blur-md">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-200" />
             {waitingOnSpoon
               ? `Crafting ${waitingSpoonTitle}`
               : waitingOnBoss
@@ -161,7 +130,7 @@ export function PrimaryHeroCard({
                 : "Synthesizing Your Vocab Bridge..."}
           </h3>
 
-          <p className="mt-2 max-w-xl text-xs sm:text-sm font-medium leading-relaxed text-sky-100">
+          <p className="mt-2 max-w-xl text-xs sm:text-sm font-medium leading-relaxed text-white/90">
             {waitingOnSpoon
               ? "Our language engine is generating your custom audio, speaking drills, and visual scene. This takes about 20–30 seconds."
               : "Preparing your interactive checkpoint. Ready in just a moment..."}
@@ -169,9 +138,9 @@ export function PrimaryHeroCard({
 
           <div className="mt-5 sm:mt-6 flex items-center gap-3 border-t border-white/20 pt-4 sm:pt-5">
             <div className="h-2.5 w-40 sm:w-48 overflow-hidden rounded-full bg-white/20 p-0.5">
-              <div className="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-amber-300 to-emerald-300" />
+              <div className="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-amber-200 to-white" />
             </div>
-            <span className="text-xs font-extrabold text-amber-200">
+            <span className="text-xs font-extrabold text-amber-100">
               Auto-updating when ready...
             </span>
           </div>
@@ -181,7 +150,7 @@ export function PrimaryHeroCard({
   }
 
   // =========================================================================
-  // 2. BOSS STAGE READY (With Tilted LOCKED Stamp Overlay When Gated)
+  // 2. BOSS STAGE READY (Purple Gradient)
   // =========================================================================
   if (bossDue?.bossStage) {
     const bossStage = bossDue.bossStage;
@@ -214,7 +183,7 @@ export function PrimaryHeroCard({
 
     return (
       <div
-        className={`group relative overflow-hidden rounded-3xl border-b-[6px] text-white transition-colors duration-700 ${theme.cardBg}`}
+        className={`group relative overflow-hidden rounded-3xl border-b-[6px] text-white transition-colors duration-700 ${BOSS_THEME.cardBg}`}
       >
         {coverUrl && (
           <img
@@ -227,11 +196,11 @@ export function PrimaryHeroCard({
         )}
 
         <div
-          className={`pointer-events-none absolute inset-0 bg-gradient-to-r transition-all duration-700 ${theme.scrim}`}
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-r transition-all duration-700 ${BOSS_THEME.scrim}`}
         />
         <div
           className="pointer-events-none absolute inset-0 transition-all duration-700"
-          style={{ background: theme.glow }}
+          style={{ background: BOSS_THEME.glow }}
         />
 
         {!isFreestyleUnlocked && (
@@ -240,7 +209,10 @@ export function PrimaryHeroCard({
             className="pointer-events-none absolute top-16 right-4 z-20 -rotate-12 select-none sm:top-10 sm:right-8"
           >
             <div className="flex items-center gap-2 rounded-2xl border-4 border-rose-400 bg-slate-950/75 px-4 py-1.5 shadow-[0_0_25px_rgba(244,63,94,0.35)] backdrop-blur-xs sm:px-6 sm:py-2">
-              <Lock className="h-4 w-4 sm:h-6 sm:w-6 text-rose-400" strokeWidth={3} />
+              <Lock
+                className="h-4 w-4 sm:h-6 sm:w-6 text-rose-400"
+                strokeWidth={3}
+              />
               <span className="text-base sm:text-2xl font-black tracking-[0.22em] text-rose-400 uppercase">
                 LOCKED
               </span>
@@ -251,18 +223,20 @@ export function PrimaryHeroCard({
         <div className="relative z-10 p-5 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide uppercase backdrop-blur-md ${theme.badge}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide uppercase backdrop-blur-md ${BOSS_THEME.badge}`}
             >
               <Crown className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
               Milestone {milestoneNum} Boss Stage
             </span>
 
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-white backdrop-blur-md">
-              <span>🎯 Spoons {startSpoon}–{bossDue.orderIndex}</span>
+              <span>
+                🎯 Spoons {startSpoon}–{bossDue.orderIndex}
+              </span>
               {scenario?.rules?.passingScore && (
                 <>
                   <span className="text-white/40">•</span>
-                  <span className={theme.accentText}>
+                  <span className={BOSS_THEME.accentText}>
                     Pass: {scenario.rules.passingScore}/{totalEx}
                   </span>
                 </>
@@ -274,7 +248,7 @@ export function PrimaryHeroCard({
             {avatarUrl && (
               <div className="relative w-fit shrink-0">
                 <div
-                  className={`relative h-20 w-20 sm:h-28 sm:w-28 overflow-hidden rounded-2xl border-2 bg-slate-900 shadow-lg ${theme.avatarBorder}`}
+                  className={`relative h-20 w-20 sm:h-28 sm:w-28 overflow-hidden rounded-2xl border-2 bg-slate-900 shadow-lg ${BOSS_THEME.avatarBorder}`}
                 >
                   <img
                     src={avatarUrl}
@@ -303,7 +277,7 @@ export function PrimaryHeroCard({
 
             <div className="space-y-1">
               <span
-                className={`text-[11px] sm:text-xs font-black tracking-wider uppercase ${theme.accentText}`}
+                className={`text-[11px] sm:text-xs font-black tracking-wider uppercase ${BOSS_THEME.accentText}`}
               >
                 Milestone Challenger
               </span>
@@ -320,7 +294,7 @@ export function PrimaryHeroCard({
             <div className="mt-4 sm:mt-5 rounded-2xl border border-white/20 bg-white/10 p-3.5 sm:p-4 backdrop-blur-md">
               <div className="flex items-start gap-2.5 sm:gap-3">
                 <Quote
-                  className={`mt-0.5 h-4 w-4 shrink-0 rotate-180 ${theme.icon}`}
+                  className={`mt-0.5 h-4 w-4 shrink-0 rotate-180 ${BOSS_THEME.icon}`}
                 />
                 <p className="text-xs font-medium leading-relaxed text-white italic sm:text-sm">
                   &ldquo;{boss.introMessage}&rdquo;
@@ -333,13 +307,13 @@ export function PrimaryHeroCard({
             {isFreestyleUnlocked ? (
               <>
                 <div className="flex items-center gap-2 text-xs font-bold text-white/90">
-                  <Swords className={`h-4 w-4 ${theme.icon}`} />
+                  <Swords className={`h-4 w-4 ${BOSS_THEME.icon}`} />
                   <span>Live AI Checkpoint • {totalEx} Challenges</span>
                 </div>
 
                 <Link
                   href={bossHref}
-                  className={`inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 px-7 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 ${theme.button3D}`}
+                  className={`inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 px-7 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 ${BOSS_THEME.button3D}`}
                 >
                   <span>Challenge {bossName.split(",")[0]}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -371,7 +345,7 @@ export function PrimaryHeroCard({
   }
 
   // =========================================================================
-  // 3. VOCAB BRIDGE READY
+  // 3. VOCAB BRIDGE READY (Amber / Orange Gradient)
   // =========================================================================
   if (vocabDue?.bridge) {
     const isMilestoneLesson = vocabDue.orderIndex % 3 === 0;
@@ -391,9 +365,9 @@ export function PrimaryHeroCard({
       `Spoon ${vocabDue.orderIndex}`;
 
     return (
-      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]">
-        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-amber-300/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-cyan-400/25 blur-3xl" />
+      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-orange-950/40 bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 text-white shadow-[0_12px_30px_rgba(234,88,12,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
+        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-yellow-300/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-amber-300/25 blur-3xl" />
 
         {vocabDue.imageUrl && (
           <div
@@ -404,21 +378,21 @@ export function PrimaryHeroCard({
               alt={vocabDue.title ?? "Vocab Image"}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            {/* Light tint: stronger on mobile for text contrast, subtle on md+ */}
-            <div className="absolute inset-0 bg-gradient-to-r from-blue-700/70 via-indigo-700/45 to-indigo-700/10 md:from-blue-700/25 md:via-indigo-700/10 md:to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-indigo-950/45 via-transparent to-transparent" />
+            {/* Warm amber tint: stronger on mobile for text contrast, subtle on md+ */}
+            <div className="absolute inset-0 bg-gradient-to-r from-amber-800/80 via-orange-700/50 to-orange-700/15 md:from-amber-700/35 md:via-orange-700/15 md:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-amber-950/50 via-transparent to-transparent" />
           </div>
         )}
 
         <div className="relative z-10 flex flex-col justify-between p-5 sm:p-9">
           <div className="max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/50 bg-amber-400/25 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-amber-200 uppercase backdrop-blur-md">
-                <Zap className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-amber-100 uppercase backdrop-blur-md">
+                <Zap className="h-3.5 w-3.5 fill-amber-200 text-amber-200" />
                 Vocab Bridge {vocabDue.orderIndex} Ready
               </span>
 
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
                 🔓 Unlocks {unlockTargetText}
               </span>
             </div>
@@ -427,10 +401,10 @@ export function PrimaryHeroCard({
               Review: {bridgeTitle}
             </h2>
 
-            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-sky-100">
+            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-amber-50">
               Lock in the {vocabWordCount(vocabDue.bridge.vocabMoment)} core
               scene expressions from Spoon {vocabDue.orderIndex} to unlock{" "}
-              <span className="font-black text-amber-300">
+              <span className="font-black text-amber-200">
                 {unlockTargetText}
               </span>
               .
@@ -441,12 +415,12 @@ export function PrimaryHeroCard({
                 {words.slice(0, 5).map((w, i) => (
                   <span
                     key={i}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-black text-white backdrop-blur-md"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-amber-950/25 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-black text-white backdrop-blur-md"
                   >
                     <Zap className="h-3 w-3 fill-amber-300 text-amber-300" />
                     <span className="text-amber-200">{w.word}</span>
                     {w.gloss && (
-                      <span className="font-semibold text-white/75">
+                      <span className="font-semibold text-white/85">
                         • {w.gloss}
                       </span>
                     )}
@@ -456,15 +430,15 @@ export function PrimaryHeroCard({
             )}
           </div>
 
-          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-between gap-3.5 sm:gap-4 border-t border-white/20 pt-4 sm:pt-5">
-            <div className="flex items-center gap-2 text-xs font-bold text-white/90">
-              <Zap className="h-4 w-4 text-amber-300" />
+          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-between gap-3.5 sm:gap-4 border-t border-white/25 pt-4 sm:pt-5">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-50">
+              <Zap className="h-4 w-4 text-amber-200" />
               <span>~3 Min Interactive Recall &amp; Pronunciation</span>
             </div>
 
             <Link
               href={`/foundation/vocab/${vocabDue.bridge.id}`}
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-amber-500/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-amber-900 bg-gradient-to-b from-amber-200 via-amber-300 to-yellow-400 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-amber-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
             >
               <span>Start Bridge {vocabDue.orderIndex}</span>
               <ArrowRight className="h-4 w-4" />
@@ -476,7 +450,7 @@ export function PrimaryHeroCard({
   }
 
   // =========================================================================
-  // 4. NEXT SPOON READY
+  // 4. NEXT SPOON READY (Blue Gradient)
   // =========================================================================
   if (nextLesson) {
     const milestoneNum = Math.ceil(nextLesson.orderIndex / 3);
@@ -487,9 +461,9 @@ export function PrimaryHeroCard({
       `Spoon ${nextLesson.orderIndex}`;
 
     return (
-      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]">
-        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-cyan-400/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-fuchsia-400/25 blur-3xl" />
+      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]">
+        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-sky-300/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-cyan-400/25 blur-3xl" />
 
         {nextLesson.imageUrl && (
           <div
@@ -500,9 +474,9 @@ export function PrimaryHeroCard({
               alt={nextLesson.imageAlt ?? "Spoon Image"}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            {/* Light tint: stronger on mobile for text contrast, subtle on md+ */}
-            <div className="absolute inset-0 bg-gradient-to-r from-blue-700/70 via-indigo-700/45 to-indigo-700/10 md:from-blue-700/25 md:via-indigo-700/10 md:to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-indigo-950/45 via-transparent to-transparent" />
+            {/* Cool blue tint: stronger on mobile for text contrast, subtle on md+ */}
+            <div className="absolute inset-0 bg-gradient-to-r from-blue-700/75 via-blue-700/45 to-blue-700/10 md:from-blue-700/30 md:via-blue-700/10 md:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-blue-950/45 via-transparent to-transparent" />
           </div>
         )}
 
