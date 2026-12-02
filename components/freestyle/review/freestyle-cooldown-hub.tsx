@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Mic,
   Zap,
+  History,
 } from "lucide-react";
 
 interface FreestyleCooldownHubProps {
@@ -49,7 +50,7 @@ export function FreestyleCooldownHub({
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] md:min-h-dvh flex-col bg-slate-100 font-sans text-slate-900 selection:bg-indigo-100">
       {/* =====================================================================
-          1. GLOBAL APP HEADER BANNER (Only 2 badges + tighter mobile spacing)
+          1. GLOBAL APP HEADER BANNER
           ===================================================================== */}
       <header className="relative shrink-0 overflow-hidden animate-bg pt-4 pb-12 sm:pt-6 sm:pb-16 text-white shadow-lg">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/25 via-slate-950/15 to-slate-950/35 backdrop-blur-[2px]" />
@@ -120,31 +121,42 @@ export function FreestyleCooldownHub({
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 border-t border-white/10 pt-4 sm:pt-5">
-                  {isReviewReady ? (
-                    <button
-                      type="button"
-                      onClick={onOpenReview}
-                      className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 sm:px-8 py-3.5 text-sm font-black text-white shadow-xl shadow-emerald-500/25 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0"
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+                    {isReviewReady ? (
+                      <button
+                        type="button"
+                        onClick={onOpenReview}
+                        className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 sm:px-8 py-3.5 text-sm font-black text-white shadow-xl shadow-emerald-500/25 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0"
+                      >
+                        <Sparkles className="h-4 w-4" />
+                        <span>Open Interactive AI Review</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/25 text-sky-300">
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        </div>
+                        <div>
+                          <span className="block text-xs font-black tracking-wider text-sky-300 uppercase">
+                            AI Review Baking in Background
+                          </span>
+                          <span className="text-xs font-semibold text-slate-400">
+                            Button unlocks automatically in a few seconds...
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* All Past Reviews Link */}
+                    <Link
+                      href="/conversation/review"
+                      className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-indigo-400/30 bg-white/10 px-5 py-3 text-xs sm:text-sm font-black text-indigo-100 backdrop-blur-xs transition hover:-translate-y-0.5 hover:bg-white/15 hover:text-white active:translate-y-0.5 active:border-b-2"
                     >
-                      <Sparkles className="h-4 w-4" />
-                      <span>Open Interactive AI Review</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/25 text-sky-300">
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                      </div>
-                      <div>
-                        <span className="block text-xs font-black tracking-wider text-sky-300 uppercase">
-                          AI Review Baking in Background
-                        </span>
-                        <span className="text-xs font-semibold text-slate-400">
-                          Button unlocks automatically in a few seconds...
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                      <History className="h-4 w-4 text-sky-300" />
+                      <span>All Past Reviews</span>
+                    </Link>
+                  </div>
 
                   {cooldownSecondsLeft === 0 && !hitDailyCap && (
                     <button
@@ -160,7 +172,7 @@ export function FreestyleCooldownHub({
               </div>
             </div>
 
-            {/* 3 Navigation Hubs: Compact horizontal flex rows on mobile (< sm), 3-col cards on sm+ */}
+            {/* 3 Navigation Hubs */}
             <div>
               <h3 className="mb-2.5 sm:mb-3 text-[11px] sm:text-xs font-black tracking-widest text-slate-500 uppercase">
                 Jump Right Into Another Activity
@@ -348,12 +360,23 @@ export function FreestyleCooldownHub({
                 </div>
               </div>
 
-              {hitDailyCap && (
-                <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-bold text-amber-900">
-                  Daily limit of {dailyMax} AI conversations reached! Your
-                  cooldown resets tomorrow.
-                </div>
-              )}
+              <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                <Link
+                  href="/conversation/review"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-slate-50 px-4 py-3 text-xs font-black text-slate-700 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-700 active:translate-y-0.5 active:border-b-2"
+                >
+                  <History className="h-4 w-4 text-indigo-600" />
+                  <span>View All Past Reviews</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+
+                {hitDailyCap && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-bold text-amber-900">
+                    Daily limit of {dailyMax} AI conversations reached! Your
+                    cooldown resets tomorrow.
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -402,10 +425,13 @@ export function FreestyleCooldownHub({
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-black text-slate-500">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-              <span>Baking...</span>
-            </span>
+            <Link
+              href="/conversation/review"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-[11px] font-black text-slate-700 hover:bg-slate-200"
+            >
+              <History className="h-3.5 w-3.5 text-indigo-600" />
+              <span>Past Reviews</span>
+            </Link>
           )}
         </div>
       </div>
