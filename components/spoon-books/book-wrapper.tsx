@@ -39,6 +39,7 @@ import type {
 import { SfxPillBar } from "./sfx-pill";
 import { BookCheckpointDrawer } from "./book-checkpoint-drawer";
 import { BookCoverStage, BookOutroStage } from "./book-cover-and-outro";
+import { BookSentenceLine } from "./book-sentence-line";
 import {
   SPEED_OPTIONS,
   CAMERA_MOTIONS,
@@ -328,25 +329,54 @@ export function BookWrapper({
   );
 
   const playSentenceSfx = useCallback(
-    (sfx?: SentenceSfxCue | null, idx?: number, overrideUrl?: string) => {
-      if (!sfx?.audioS3Key || isAudioMuted) return;
-      const url = overrideUrl || resolveAudioUrl(sfx.audioS3Key);
-      if (!url || !url.startsWith("http")) return;
+    (
+      sfx?: SentenceSfxCue | null,
+      idx?: number,
+      overrideUrl?: string,
+    ): Promise<void> => {
+      return new Promise((resolve) => {
+        if (!sfx?.audioS3Key || isAudioMuted) {
+          resolve();
+          return;
+        }
+        const url = overrideUrl || resolveAudioUrl(sfx.audioS3Key);
+        if (!url || !url.startsWith("http")) {
+          resolve();
+          return;
+        }
 
-      if (sfxAudioRef.current) {
-        sfxAudioRef.current.pause();
-      }
-      const sfxAudio = new Audio(url);
-      sfxAudio.volume = 0.48;
-      sfxAudioRef.current = sfxAudio;
+        if (sfxAudioRef.current) {
+          sfxAudioRef.current.pause();
+        }
+        const sfxAudio = new Audio(url);
+        sfxAudio.volume = 0.5;
+        sfxAudioRef.current = sfxAudio;
 
-      if (typeof idx === "number") {
-        setActiveSfxSentenceIdx(idx);
-        setTimeout(() => {
-          setActiveSfxSentenceIdx((cur) => (cur === idx ? null : cur));
-        }, 1600);
-      }
-      void sfxAudio.play().catch(() => {});
+        if (typeof idx === "number") {
+          setActiveSfxSentenceIdx(idx);
+        }
+
+        const done = () => {
+          if (typeof idx === "number") {
+            setActiveSfxSentenceIdx((cur) => (cur === idx ? null : cur));
+          }
+          resolve();
+        };
+
+        const safetyCap = setTimeout(done, 1600);
+        sfxAudio.onended = () => {
+          clearTimeout(safetyCap);
+          done();
+        };
+        sfxAudio.onerror = () => {
+          clearTimeout(safetyCap);
+          done();
+        };
+        sfxAudio.play().catch(() => {
+          clearTimeout(safetyCap);
+          done();
+        });
+      });
     },
     [isAudioMuted, resolveAudioUrl],
   );
@@ -362,7 +392,7 @@ export function BookWrapper({
   }, [activePageContent?.sentences]);
 
   const playSentenceWithWordTracking = useCallback(
-    (sentence: BookSentence): Promise<void> => {
+    (sentence: BookSentence, sentenceIdx?: number): Promise<void> => {
       return new Promise((resolve) => {
         if (!sentence.audioS3Key || isAudioMuted) {
           resolve();
@@ -386,10 +416,21 @@ export function BookWrapper({
 
         const words = sentence.textTarget.trim().split(/\s+/);
         const timestamps = sentence.wordTimestamps || [];
+        const resolvedSentIdx = sentenceIdx ?? sentence.sentenceIndex ?? 0;
+
+        const sfxCue = sentence.sfx?.audioS3Key ? sentence.sfx : null;
+        const targetAnchorIdx =
+          sfxCue?.trigger === "after_word" &&
+          typeof sfxCue.anchorWordIndex === "number" &&
+          sfxCue.anchorWordIndex >= 0
+            ? Math.min(sfxCue.anchorWordIndex, words.length - 1)
+            : -1;
+        let sfxFired = false;
 
         const updateWordHighlight = () => {
           if (!audioRef.current || audioRef.current.paused) return;
           const currentMs = audioRef.current.currentTime * 1000;
+          let nextWordIdx: number | null = null;
 
           if (timestamps.length > 0) {
             let matchedIdx = -1;
@@ -404,16 +445,32 @@ export function BookWrapper({
               }
             }
             if (matchedIdx !== -1) {
-              setActiveWordIdx(Math.min(matchedIdx, words.length - 1));
+              nextWordIdx = Math.min(matchedIdx, words.length - 1);
             }
           } else if (audioRef.current.duration > 0) {
             const progress =
               audioRef.current.currentTime / audioRef.current.duration;
-            const estIdx = Math.min(
+            nextWordIdx = Math.min(
               words.length - 1,
               Math.floor(progress * words.length),
             );
-            setActiveWordIdx(estIdx);
+          }
+
+          if (nextWordIdx !== null) {
+            setActiveWordIdx(nextWordIdx);
+
+            // Trigger inline SFX right as/after the anchor word is spoken
+            if (sfxCue && !sfxFired && targetAnchorIdx >= 0) {
+              const anchorTs = timestamps[targetAnchorIdx];
+              const reachedAnchor = anchorTs
+                ? currentMs >= anchorTs.endMs - 60
+                : nextWordIdx >= targetAnchorIdx;
+
+              if (reachedAnchor) {
+                sfxFired = true;
+                void playSentenceSfx(sfxCue, resolvedSentIdx);
+              }
+            }
           }
 
           rafRef.current = requestAnimationFrame(updateWordHighlight);
@@ -421,13 +478,10 @@ export function BookWrapper({
 
         audio.onplay = () => {
           setActiveWordIdx(0);
-          if (sentence.sfx && sentence.sfx.trigger !== "end") {
-            playSentenceSfx(sentence.sfx, sentence.sentenceIndex ?? 0);
-          }
           rafRef.current = requestAnimationFrame(updateWordHighlight);
         };
 
-        const cleanupAndResolve = () => {
+        const cleanupOnError = () => {
           if (rafRef.current) {
             cancelAnimationFrame(rafRef.current);
             rafRef.current = null;
@@ -436,14 +490,23 @@ export function BookWrapper({
           resolve();
         };
 
-        audio.onended = () => {
-          if (sentence.sfx?.trigger === "end") {
-            playSentenceSfx(sentence.sfx, sentence.sentenceIndex ?? 0);
+        audio.onended = async () => {
+          if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
           }
-          cleanupAndResolve();
+          setActiveWordIdx(null);
+
+          // For "after_sentence" (or if anchor word was the very last word), play SFX cleanly before next sentence
+          if (sfxCue && !sfxFired && !sequenceCancelledRef.current) {
+            sfxFired = true;
+            await playSentenceSfx(sfxCue, resolvedSentIdx);
+          }
+          resolve();
         };
-        audio.onerror = cleanupAndResolve;
-        audio.play().catch(cleanupAndResolve);
+
+        audio.onerror = cleanupOnError;
+        audio.play().catch(cleanupOnError);
       });
     },
     [isAudioMuted, playbackSpeed, resolveAudioUrl, playSentenceSfx],
@@ -463,7 +526,7 @@ export function BookWrapper({
     [isAudioMuted, playbackSpeed, resolveAudioUrl],
   );
 
-  const runPageNarration = useCallback(
+const runPageNarration = useCallback(
     async (sentences: BookSentence[]) => {
       if (!sentences.length) return;
       sequenceCancelledRef.current = false;
@@ -472,7 +535,7 @@ export function BookWrapper({
       for (let i = 0; i < sentences.length; i++) {
         if (sequenceCancelledRef.current) break;
         setActiveSentenceIdx(i);
-        await playSentenceWithWordTracking(sentences[i]);
+        await playSentenceWithWordTracking(sentences[i], i);
 
         if (!sequenceCancelledRef.current && i < sentences.length - 1) {
           await new Promise((r) => setTimeout(r, 380));
@@ -663,13 +726,13 @@ export function BookWrapper({
     setIsCheckpointDrawerOpen(true);
   }, [stopAudio]);
 
-  const handleTapSentence = useCallback(
+const handleTapSentence = useCallback(
     async (index: number, sentence: BookSentence) => {
       if (isPlayDisabled) return;
       stopAudio();
       sequenceCancelledRef.current = false;
       setActiveSentenceIdx(index);
-      await playSentenceWithWordTracking(sentence);
+      await playSentenceWithWordTracking(sentence, index);
       if (!sequenceCancelledRef.current) {
         setActiveSentenceIdx(null);
         setActiveWordIdx(null);
@@ -1168,7 +1231,21 @@ export function BookWrapper({
                   )}
 
                   <div className="text-base leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-xl md:text-2xl">
-                    {renderPageSentences(true)}
+                    <BookSentenceLine
+                      sentences={activePageContent?.sentences || []}
+                      isCinemaView={true}
+                      isPlayDisabled={isPlayDisabled}
+                      activeSentenceIdx={activeSentenceIdx}
+                      activeWordIdx={activeWordIdx}
+                      activeSfxSentenceIdx={activeSfxSentenceIdx}
+                      pageVocabSet={pageVocabSet}
+                      getWordPronClass={getWordPronClass}
+                      onTapSentence={handleTapSentence}
+                      onTapVocab={handleTapVocab}
+                      onTapInlineSfx={(sfx, idx) =>
+                        void playSentenceSfx(sfx, idx)
+                      }
+                    />
                   </div>
 
                   {showTranslations && (
@@ -1637,8 +1714,22 @@ export function BookWrapper({
                         </p>
                       )}
 
-                      <div className="text-base leading-relaxed font-black tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] sm:text-xl sm:leading-snug md:text-2xl">
-                        {renderPageSentences(false)}
+                      <div className="text-base leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-xl md:text-2xl">
+                        <BookSentenceLine
+                          sentences={activePageContent?.sentences || []}
+                          isCinemaView={true}
+                          isPlayDisabled={isPlayDisabled}
+                          activeSentenceIdx={activeSentenceIdx}
+                          activeWordIdx={activeWordIdx}
+                          activeSfxSentenceIdx={activeSfxSentenceIdx}
+                          pageVocabSet={pageVocabSet}
+                          getWordPronClass={getWordPronClass}
+                          onTapSentence={handleTapSentence}
+                          onTapVocab={handleTapVocab}
+                          onTapInlineSfx={(sfx, idx) =>
+                            void playSentenceSfx(sfx, idx)
+                          }
+                        />
                       </div>
 
                       {showTranslations && (

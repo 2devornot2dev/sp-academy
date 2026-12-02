@@ -11,8 +11,11 @@ export const SentenceSfxCue = z.object({
   prompt: z.string(),
   emoji: z.string(),
   label: z.string(),
-  trigger: z.enum(["start", "end"]),
+  trigger: z.enum(["after_word", "after_sentence", "start", "end"]),
   audioS3Key: z.string().nullish(),
+  anchorWord: z.string().nullish(),
+  anchorWordIndex: z.number().nullish()
+
 });
 
 export type SentenceSfxCue = z.infer<typeof SentenceSfxCue>;
