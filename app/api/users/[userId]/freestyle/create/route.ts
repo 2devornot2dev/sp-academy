@@ -9,10 +9,41 @@ import { getStartOfToday } from "@/lib/upstash";
 
 const PERSONA_STYLES: Record<string, string> = {
   FRIENDLY: "warm, patient, and encouraging",
-  COACH: "energetic, direct, pushes the learner and corrects mistakes",
-  LOCAL: "casual street-smart local using natural everyday phrasing",
-  PRO: "polished, formal, and business-ready",
+  COACH: "energetic, direct, and encouraging",
+  LOCAL: "relaxed, casual everyday tone",
+  PRO: "polite, clear, and professional tone",
 };
+
+type NormalizedLevel = "ZERO" | "EASY" | "MEDIUM" | "FLUENT";
+
+function normalizeLevel(raw?: string | null): NormalizedLevel {
+  const val = String(raw || "").trim().toUpperCase();
+  if (val === "ZERO" || val === "A0" || val === "0" || val === "STARTER") {
+    return "ZERO";
+  }
+  if (val === "EASY" || val === "BEGINNER" || val === "A1") {
+    return "EASY";
+  }
+  if (
+    val === "MEDIUM" ||
+    val === "INTERMEDIATE" ||
+    val === "A2" ||
+    val === "B1" ||
+    val === "B2"
+  ) {
+    return "MEDIUM";
+  }
+  if (
+    val === "FLUENT" ||
+    val === "ADVANCED" ||
+    val === "NATIVE" ||
+    val === "C1" ||
+    val === "C2"
+  ) {
+    return "FLUENT";
+  }
+  return "EASY";
+}
 
 interface Params {
   params: Promise<{
@@ -38,6 +69,29 @@ function defaultReplyForLang(targetLanguage: string): {
     return { starter: "Yes, and you?", translation: "Yes, and you?" };
   }
   return { starter: "Oui, et toi ?", translation: "Yes, and you?" };
+}
+
+function defaultOpeningForLevel(
+  level: NormalizedLevel,
+  targetLanguage: string,
+  firstName: string,
+): string {
+  const isEs = targetLanguage.startsWith("es");
+  const isEn = targetLanguage.startsWith("en");
+
+  if (level === "ZERO") {
+    if (isEs) return `¡Hola ${firstName}! ¿Qué tal?`;
+    if (isEn) return `Hi ${firstName}! How are you?`;
+    return `Bonjour ${firstName} ! Ça va ?`;
+  }
+  if (level === "EASY") {
+    if (isEs) return `¡Hola ${firstName}! ¿Qué quieres hacer hoy?`;
+    if (isEn) return `Hi ${firstName}! What do you want to do today?`;
+    return `Bonjour ${firstName} ! Tu fais quoi aujourd'hui ?`;
+  }
+  if (isEs) return `¡Hola ${firstName}! ¿Qué te gustaría hacer hoy?`;
+  if (isEn) return `Hey ${firstName}! How is your day going so far?`;
+  return `Bonjour ${firstName} ! Dis-moi, comment se passe ta journée ?`;
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -129,11 +183,12 @@ Output ONLY a JSON object:
         aiText = "",
         aiTranslation = "",
         nextTargetChunk = "",
-        level = "ZERO",
+        level: rawHintLevel = "ZERO",
         nativeLanguage = "en-US",
         targetLanguage = "fr-FR",
       } = body;
 
+      const hintLevel = normalizeLevel(rawHintLevel);
       const fallbackReply = defaultReplyForLang(targetLanguage);
 
       try {
@@ -145,7 +200,7 @@ Output ONLY a JSON object:
           messages: [
             {
               role: "system",
-              content: `You are a live language coach helping ${firstName} (level: ${level}) reply to their conversation partner in ${targetLanguage}.
+              content: `You are a live language coach helping ${firstName} (level: ${hintLevel}) reply to their conversation partner in ${targetLanguage}.
 The AI partner just said: "${aiText}".
 ${
   nextTargetChunk
@@ -157,7 +212,13 @@ Output ONLY a JSON object with 4 keys:
 {
   "aiTranslation": "Exact natural translation of '${aiText}' into ${nativeLanguage}",
   "coachingTip": "1 short, punchy nudge in ${nativeLanguage} guiding ${firstName} on how to respond naturally (max 14 words)",
-  "starter": "A natural 1-sentence reply in ${targetLanguage} that directly answers '${aiText}' (keep it 3-6 words if level is ZERO/EASY)",
+  "starter": "A natural 1-sentence reply in ${targetLanguage} that directly answers '${aiText}' (${
+                hintLevel === "ZERO"
+                  ? "STRICT MAX 3-5 very easy words"
+                  : hintLevel === "EASY"
+                    ? "STRICT MAX 4-7 simple A1 words"
+                    : "natural conversational length"
+              })",
   "translation": "Exact translation of 'starter' in ${nativeLanguage}"
 }`,
             },
@@ -252,13 +313,16 @@ Output ONLY a JSON object with 4 keys:
 
     const {
       mode = "FOCUSED",
-      level = "EASY",
+      level: rawLevel = "EASY",
       persona = "FRIENDLY",
       topic,
       voiceGender = "female",
       nativeLanguage = "en-US",
       targetLanguage = "fr-FR",
     } = body;
+
+    const level = normalizeLevel(rawLevel);
+    const isBeginnerLevel = level === "ZERO" || level === "EASY";
 
     let currentMilestoneIndex = 1;
     const primaryPerSpoon: string[] = [];
@@ -374,8 +438,6 @@ Output ONLY a JSON object with 4 keys:
           }
         }
 
-        // Round-robin across Spoons (1st from Spoon I, 1st from Spoon II, 1st from Spoon III, then 2nds...)
-        // so Spoon 1's validReplies never crowd out Spoon 2 or Spoon 3.
         const maxBucketLen = Math.max(
           0,
           ...perLessonBuckets.map((b) => b.length),
@@ -426,22 +488,20 @@ Output ONLY a JSON object with 4 keys:
             ),
           ].slice(0, 3);
 
+    const personaLevelGuard = isBeginnerLevel
+      ? " Use ONLY simple beginner vocabulary—never slang or complex jargon."
+      : "";
+
     let generated = {
       topic:
         mode === "FOCUSED" && spoonThemes.length > 0
           ? `Milestone ${currentMilestoneIndex}: ${spoonThemes[0]}`
           : topic || "Everyday Conversation",
-      persona: `${tutorName}, a ${personaDesc} native speaker. Actively guide ${firstName} by asking questions that naturally prompt them to say their 3 target phrases (${defaultChunks.join(
-        " / ",
-      )}) one by one! Do NOT ask "Are you ready to start?"—jump straight into the scenario!`,
+      persona: `${tutorName}, a ${personaDesc} conversation partner.${personaLevelGuard} Do NOT ask "Are you ready to start?"—jump straight into the scenario!`,
       requiredChunks: defaultChunks,
       chunkTranslations: [] as string[],
       openingLine: `Chat with ${tutorName} and work your 3 target phrases into the conversation!`,
-      aiOpeningTarget: targetLanguage.startsWith("es")
-        ? `¡Hola ${firstName}! ¿Qué te gustaría hacer hoy?`
-        : targetLanguage.startsWith("en")
-          ? `Hey ${firstName}! How is your day going so far?`
-          : `Bonjour ${firstName} ! Dis-moi, comment se passe ta journée ?`,
+      aiOpeningTarget: defaultOpeningForLevel(level, targetLanguage, firstName),
       starterHintTarget: defaultChunks[0],
       starterHintNative: "Start by using your first target phrase!",
     };
@@ -459,8 +519,15 @@ Output ONLY a JSON object with 4 keys:
   RULE FOR FOCUSED MODE:
   * Pick at most ONE phrase per Spoon — NEVER pick 2 rephrasings or variants of the same sentence!
   * If 3 distinct Spoons are present, use 1 distinct phrase from each Spoon.
-  * If fewer than 3 distinct Spoons exist so far, include the existing Spoon phrase(s) and invent genuinely DIFFERENT follow-up conversational moves on the same theme for the remaining slot(s) (e.g., ask back, react, or close).`
+  * If fewer than 3 distinct Spoons exist so far, include the existing Spoon phrase(s) and invent genuinely DIFFERENT follow-up conversational moves on the same theme for the remaining slot(s).`
           : "";
+
+      const openingRuleByLevel =
+        level === "ZERO"
+          ? `STRICT MAX 8 WORDS TOTAL in ${targetLanguage}: Greet ${firstName} + ask 1 ultra-simple 3-to-5 word present-tense question (e.g., 'Bonjour ${firstName} ! Tu veux un café ?'). NO extra details!`
+          : level === "EASY"
+            ? `STRICT MAX 12 WORDS TOTAL in ${targetLanguage}: Friendly greeting to ${firstName} + 1 simple A1 present-tense lead-in question. Keep it super clear and short!`
+            : `Warm, friendly 2-sentence opener spoken by ${tutorName} in ${targetLanguage}: Sentence 1 greets ${firstName} by name and shares a tiny relatable detail, Sentence 2 asks a natural lead-in question.`;
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
@@ -477,7 +544,7 @@ Output ONLY a JSON object with 4 keys:
   "requiredChunks": ["2-to-5 word speakable phrase 1 in ${targetLanguage}", "completely distinct phrase 2 (different conversational move, no overlapping frame)", "completely distinct phrase 3 (different conversational move)"],
   "chunkTranslations": ["English meaning of phrase 1", "English meaning of phrase 2", "English meaning of phrase 3"],
   "openingLine": "1-sentence coaching tip for ${firstName} in ${nativeLanguage}",
-  "aiOpeningTarget": "Warm, friendly 2-sentence opener spoken by ${tutorName} in ${targetLanguage}: Sentence 1 MUST greet ${firstName} by name and share a tiny relatable detail (e.g., 'Bonjour ${firstName} ! Moi je prends un café avant de commencer.'), Sentence 2 asks a warm, easy lead-in question.",
+  "aiOpeningTarget": "${openingRuleByLevel}",
   "starterHintTarget": "Complete example reply in ${targetLanguage} that answers aiOpeningTarget using requiredChunks[0]",
   "starterHintNative": "Translation of starterHintTarget in ${nativeLanguage}"
 }
@@ -485,7 +552,7 @@ CRITICAL RULES:
 - NEVER put single isolated 1-word fragments in 'requiredChunks'! Every item in 'requiredChunks' MUST be a complete, natural 2-to-5 word phrase or mini-sentence that a learner can say out loud.
 - NEVER put 2 or 3 rephrasings of the same idea in 'requiredChunks'! Each of the 3 phrases must serve a DIFFERENT conversational move (e.g., open/request, answer/detail, react/ask back/close).
 - Mode: ${mode} (SPECIFIC=use "${topic || "Introductions & Small Talk"}"; RANDOM=fun real-world cafe/travel/shop scenario; ARGUMENTATIVE=friendly debate; FOCUSED=practice current Milestone Spoons).${focusedContext}
-- Level: ${level} (ZERO=simple 2-4 word survival sentences; EASY=3-5 word A1 sentences; MEDIUM=B1 expressions; FLUENT=C1 idioms).`,
+- Level: ${level} (ZERO=simple 2-4 word survival phrases, present tense ONLY; EASY=3-5 word A1 phrases, present tense; MEDIUM=B1 expressions; FLUENT=C1 idioms).`,
           },
           {
             role: "user",
@@ -511,9 +578,7 @@ CRITICAL RULES:
         const cleanChunks = parsed.requiredChunks.slice(0, 3);
         generated = {
           topic: parsed.topic,
-          persona: `${parsed.persona || generated.persona}. IMPORTANT: Do NOT ask "Are you ready?" or "Shall we start?". Stay in character and ask questions that help ${firstName} use their 3 target phrases: ${cleanChunks.join(
-            ", ",
-          )}.`,
+          persona: `${parsed.persona || generated.persona}.${personaLevelGuard} IMPORTANT: Do NOT ask "Are you ready?" or "Shall we start?". Stay in character.`,
           requiredChunks: cleanChunks,
           chunkTranslations: Array.isArray(parsed.chunkTranslations)
             ? parsed.chunkTranslations.slice(0, 3)
@@ -530,7 +595,7 @@ CRITICAL RULES:
       console.warn("[freestyle/create] Qwen fallback used:", e);
     }
 
-   const session = await prisma.freestyleSession.create({
+    const session = await prisma.freestyleSession.create({
       data: {
         userId,
         mode: mode,

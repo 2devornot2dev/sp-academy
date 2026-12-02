@@ -6,6 +6,30 @@ import {
   RoomConfiguration,
 } from "livekit-server-sdk";
 import { requireUser } from "@/lib/auth-guard";
+import { prisma } from "@/lib/prisma";
+
+function normalizeLivekitLevel(raw?: string | null): "ZERO" | "EASY" | "MEDIUM" | "FLUENT" {
+  const val = String(raw || "").trim().toUpperCase();
+  if (val === "ZERO" || val === "A0" || val === "0" || val === "STARTER") {
+    return "ZERO";
+  }
+  if (val === "EASY" || val === "BEGINNER" || val === "A1") {
+    return "EASY";
+  }
+  if (
+    val === "MEDIUM" ||
+    val === "INTERMEDIATE" ||
+    val === "A2" ||
+    val === "B1" ||
+    val === "B2"
+  ) {
+    return "MEDIUM";
+  }
+  if (val === "FLUENT" || val === "ADVANCED" || val === "NATIVE" || val === "C1" || val === "C2") {
+    return "FLUENT";
+  }
+  return "EASY";
+}
 
 export async function POST(req: Request) {
   try {
@@ -28,10 +52,31 @@ export async function POST(req: Request) {
     if (!apiKey || !apiSecret || !wsUrl) {
       return NextResponse.json(
         { error: "LiveKit environment variables missing" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
+    // If caller didn't explicitly pass a level (e.g., Foundation Step 7 roleplays),
+    // fall back to the user's saved LanguageProfile.levelBand so the agent respects their level!
+    let rawLevel: string | null | undefined =
+      freestyleData.level || freestyleData.levelBand || body.level;
+
+    if (!rawLevel) {
+      const langProfile = await prisma.languageProfile
+        .findUnique({
+          where: {
+            userId_languageCode: {
+              userId: user.id,
+              languageCode: targetLanguage,
+            },
+          },
+          select: { levelBand: true },
+        })
+        .catch(() => null);
+      rawLevel = (langProfile as any)?.levelBand;
+    }
+
+    const normalizedLevel = normalizeLivekitLevel(rawLevel);
     const roomName = `freestyle-${user.id}-${lessonId || Date.now()}`;
 
     const metadata = JSON.stringify({
@@ -40,8 +85,8 @@ export async function POST(req: Request) {
       nativeLanguage,
       targetLanguage,
       targetVoiceId: targetVoiceId || `${targetLanguage}-boy-01`,
-      mode: freestyleData.mode || "SPECIFIC", // <-- Added optional mode
-      level: freestyleData.level || "EASY",   // <-- Added optional level
+      mode: freestyleData.mode || "SPECIFIC",
+      level: normalizedLevel,
       topic: freestyleData.topic || "Casual conversation",
       persona:
         freestyleData.persona ||
@@ -73,7 +118,6 @@ export async function POST(req: Request) {
       canSubscribe: true,
     });
 
-    // Explicitly dispatch "my-agent" into this room when the user joins
     at.roomConfig = new RoomConfiguration({
       agents: [
         new RoomAgentDispatch({
@@ -93,7 +137,7 @@ export async function POST(req: Request) {
     console.error("[LIVEKIT_TOKEN_ERROR]", err);
     return NextResponse.json(
       { error: "Failed to generate LiveKit token" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
