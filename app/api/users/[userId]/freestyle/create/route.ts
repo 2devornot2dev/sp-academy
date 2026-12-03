@@ -195,7 +195,7 @@ Output ONLY a JSON object:
         const completion = await groq.chat.completions.create({
           model: "qwen/qwen3.8-27b",
           temperature: 0.4,
-          max_tokens: 900,
+          max_tokens: 2000,
           reasoning_effort: "low",
           messages: [
             {
