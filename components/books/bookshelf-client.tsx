@@ -47,6 +47,38 @@ const ACCENT_BADGE_MAP: Record<string, string> = {
   sky: "bg-sky-100 text-sky-800",
 };
 
+const LEVEL_ORDER = ["zero", "beginner", "intermediate", "advanced"] as const;
+type BookLevel = (typeof LEVEL_ORDER)[number];
+
+function normalizeBookLevel(raw?: string | null): BookLevel {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "zero" || val === "a0" || val === "0" || val === "starter") {
+    return "zero";
+  }
+  if (val === "beginner" || val === "easy" || val === "a1") {
+    return "beginner";
+  }
+  if (
+    val === "intermediate" ||
+    val === "medium" ||
+    val === "a2" ||
+    val === "b1" ||
+    val === "b2"
+  ) {
+    return "intermediate";
+  }
+  if (
+    val === "advanced" ||
+    val === "fluent" ||
+    val === "native" ||
+    val === "c1" ||
+    val === "c2"
+  ) {
+    return "advanced";
+  }
+  return "beginner";
+}
+
 function matchesCharacter(
   book: BookshelfItem,
   char: DbBookCharacter,
@@ -108,6 +140,25 @@ export function BookshelfClient({
     return counts;
   }, [books, activeCharacters]);
 
+  const seriesLevelLabels = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const char of activeCharacters) {
+      const charBooks = books.filter((b) => matchesCharacter(b, char));
+      const unique = Array.from(
+        new Set(charBooks.map((b) => normalizeBookLevel(b.levelBand))),
+      ).sort((a, b) => LEVEL_ORDER.indexOf(a) - LEVEL_ORDER.indexOf(b));
+
+      if (unique.length === 1) {
+        map[char.slug] = unique[0];
+      } else if (unique.length > 1) {
+        map[char.slug] = `${unique[0]}–${unique[unique.length - 1]}`;
+      } else {
+        map[char.slug] = normalizeBookLevel(char.levelBand);
+      }
+    }
+    return map;
+  }, [books, activeCharacters]);
+
   const seriesBooks = useMemo(() => {
     const activeChar = activeCharacters.find(
       (c) => c.slug === selectedCharSlug,
@@ -147,7 +198,7 @@ export function BookshelfClient({
     return seriesBooks.filter((book) => {
       if (
         selectedLevel !== "all" &&
-        book.levelBand.toLowerCase() !== selectedLevel
+        normalizeBookLevel(book.levelBand) !== selectedLevel
       ) {
         return false;
       }
@@ -188,14 +239,15 @@ export function BookshelfClient({
     );
   }
 
-  const heroPct = heroBook
-    ? Math.min(
-        100,
-        Math.round(
-          (heroBook.completedCheckpointsCount / heroBook.totalPages) * 100,
-        ),
-      )
-    : 0;
+  const heroPct =
+    heroBook && heroBook.totalPages > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (heroBook.completedCheckpointsCount / heroBook.totalPages) * 100,
+          ),
+        )
+      : 0;
 
   const activeCharObj = activeCharacters.find(
     (c) => c.slug === selectedCharSlug,
@@ -267,7 +319,7 @@ export function BookshelfClient({
                       Episode {heroEpisodeNum}
                     </span>
                     <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
-                      {heroBook.levelBand}
+                      {normalizeBookLevel(heroBook.levelBand)}
                     </span>
                     <span className="rounded-lg bg-white/20 px-2.5 py-0.5 text-[10px] font-bold text-white capitalize backdrop-blur-md">
                       {heroBook.genre}
@@ -369,6 +421,9 @@ export function BookshelfClient({
                       const badgeCls =
                         ACCENT_BADGE_MAP[char.accentColor || "sky"] ||
                         ACCENT_BADGE_MAP.sky;
+                      const charLevelLabel =
+                        seriesLevelLabels[char.slug] ??
+                        normalizeBookLevel(char.levelBand);
 
                       return (
                         <button
@@ -425,7 +480,7 @@ export function BookshelfClient({
                               <span
                                 className={`rounded px-1.5 py-0.2 text-[9px] font-black uppercase ${badgeCls}`}
                               >
-                                {char.levelBand}
+                                {charLevelLabel}
                               </span>
                             </div>
                           </div>
@@ -546,9 +601,7 @@ export function BookshelfClient({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex flex-wrap items-center rounded-full bg-slate-100 p-1">
-              {(
-                ["all", "zero", "beginner", "intermediate", "advanced"] as const
-              ).map((lvl) => (
+              {(["all", ...LEVEL_ORDER] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -612,12 +665,16 @@ export function BookshelfClient({
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredBooks.map((book) => {
-              const pct = Math.min(
-                100,
-                Math.round(
-                  (book.completedCheckpointsCount / book.totalPages) * 100,
-                ),
-              );
+              const pct =
+                book.totalPages > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        (book.completedCheckpointsCount / book.totalPages) *
+                          100,
+                      ),
+                    )
+                  : 0;
               const isPreviewed = heroBook?.id === book.id;
 
               return (
@@ -663,7 +720,7 @@ export function BookshelfClient({
                         )}
 
                         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-extrabold text-sky-700 uppercase">
-                          {book.levelBand}
+                          {normalizeBookLevel(book.levelBand)}
                         </span>
 
                         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-500 capitalize">

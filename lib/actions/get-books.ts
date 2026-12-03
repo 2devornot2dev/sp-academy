@@ -123,7 +123,7 @@ export async function getBookshelfData(): Promise<{
         characterAvatarUrl: avatarFallback,
         seriesTitle: book.character?.seriesTitle || null,
         episodeNumber: book.episodeNumber ?? null,
-        levelBand: book.character?.levelBand || book.levelBand,
+        levelBand: book.levelBand || book.character?.levelBand || "beginner",
         genre: book.genre,
         coverUrl,
         introVideoUrl: introVideoUrl || null,
