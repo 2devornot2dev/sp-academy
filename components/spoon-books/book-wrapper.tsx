@@ -231,6 +231,7 @@ export function BookWrapper({
 
   const AMBIENT_VOLUME = 0.56;
   const AMBIENT_VOLUME_DUCKED = 0.28;
+  const SFX_VOLUME = 0.32
 
   useEffect(() => {
     preloadSfx();
@@ -349,7 +350,7 @@ export function BookWrapper({
           sfxAudioRef.current.pause();
         }
         const sfxAudio = new Audio(url);
-        sfxAudio.volume = 0.5;
+        sfxAudio.volume = SFX_VOLUME;
         sfxAudioRef.current = sfxAudio;
 
         if (typeof idx === "number") {

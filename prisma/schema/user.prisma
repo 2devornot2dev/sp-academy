@@ -175,6 +175,7 @@ model BookCharacter {
   levelBand    String  @default("beginner") // "zero" | "beginner" | "intermediate" | "advanced"
   defaultGenre String  @default("story")
   accentColor  String? // "emerald" | "violet" | "amber" | "sky"
+  sfxPrompt    String?
 
   books     SpoonBook[]
   createdAt DateTime    @default(now())
