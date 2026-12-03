@@ -84,9 +84,14 @@ function matchesCharacter(
   char: DbBookCharacter,
 ): boolean {
   if (book.characterId && book.characterId === char.id) return true;
+  const charSlug = char.slug.toLowerCase();
+  if (book.characterSlug && book.characterSlug.toLowerCase() === charSlug) {
+    return true;
+  }
+  const bookSlug = book.slug.toLowerCase();
   if (
-    book.characterSlug &&
-    book.characterSlug.toLowerCase() === char.slug.toLowerCase()
+    bookSlug.startsWith(charSlug) ||
+    bookSlug.startsWith(charSlug.replace(/^the-/, ""))
   ) {
     return true;
   }
