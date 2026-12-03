@@ -127,7 +127,7 @@ export async function POST(request: Request, { params }: Params) {
         const completion = await groq.chat.completions.create({
           model: "qwen/qwen3.8-27b",
           temperature: 0.2,
-          max_tokens: 900,
+          max_tokens: 2000,
           reasoning_effort: "low",
           messages: [
             {
@@ -532,7 +532,7 @@ Output ONLY a JSON object with 4 keys:
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
         temperature: 0.5,
-        max_tokens: 2000,
+        max_tokens: 3000,
         reasoning_effort: "low",
         messages: [
           {
