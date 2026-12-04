@@ -52,7 +52,11 @@ interface Params {
 }
 
 function extractJsonObject(raw: string): any {
-  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const withoutThink = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .replace(/^```(?:json)?\s*|\s*```$/gim, "")
+    .trim();
   const match = withoutThink.match(/\{[\s\S]*\}/);
   if (!match) throw new Error("No JSON object found in model output");
   return JSON.parse(match[0]);
@@ -127,8 +131,9 @@ export async function POST(request: Request, { params }: Params) {
         const completion = await groq.chat.completions.create({
           model: "qwen/qwen3.8-27b",
           temperature: 0.2,
-          max_tokens: 2000,
+          max_completion_tokens: 900,
           reasoning_effort: "low",
+          response_format: { type: "json_object" },
           messages: [
             {
               role: "system",
@@ -195,8 +200,9 @@ Output ONLY a JSON object:
         const completion = await groq.chat.completions.create({
           model: "qwen/qwen3.8-27b",
           temperature: 0.4,
-          max_tokens: 2000,
+          max_completion_tokens: 900,
           reasoning_effort: "low",
+          response_format: { type: "json_object" },
           messages: [
             {
               role: "system",
@@ -312,16 +318,142 @@ Output ONLY a JSON object with 4 keys:
     }
 
     const {
-      mode = "FOCUSED",
+      mode: rawMode = "FOCUSED",
       level: rawLevel = "EASY",
       persona = "FRIENDLY",
-      topic,
+      topic: rawTopic,
+      bookSlug,
       voiceGender = "female",
       nativeLanguage = "en-US",
       targetLanguage = "fr-FR",
     } = body;
 
-    const level = normalizeLevel(rawLevel);
+    // Support "Surprise Me" when placed as the first option inside Custom ("SPECIFIC")
+    const isSurpriseInCustom =
+      rawMode === "SPECIFIC" &&
+      (!rawTopic ||
+        String(rawTopic).trim() === "" ||
+        String(rawTopic).trim().toUpperCase() === "SURPRISE_ME" ||
+        String(rawTopic).trim().toLowerCase() === "surprise me");
+
+    const mode = isSurpriseInCustom ? "RANDOM" : rawMode;
+    const topic = isSurpriseInCustom ? undefined : rawTopic;
+
+    let level = normalizeLevel(rawLevel);
+
+    // ========================================================================
+    // BOOK MODE CONTEXT RESOLUTION (Last Read Book + All 8 Pages)
+    // ========================================================================
+    let bookContext: {
+      slug: string;
+      title: string;
+      characterName: string;
+      synopsis: string;
+      levelBand: string;
+      pages: Array<{
+        pageNumber: number;
+        textTarget: string;
+        textNative: string;
+        vocabWord?: string;
+      }>;
+    } | null = null;
+    const bookCandidateChunks: string[] = [];
+
+    if (mode === "BOOK") {
+      try {
+        const dbBook = bookSlug
+          ? await prisma.spoonBook.findFirst({
+              where: { slug: bookSlug },
+              include: { character: true },
+            })
+          : await prisma.spoonBook.findFirst({
+              where: {
+                isPublished: true,
+                progress: { some: { userId } },
+              },
+              include: {
+                character: true,
+                progress: {
+                  where: { userId },
+                  orderBy: { updatedAt: "desc" },
+                  take: 1,
+                },
+              },
+              orderBy: { updatedAt: "desc" },
+            });
+
+        if (dbBook) {
+          const translations = (dbBook.translations || {}) as Record<
+            string,
+            any
+          >;
+          const edition =
+            translations[targetLanguage] ||
+            translations["fr-FR"] ||
+            translations[Object.keys(translations)[0]];
+
+          const rawBookLevel =
+            dbBook.levelBand || dbBook.character?.levelBand || "beginner";
+          // If caller didn't explicitly override level, calibrate to book's levelBand
+          if (!body.level) {
+            level = normalizeLevel(rawBookLevel);
+          }
+
+          const rawPages = Array.isArray(edition?.pages) ? edition.pages : [];
+          const formattedPages = rawPages.map((p: any, idx: number) => {
+            const sents = Array.isArray(p?.sentences) ? p.sentences : [];
+            const textTarget = sents
+              .map((s: any) => s?.textTarget || "")
+              .filter(Boolean)
+              .join(" ");
+            const textNative = sents
+              .map((s: any) => s?.textNative || "")
+              .filter(Boolean)
+              .join(" ");
+            const firstDef = Array.isArray(p?.definitions)
+              ? p.definitions[0]
+              : null;
+
+            if (textTarget) {
+              const words = textTarget
+                .replace(/[.!?¡¿]+$/g, "")
+                .trim()
+                .split(/\s+/);
+              if (words.length >= 2 && words.length <= 6) {
+                bookCandidateChunks.push(
+                  textTarget.replace(/[.!?¡¿]+$/g, "").trim(),
+                );
+              }
+            }
+            if (firstDef?.word) {
+              bookCandidateChunks.push(String(firstDef.word).trim());
+            }
+
+            return {
+              pageNumber: p?.pageNumber ?? idx + 1,
+              textTarget,
+              textNative,
+              vocabWord: firstDef?.word
+                ? `${firstDef.word} (${firstDef.translation || ""})`
+                : undefined,
+            };
+          });
+
+          bookContext = {
+            slug: dbBook.slug,
+            title: edition?.title || dbBook.slug,
+            characterName:
+              dbBook.character?.name || dbBook.characterName || "Spoon Story",
+            synopsis: edition?.synopsis || "",
+            levelBand: rawBookLevel,
+            pages: formattedPages,
+          };
+        }
+      } catch (e) {
+        console.warn("[freestyle/create] Failed to load book context:", e);
+      }
+    }
+
     const isBeginnerLevel = level === "ZERO" || level === "EASY";
 
     let currentMilestoneIndex = 1;
@@ -329,130 +461,132 @@ Output ONLY a JSON object with 4 keys:
     const speakablePhrases: string[] = [];
     const spoonThemes: string[] = [];
 
-    try {
-      const activeCourse = await prisma.foundationCourse.findFirst({
-        where: { userId, isHardMode: false },
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          lessons: {
-            orderBy: { orderIndex: "asc" },
-            select: {
-              id: true,
-              orderIndex: true,
-              title: true,
-              completedAt: true,
-              lessonHandoff: true,
-              grammarContent: true,
-              visualContent: true,
-              freestyle: true,
+    if (mode === "FOCUSED") {
+      try {
+        const activeCourse = await prisma.foundationCourse.findFirst({
+          where: { userId, isHardMode: false },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            lessons: {
+              orderBy: { orderIndex: "asc" },
+              select: {
+                id: true,
+                orderIndex: true,
+                title: true,
+                completedAt: true,
+                lessonHandoff: true,
+                grammarContent: true,
+                visualContent: true,
+                freestyle: true,
+              },
+            },
+            foundationBridges: {
+              select: { bridgeIndex: true, passed: true },
+            },
+            foundationBossStages: {
+              orderBy: { milestoneIndex: "asc" },
+              select: { milestoneIndex: true, passed: true },
             },
           },
-          foundationBridges: {
-            select: { bridgeIndex: true, passed: true },
-          },
-          foundationBossStages: {
-            orderBy: { milestoneIndex: "asc" },
-            select: { milestoneIndex: true, passed: true },
-          },
-        },
-      });
+        });
 
-      if (activeCourse && activeCourse.lessons.length > 0) {
-        const bridgeByIndex = new Map(
-          activeCourse.foundationBridges.map((b) => [b.bridgeIndex, b]),
-        );
-        const bossByMilestone = new Map(
-          activeCourse.foundationBossStages.map((b) => [b.milestoneIndex, b]),
-        );
+        if (activeCourse && activeCourse.lessons.length > 0) {
+          const bridgeByIndex = new Map(
+            activeCourse.foundationBridges.map((b) => [b.bridgeIndex, b]),
+          );
+          const bossByMilestone = new Map(
+            activeCourse.foundationBossStages.map((b) => [b.milestoneIndex, b]),
+          );
 
-        let activeOrder =
-          activeCourse.lessons[activeCourse.lessons.length - 1].orderIndex;
+          let activeOrder =
+            activeCourse.lessons[activeCourse.lessons.length - 1].orderIndex;
 
-        for (const l of activeCourse.lessons) {
-          const bridge = bridgeByIndex.get(l.orderIndex);
-          if (!l.completedAt || !bridge || !bridge.passed) {
-            activeOrder = l.orderIndex;
-            break;
-          }
-          if (l.orderIndex % 3 === 0) {
-            const boss = bossByMilestone.get(l.orderIndex / 3);
-            if (!boss || !boss.passed) {
+          for (const l of activeCourse.lessons) {
+            const bridge = bridgeByIndex.get(l.orderIndex);
+            if (!l.completedAt || !bridge || !bridge.passed) {
               activeOrder = l.orderIndex;
               break;
             }
+            if (l.orderIndex % 3 === 0) {
+              const boss = bossByMilestone.get(l.orderIndex / 3);
+              if (!boss || !boss.passed) {
+                activeOrder = l.orderIndex;
+                break;
+              }
+            }
+          }
+
+          currentMilestoneIndex = Math.ceil(activeOrder / 3);
+
+          const startOrder = (currentMilestoneIndex - 1) * 3 + 1;
+          const endOrder = currentMilestoneIndex * 3;
+          const milestoneLessons = activeCourse.lessons.filter(
+            (l) => l.orderIndex >= startOrder && l.orderIndex <= endOrder,
+          );
+
+          const cleanPhrase = (raw?: string | null): string | null => {
+            if (!raw || typeof raw !== "string") return null;
+            const clean = raw
+              .split("=")[0]
+              .replace(/^[«"“]+|[»"”]+$/g, "")
+              .trim();
+            const wordCount = clean.split(/\s+/).filter(Boolean).length;
+            return wordCount >= 2 && wordCount <= 8 ? clean : null;
+          };
+
+          const seenGlobal = new Set<string>();
+          const perLessonBuckets: string[][] = [];
+
+          for (const l of milestoneLessons) {
+            if (l.title) spoonThemes.push(l.title);
+            const gc = (l.grammarContent as any) || {};
+            const vc = (l.visualContent as any) || {};
+            const fs = (l.freestyle as any) || {};
+            const lh = (l.lessonHandoff as any) || {};
+
+            const rawCandidates: Array<string | null | undefined> = [
+              gc.targetSentence,
+              lh.targetSentence,
+              ...(Array.isArray(fs?.requiredChunks) ? fs.requiredChunks : []),
+              ...(Array.isArray(lh?.taughtChunks) ? lh.taughtChunks : []),
+              ...(Array.isArray(vc?.constraint?.validReplies)
+                ? vc.constraint.validReplies
+                : []),
+            ];
+
+            const bucket: string[] = [];
+            for (const rawC of rawCandidates) {
+              const clean = cleanPhrase(rawC);
+              if (!clean) continue;
+              const norm = clean.toLowerCase();
+              if (seenGlobal.has(norm)) continue;
+              seenGlobal.add(norm);
+              bucket.push(clean);
+            }
+
+            if (bucket.length > 0) {
+              primaryPerSpoon.push(bucket[0]);
+              perLessonBuckets.push(bucket);
+            }
+          }
+
+          const maxBucketLen = Math.max(
+            0,
+            ...perLessonBuckets.map((b) => b.length),
+          );
+          for (let i = 0; i < maxBucketLen; i++) {
+            for (const bucket of perLessonBuckets) {
+              if (bucket[i]) speakablePhrases.push(bucket[i]);
+            }
           }
         }
-
-        currentMilestoneIndex = Math.ceil(activeOrder / 3);
-
-        const startOrder = (currentMilestoneIndex - 1) * 3 + 1;
-        const endOrder = currentMilestoneIndex * 3;
-        const milestoneLessons = activeCourse.lessons.filter(
-          (l) => l.orderIndex >= startOrder && l.orderIndex <= endOrder,
+      } catch (e) {
+        console.warn(
+          "[freestyle/create] Could not resolve milestone phrases:",
+          e,
         );
-
-        const cleanPhrase = (raw?: string | null): string | null => {
-          if (!raw || typeof raw !== "string") return null;
-          const clean = raw
-            .split("=")[0]
-            .replace(/^[«"“]+|[»"”]+$/g, "")
-            .trim();
-          const wordCount = clean.split(/\s+/).filter(Boolean).length;
-          return wordCount >= 2 && wordCount <= 8 ? clean : null;
-        };
-
-        const seenGlobal = new Set<string>();
-        const perLessonBuckets: string[][] = [];
-
-        for (const l of milestoneLessons) {
-          if (l.title) spoonThemes.push(l.title);
-          const gc = (l.grammarContent as any) || {};
-          const vc = (l.visualContent as any) || {};
-          const fs = (l.freestyle as any) || {};
-          const lh = (l.lessonHandoff as any) || {};
-
-          const rawCandidates: Array<string | null | undefined> = [
-            gc.targetSentence,
-            lh.targetSentence,
-            ...(Array.isArray(fs?.requiredChunks) ? fs.requiredChunks : []),
-            ...(Array.isArray(lh?.taughtChunks) ? lh.taughtChunks : []),
-            ...(Array.isArray(vc?.constraint?.validReplies)
-              ? vc.constraint.validReplies
-              : []),
-          ];
-
-          const bucket: string[] = [];
-          for (const rawC of rawCandidates) {
-            const clean = cleanPhrase(rawC);
-            if (!clean) continue;
-            const norm = clean.toLowerCase();
-            if (seenGlobal.has(norm)) continue;
-            seenGlobal.add(norm);
-            bucket.push(clean);
-          }
-
-          if (bucket.length > 0) {
-            primaryPerSpoon.push(bucket[0]);
-            perLessonBuckets.push(bucket);
-          }
-        }
-
-        const maxBucketLen = Math.max(
-          0,
-          ...perLessonBuckets.map((b) => b.length),
-        );
-        for (let i = 0; i < maxBucketLen; i++) {
-          for (const bucket of perLessonBuckets) {
-            if (bucket[i]) speakablePhrases.push(bucket[i]);
-          }
-        }
       }
-    } catch (e) {
-      console.warn(
-        "[freestyle/create] Could not resolve milestone phrases:",
-        e,
-      );
     }
 
     const tutorConfig = getFreestyleTutor(voiceGender);
@@ -475,16 +609,19 @@ Output ONLY a JSON object with 4 keys:
             "C'est une bonne idée",
           ];
 
+    const seedChunks =
+      mode === "BOOK" && bookCandidateChunks.length > 0
+        ? bookCandidateChunks.slice(0, 3)
+        : primaryPerSpoon;
+
     const defaultChunks =
-      primaryPerSpoon.length >= 3
-        ? primaryPerSpoon.slice(0, 3)
+      seedChunks.length >= 3
+        ? seedChunks.slice(0, 3)
         : [
-            ...primaryPerSpoon,
+            ...seedChunks,
             ...fallbackPool.filter(
               (f) =>
-                !primaryPerSpoon.some(
-                  (p) => p.toLowerCase() === f.toLowerCase(),
-                ),
+                !seedChunks.some((p) => p.toLowerCase() === f.toLowerCase()),
             ),
           ].slice(0, 3);
 
@@ -492,15 +629,34 @@ Output ONLY a JSON object with 4 keys:
       ? " Use ONLY simple beginner vocabulary—never slang or complex jargon."
       : "";
 
+    const bookPagesSummaryForPrompt = bookContext
+      ? bookContext.pages
+          .map(
+            (p) =>
+              `Page ${p.pageNumber}: ${p.textTarget}${
+                p.vocabWord ? ` [Key vocab: ${p.vocabWord}]` : ""
+              }`,
+          )
+          .join("\n")
+      : "";
+
     let generated = {
       topic:
-        mode === "FOCUSED" && spoonThemes.length > 0
-          ? `Milestone ${currentMilestoneIndex}: ${spoonThemes[0]}`
-          : topic || "Everyday Conversation",
-      persona: `${tutorName}, a ${personaDesc} conversation partner.${personaLevelGuard} Do NOT ask "Are you ready to start?"—jump straight into the scenario!`,
+        mode === "BOOK" && bookContext
+          ? `Book Talk: ${bookContext.title}`
+          : mode === "FOCUSED" && spoonThemes.length > 0
+            ? `Milestone ${currentMilestoneIndex}: ${spoonThemes[0]}`
+            : topic || "Everyday Conversation",
+      persona:
+        mode === "BOOK" && bookContext
+          ? `${tutorName}, a ${personaDesc} reading buddy discussing the book "${bookContext.title}" (starring ${bookContext.characterName}) with ${firstName}.${personaLevelGuard} Ask simple, fun questions about what happened on each page of the book:\n${bookPagesSummaryForPrompt}`
+          : `${tutorName}, a ${personaDesc} conversation partner.${personaLevelGuard} Do NOT ask "Are you ready to start?"—jump straight into the scenario!`,
       requiredChunks: defaultChunks,
       chunkTranslations: [] as string[],
-      openingLine: `Chat with ${tutorName} and work your 3 target phrases into the conversation!`,
+      openingLine:
+        mode === "BOOK" && bookContext
+          ? `Chat with ${tutorName} about "${bookContext.title}" and use 3 phrases from the story!`
+          : `Chat with ${tutorName} and work your 3 target phrases into the conversation!`,
       aiOpeningTarget: defaultOpeningForLevel(level, targetLanguage, firstName),
       starterHintTarget: defaultChunks[0],
       starterHintNative: "Start by using your first target phrase!",
@@ -518,22 +674,45 @@ Output ONLY a JSON object with 4 keys:
   )}.
   RULE FOR FOCUSED MODE:
   * Pick at most ONE phrase per Spoon — NEVER pick 2 rephrasings or variants of the same sentence!
-  * If 3 distinct Spoons are present, use 1 distinct phrase from each Spoon.
-  * If fewer than 3 distinct Spoons exist so far, include the existing Spoon phrase(s) and invent genuinely DIFFERENT follow-up conversational moves on the same theme for the remaining slot(s).`
+  * If 3 distinct Spoons are present, use 1 distinct phrase from each Spoon.`
+          : "";
+
+      const bookModeContext =
+        mode === "BOOK" && bookContext
+          ? `\n- BOOK MODE: The learner just read the interactive story "${bookContext.title}" starring ${bookContext.characterName} (Book Level: ${bookContext.levelBand}, Conversation Level: ${level}).
+  Synopsis: ${bookContext.synopsis}
+  Exact Story Pages in ${targetLanguage}:
+${bookPagesSummaryForPrompt}
+  RULE FOR BOOK MODE:
+  * Pick 3 distinct, speakable 2-to-5 word phrases ('requiredChunks') taken directly from or answering the events/objects in the story pages above (calibrated to level ${level})!
+  * For 'aiOpeningTarget', greet ${firstName} and ask an easy, specific question in ${targetLanguage} about Page 1 or Page 2 of "${bookContext.title}" that ${firstName} can immediately answer using requiredChunks[0]!`
           : "";
 
       const openingRuleByLevel =
         level === "ZERO"
-          ? `STRICT MAX 8 WORDS TOTAL in ${targetLanguage}: Greet ${firstName} + ask 1 ultra-simple 3-to-5 word present-tense question (e.g., 'Bonjour ${firstName} ! Tu veux un café ?'). NO extra details!`
+          ? `STRICT MAX 8 WORDS TOTAL in ${targetLanguage}: Greet ${firstName} + ask 1 ultra-simple 3-to-5 word present-tense question${
+              mode === "BOOK" && bookContext
+                ? ` about what happened in "${bookContext.title}"`
+                : ` (e.g., 'Bonjour ${firstName} ! Tu veux un café ?')`
+            }. NO extra details!`
           : level === "EASY"
-            ? `STRICT MAX 12 WORDS TOTAL in ${targetLanguage}: Friendly greeting to ${firstName} + 1 simple A1 present-tense lead-in question. Keep it super clear and short!`
-            : `Warm, friendly 2-sentence opener spoken by ${tutorName} in ${targetLanguage}: Sentence 1 greets ${firstName} by name and shares a tiny relatable detail, Sentence 2 asks a natural lead-in question.`;
+            ? `STRICT MAX 12 WORDS TOTAL in ${targetLanguage}: Friendly greeting to ${firstName} + 1 simple A1 present-tense lead-in question${
+                mode === "BOOK" && bookContext
+                  ? ` about "${bookContext.title}"`
+                  : ""
+              }. Keep it super clear and short!`
+            : `Warm, friendly 2-sentence opener spoken by ${tutorName} in ${targetLanguage}: Sentence 1 greets ${firstName} by name and references ${
+                mode === "BOOK" && bookContext
+                  ? `a fun moment from "${bookContext.title}"`
+                  : "a tiny relatable detail"
+              }, Sentence 2 asks a natural lead-in question.`;
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
         temperature: 0.5,
-        max_tokens: 3000,
+        max_completion_tokens: 2000,
         reasoning_effort: "low",
+        response_format: { type: "json_object" },
         messages: [
           {
             role: "system",
@@ -550,8 +729,8 @@ Output ONLY a JSON object with 4 keys:
 }
 CRITICAL RULES:
 - NEVER put single isolated 1-word fragments in 'requiredChunks'! Every item in 'requiredChunks' MUST be a complete, natural 2-to-5 word phrase or mini-sentence that a learner can say out loud.
-- NEVER put 2 or 3 rephrasings of the same idea in 'requiredChunks'! Each of the 3 phrases must serve a DIFFERENT conversational move (e.g., open/request, answer/detail, react/ask back/close).
-- Mode: ${mode} (SPECIFIC=use "${topic || "Introductions & Small Talk"}"; RANDOM=fun real-world cafe/travel/shop scenario; ARGUMENTATIVE=friendly debate; FOCUSED=practice current Milestone Spoons).${focusedContext}
+- NEVER put 2 or 3 rephrasings of the same idea in 'requiredChunks'! Each of the 3 phrases must serve a DIFFERENT conversational move.
+- Mode: ${mode} (SPECIFIC=use "${topic || "Introductions & Small Talk"}"; RANDOM=fun real-world cafe/travel/shop scenario; ARGUMENTATIVE=friendly debate; FOCUSED=practice current Milestone Spoons; BOOK=discuss the story pages of "${bookContext?.title || "the book"}").${focusedContext}${bookModeContext}
 - Level: ${level} (ZERO=simple 2-4 word survival phrases, present tense ONLY; EASY=3-5 word A1 phrases, present tense; MEDIUM=B1 expressions; FLUENT=C1 idioms).`,
           },
           {
@@ -560,7 +739,11 @@ CRITICAL RULES:
               mode,
               level,
               persona,
-              topic: topic || null,
+              topic:
+                mode === "BOOK" && bookContext
+                  ? `Book Talk: ${bookContext.title}`
+                  : topic || null,
+              bookContext: mode === "BOOK" ? bookContext : undefined,
               primaryPerSpoon: mode === "FOCUSED" ? primaryPerSpoon : undefined,
               speakablePhrases:
                 mode === "FOCUSED" ? speakablePhrases.slice(0, 9) : undefined,
@@ -576,9 +759,17 @@ CRITICAL RULES:
 
       if (parsed.topic && Array.isArray(parsed.requiredChunks)) {
         const cleanChunks = parsed.requiredChunks.slice(0, 3);
+        const bookStoryInstruction =
+          mode === "BOOK" && bookContext
+            ? ` You are discussing the book "${bookContext.title}" starring ${bookContext.characterName}. Ask ${firstName} questions page-by-page about what happened in the story:\n${bookPagesSummaryForPrompt}`
+            : "";
+
         generated = {
-          topic: parsed.topic,
-          persona: `${parsed.persona || generated.persona}.${personaLevelGuard} IMPORTANT: Do NOT ask "Are you ready?" or "Shall we start?". Stay in character.`,
+          topic:
+            mode === "BOOK" && bookContext
+              ? `Book Talk: ${bookContext.title}`
+              : parsed.topic,
+          persona: `${parsed.persona || generated.persona}.${personaLevelGuard}${bookStoryInstruction} IMPORTANT: Do NOT ask "Are you ready?" or "Shall we start?". Stay in character.`,
           requiredChunks: cleanChunks,
           chunkTranslations: Array.isArray(parsed.chunkTranslations)
             ? parsed.chunkTranslations.slice(0, 3)
@@ -625,6 +816,7 @@ CRITICAL RULES:
         aiOpeningTarget: generated.aiOpeningTarget,
         starterHintTarget: generated.starterHintTarget,
         starterHintNative: generated.starterHintNative,
+        bookContext,
       },
     });
   } catch (error: any) {

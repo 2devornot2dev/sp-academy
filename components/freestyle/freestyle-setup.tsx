@@ -17,9 +17,11 @@ import {
   ShieldCheck,
   Compass,
   History,
+  BookOpen,
 } from "lucide-react";
 import { getTutorAvatarByMood } from "@/lib/freestyle/tutors";
 import Link from "next/link";
+import type { LastReadBookInfo } from "./freestyle-wrapper";
 
 const MODES = [
   {
@@ -35,12 +37,12 @@ const MODES = [
       "border-b-[3px] border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white",
   },
   {
-    id: "RANDOM",
-    label: "Surprise Me",
-    tagline: "Spontaneous everyday real-world situations",
+    id: "BOOK",
+    label: "Book Talk",
+    tagline: "Chat about the last story you read",
     preview:
-      "Your AI partner will drop you into a surprise café, travel, or street scenario!",
-    icon: "🎲",
+      "Your AI tutor knows every page of your last read book and will ask fun questions about the characters and story!",
+    icon: "📖",
     active3D:
       "border-purple-700 bg-gradient-to-b from-purple-50/90 to-white ring-2 ring-purple-400/40",
     icon3D:
@@ -49,8 +51,9 @@ const MODES = [
   {
     id: "SPECIFIC",
     label: "Custom Topic",
-    tagline: "Introductions or any custom scenario",
-    preview: "Introduce yourself, or type any real-world scenario below.",
+    tagline: "Surprise Me or any custom scenario",
+    preview:
+      "Pick 'Surprise Me' for a spontaneous scenario, or type any real-world topic below.",
     icon: "🎯",
     active3D:
       "border-orange-700 bg-gradient-to-b from-amber-50/90 to-white ring-2 ring-amber-400/40",
@@ -152,6 +155,7 @@ const PERSONAS = [
 const SUPPORTED_CODES = ["en-US", "fr-FR", "es-ES", "de-DE", "it-IT"];
 
 const QUICK_TOPICS = [
+  "Surprise Me",
   "First introductions & small talk",
   "Ordering coffee at a Parisian café",
   "Asking directions to the metro",
@@ -185,13 +189,22 @@ export default function FreestyleSetup({
   reviewsCount = 0,
   dailyUsed = 0,
   dailyMax = 5,
-}: any) {
+  lastReadBook = null,
+}: {
+  onStart: (config: any) => Promise<void> | void;
+  defaultNative?: string;
+  defaultTarget?: string;
+  reviewsCount?: number;
+  dailyUsed?: number;
+  dailyMax?: number;
+  lastReadBook?: LastReadBookInfo | null;
+}) {
   const [step, setStep] = useState<1 | 2>(1);
   const [mode, setMode] = useState<string | null>(null);
   const [level, setLevel] = useState<
     "ZERO" | "EASY" | "MEDIUM" | "FLUENT" | null
   >(null);
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState("Surprise Me");
   const [voiceGender, setVoiceGender] = useState<"male" | "female">("female");
   const [persona, setPersona] = useState<
     "FRIENDLY" | "COACH" | "LOCAL" | "PRO"
@@ -210,7 +223,20 @@ export default function FreestyleSetup({
   const selectedPersonaObj =
     PERSONAS.find((p) => p.id === persona) ?? PERSONAS[0];
 
-  const step1Valid = Boolean(mode) && !(mode === "SPECIFIC" && !topic.trim());
+  const handleSelectMode = (nextMode: string) => {
+    setMode(nextMode);
+    if (nextMode === "BOOK" && lastReadBook?.level) {
+      // Auto-sync level to the book's level band (user can still change it in Step 2)
+      setLevel(lastReadBook.level);
+    } else if (nextMode === "SPECIFIC" && !topic.trim()) {
+      setTopic("Surprise Me");
+    }
+  };
+
+  const step1Valid =
+    Boolean(mode) &&
+    !(mode === "SPECIFIC" && !topic.trim()) &&
+    !(mode === "BOOK" && !lastReadBook);
   const canStart = step1Valid && Boolean(level);
 
   const isDailyCapReached = dailyUsed >= dailyMax;
@@ -232,7 +258,13 @@ export default function FreestyleSetup({
         mode,
         level,
         persona,
-        topic: mode === "SPECIFIC" ? topic : undefined,
+        topic:
+          mode === "SPECIFIC"
+            ? topic
+            : mode === "BOOK" && lastReadBook
+              ? `Book Talk: ${lastReadBook.title}`
+              : undefined,
+        bookSlug: mode === "BOOK" ? lastReadBook?.slug : undefined,
         nativeLanguage: nativeLang,
         targetLanguage: targetLang,
         voiceGender,
@@ -288,8 +320,8 @@ export default function FreestyleSetup({
           {/* LEFT COLUMN (8 Cols) */}
           <div className="flex min-h-0 flex-col gap-4 sm:gap-5 lg:col-span-8">
             {/* ===============================================================
-    CARD 1: VIBRANT GRADIENT HERO ARENA CARD
-    =============================================================== */}
+                CARD 1: VIBRANT GRADIENT HERO ARENA CARD
+                =============================================================== */}
             <div className="group relative shrink-0 overflow-hidden rounded-2xl sm:rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]">
               <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-cyan-400/30 blur-3xl" />
               <div className="pointer-events-none absolute -bottom-16 right-4 h-56 w-56 rounded-full bg-fuchsia-400/25 blur-3xl" />
@@ -303,7 +335,6 @@ export default function FreestyleSetup({
                   alt="Freestyle Arena"
                   className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
                 />
-                {/* Stronger on mobile for text contrast, subtle on md+ */}
                 <div className="absolute inset-0 bg-gradient-to-r from-blue-700/70 via-indigo-700/45 to-indigo-700/10 md:from-blue-700/25 md:via-indigo-700/10 md:to-transparent" />
                 <div className="absolute inset-0 bg-gradient-to-t from-indigo-950/45 via-transparent to-transparent" />
               </div>
@@ -359,9 +390,13 @@ export default function FreestyleSetup({
                     <p className="line-clamp-1 max-w-xl text-xs sm:text-sm font-medium text-sky-100">
                       {!selectedModeObj || !selectedLevelObj
                         ? "Choose a conversation type and difficulty below to unlock start."
-                        : mode === "SPECIFIC" && topic
-                          ? `Custom Scenario: "${topic}"`
-                          : `${selectedModeObj.tagline}. Adapts dynamically to your ${selectedLevelObj.label.toLowerCase()} level.`}
+                        : mode === "BOOK" && lastReadBook
+                          ? `Book Talk: "${lastReadBook.title}" (${lastReadBook.characterName})`
+                          : mode === "SPECIFIC" && topic
+                            ? topic === "Surprise Me"
+                              ? "Surprise Scenario: Spontaneous real-world roleplay!"
+                              : `Custom Scenario: "${topic}"`
+                            : `${selectedModeObj.tagline}. Adapts dynamically to your ${selectedLevelObj.label.toLowerCase()} level.`}
                     </p>
                   </div>
                 </div>
@@ -483,7 +518,7 @@ export default function FreestyleSetup({
                           <button
                             key={m.id}
                             type="button"
-                            onClick={() => setMode(m.id)}
+                            onClick={() => handleSelectMode(m.id)}
                             className={`group relative flex flex-col items-start justify-between rounded-2xl border-2 border-b-[5px] p-3 sm:p-3.5 text-left transition-all duration-150 ${
                               isSelected
                                 ? `${m.active3D} -translate-y-0.5 shadow-sm`
@@ -513,7 +548,9 @@ export default function FreestyleSetup({
                                 {m.label}
                               </span>
                               <p className="hidden sm:line-clamp-2 mt-0.5 text-[11px] font-medium leading-snug text-slate-500">
-                                {m.tagline}
+                                {m.id === "BOOK" && lastReadBook
+                                  ? `Last read: ${lastReadBook.title}`
+                                  : m.tagline}
                               </p>
                             </div>
                           </button>
@@ -529,7 +566,7 @@ export default function FreestyleSetup({
                             <MessageSquarePlus className="h-4 w-4 shrink-0 text-amber-600" />
                             <input
                               type="text"
-                              placeholder="Type custom scenario (e.g., Ordering coffee)..."
+                              placeholder="Pick 'Surprise Me' below or type any custom scenario..."
                               value={topic}
                               onChange={(e) => setTopic(e.target.value)}
                               className="h-8 flex-1 rounded-xl border border-amber-300 bg-white px-3 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none"
@@ -540,22 +577,98 @@ export default function FreestyleSetup({
                             <span className="shrink-0 text-[10px] font-black tracking-wider text-slate-400 uppercase">
                               Ideas:
                             </span>
-                            {QUICK_TOPICS.map((suggestion) => (
-                              <button
-                                key={suggestion}
-                                type="button"
-                                onClick={() => setTopic(suggestion)}
-                                className={`shrink-0 rounded-lg border-b-2 px-2.5 py-0.5 text-[11px] font-extrabold whitespace-nowrap transition ${
-                                  topic === suggestion
-                                    ? "border-orange-700 bg-amber-400 text-slate-950"
-                                    : "border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50"
-                                }`}
-                              >
-                                {suggestion}
-                              </button>
-                            ))}
+                            {QUICK_TOPICS.map((suggestion) => {
+                              const isSurprise = suggestion === "Surprise Me";
+                              const isPicked = topic === suggestion;
+                              return (
+                                <button
+                                  key={suggestion}
+                                  type="button"
+                                  onClick={() => setTopic(suggestion)}
+                                  className={`shrink-0 rounded-lg border-b-2 px-2.5 py-0.5 text-[11px] font-extrabold whitespace-nowrap transition ${
+                                    isPicked
+                                      ? isSurprise
+                                        ? "border-purple-800 bg-gradient-to-b from-violet-500 to-purple-700 text-white"
+                                        : "border-orange-700 bg-amber-400 text-slate-950"
+                                      : isSurprise
+                                        ? "border-purple-200 bg-purple-50 text-purple-800 hover:border-purple-400"
+                                        : "border-slate-200 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50"
+                                  }`}
+                                >
+                                  {isSurprise ? "🎲 Surprise Me" : suggestion}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
+                      ) : mode === "BOOK" ? (
+                        lastReadBook ? (
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              {lastReadBook.characterAvatarUrl ? (
+                                <img
+                                  src={lastReadBook.characterAvatarUrl}
+                                  alt={lastReadBook.characterName}
+                                  className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-xl border-2 border-purple-300 object-cover shadow-2xs"
+                                />
+                              ) : (
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-b-2 border-purple-800 bg-gradient-to-b from-violet-500 to-purple-700 text-white">
+                                  <BookOpen className="h-5 w-5" />
+                                </div>
+                              )}
+
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-black tracking-wider text-purple-700 uppercase">
+                                    Last Read Story
+                                  </span>
+                                  <span className="rounded bg-purple-100 px-1.5 py-0.2 text-[9px] font-black text-purple-800 uppercase">
+                                    {lastReadBook.characterName}
+                                    {lastReadBook.episodeNumber
+                                      ? ` • Ep. ${lastReadBook.episodeNumber}`
+                                      : ""}
+                                  </span>
+                                  <span className="rounded bg-emerald-100 px-1.5 py-0.2 text-[9px] font-black text-emerald-800 uppercase">
+                                    Book Level: {lastReadBook.level}
+                                  </span>
+                                </div>
+                                <p className="truncate text-xs sm:text-sm font-black text-slate-900">
+                                  {lastReadBook.title}
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="hidden sm:inline-flex shrink-0 items-center rounded-xl bg-purple-50 px-2.5 py-1 text-[10px] font-black text-purple-700 ring-1 ring-purple-200">
+                              {lastReadBook.isCompleted
+                                ? "Completed ✓"
+                                : `Page ${Math.max(1, lastReadBook.currentPage)}/${lastReadBook.totalPages}`}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-b-2 border-purple-800 bg-gradient-to-b from-violet-500 to-purple-700 text-white shadow-2xs">
+                                <BookOpen className="h-4 w-4 sm:h-5 sm:w-5" />
+                              </div>
+                              <div>
+                                <p className="text-[10px] font-black tracking-wider text-purple-700 uppercase">
+                                  No Book Read Yet
+                                </p>
+                                <p className="text-xs font-bold text-slate-600">
+                                  Read or open any story in Interactive Books
+                                  first to unlock Book Talk!
+                                </p>
+                              </div>
+                            </div>
+
+                            <Link
+                              href="/books"
+                              className="shrink-0 rounded-xl border-b-2 border-purple-800 bg-gradient-to-b from-violet-500 to-purple-700 px-3 py-1.5 text-xs font-black text-white shadow-2xs hover:brightness-105"
+                            >
+                              Open Books →
+                            </Link>
+                          </div>
+                        )
                       ) : (
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs">
@@ -582,6 +695,8 @@ export default function FreestyleSetup({
                     <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-4">
                       {LEVELS.map((l) => {
                         const isSelected = level === l.id;
+                        const isBookRecommended =
+                          mode === "BOOK" && lastReadBook?.level === l.id;
                         return (
                           <button
                             key={l.id}
@@ -600,11 +715,15 @@ export default function FreestyleSetup({
                                 >
                                   {l.badge}
                                 </span>
-                                {isSelected && (
+                                {isSelected ? (
                                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white">
                                     <Check className="h-3 w-3 stroke-[3.5]" />
                                   </span>
-                                )}
+                                ) : isBookRecommended ? (
+                                  <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[9px] font-black text-purple-800 uppercase">
+                                    Book
+                                  </span>
+                                ) : null}
                               </div>
                               <h3 className="mt-2 sm:mt-3 text-sm sm:text-base font-black">
                                 {l.label}
@@ -630,7 +749,9 @@ export default function FreestyleSetup({
                         </p>
                         <p className="line-clamp-2 text-xs sm:text-sm font-bold text-slate-700">
                           {selectedLevelObj
-                            ? selectedLevelObj.preview
+                            ? mode === "BOOK" && lastReadBook
+                              ? `Questions about "${lastReadBook.title}" will be calibrated to ${selectedLevelObj.label} (${selectedLevelObj.badge}).`
+                              : selectedLevelObj.preview
                             : "Tap a difficulty tier above to set your AI tutor's speed and vocabulary level."}
                         </p>
                       </div>

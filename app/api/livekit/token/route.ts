@@ -8,7 +8,9 @@ import {
 import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 
-function normalizeLivekitLevel(raw?: string | null): "ZERO" | "EASY" | "MEDIUM" | "FLUENT" {
+function normalizeLivekitLevel(
+  raw?: string | null,
+): "ZERO" | "EASY" | "MEDIUM" | "FLUENT" {
   const val = String(raw || "").trim().toUpperCase();
   if (val === "ZERO" || val === "A0" || val === "0" || val === "STARTER") {
     return "ZERO";
@@ -25,7 +27,13 @@ function normalizeLivekitLevel(raw?: string | null): "ZERO" | "EASY" | "MEDIUM" 
   ) {
     return "MEDIUM";
   }
-  if (val === "FLUENT" || val === "ADVANCED" || val === "NATIVE" || val === "C1" || val === "C2") {
+  if (
+    val === "FLUENT" ||
+    val === "ADVANCED" ||
+    val === "NATIVE" ||
+    val === "C1" ||
+    val === "C2"
+  ) {
     return "FLUENT";
   }
   return "EASY";
@@ -56,10 +64,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // If caller didn't explicitly pass a level (e.g., Foundation Step 7 roleplays),
-    // fall back to the user's saved LanguageProfile.levelBand so the agent respects their level!
+    // Priority: explicit level -> bookContext levelBand (in BOOK mode) -> user's saved LanguageProfile.levelBand
     let rawLevel: string | null | undefined =
-      freestyleData.level || freestyleData.levelBand || body.level;
+      freestyleData.level ||
+      freestyleData.levelBand ||
+      body.level ||
+      freestyleData.bookContext?.levelBand;
 
     if (!rawLevel) {
       const langProfile = await prisma.languageProfile
@@ -78,6 +88,24 @@ export async function POST(req: Request) {
 
     const normalizedLevel = normalizeLivekitLevel(rawLevel);
     const roomName = `freestyle-${user.id}-${lessonId || Date.now()}`;
+
+    // Keep bookContext compact for the JWT metadata payload
+    const rawBook = freestyleData.bookContext;
+    const bookContext = rawBook
+      ? {
+          slug: rawBook.slug,
+          title: rawBook.title,
+          characterName: rawBook.characterName,
+          levelBand: rawBook.levelBand,
+          pages: Array.isArray(rawBook.pages)
+            ? rawBook.pages.map((p: any) => ({
+                pageNumber: p.pageNumber,
+                textTarget: p.textTarget,
+                vocabWord: p.vocabWord,
+              }))
+            : [],
+        }
+      : null;
 
     const metadata = JSON.stringify({
       userId: user.id,
@@ -101,6 +129,7 @@ export async function POST(req: Request) {
       aiOpeningTarget: freestyleData.aiOpeningTarget || "",
       npcLine: freestyleData.npcLine || "",
       nativeSentence: freestyleData.nativeSentence || "",
+      bookContext,
     });
 
     const at = new AccessToken(apiKey, apiSecret, {

@@ -12,11 +12,27 @@ import FreestyleChat from "./freestyle-chat";
 import { FreestyleCooldownHub } from "./review/freestyle-cooldown-hub";
 import { getTutorAvatarByMood } from "@/lib/freestyle/tutors";
 
+export interface LastReadBookInfo {
+  id: string;
+  slug: string;
+  title: string;
+  synopsis: string;
+  characterName: string;
+  characterAvatarUrl: string;
+  episodeNumber: number | null;
+  rawLevelBand: string;
+  level: "ZERO" | "EASY" | "MEDIUM" | "FLUENT";
+  isCompleted: boolean;
+  currentPage: number;
+  totalPages: number;
+}
+
 export type FreestyleSessionConfig = {
   id: string;
   userId?: string;
   mode: string;
   topic?: string;
+  bookSlug?: string;
   persona?: string;
   tutorName?: string;
   nativeLanguage: string;
@@ -56,6 +72,7 @@ interface FreestyleWrapperProps {
   cooldownSeconds?: number;
   isTrial?: boolean;
   reviewsCount?: number;
+  lastReadBook?: LastReadBookInfo | null;
 }
 
 export default function FreestyleWrapper({
@@ -68,6 +85,7 @@ export default function FreestyleWrapper({
   cooldownSeconds = 300,
   isTrial = false,
   reviewsCount = 0,
+  lastReadBook = null,
 }: FreestyleWrapperProps) {
   const router = useRouter();
 
@@ -186,13 +204,17 @@ export default function FreestyleWrapper({
       const isFemale = config.voiceGender === "female";
       const tutorName = config.tutorName || (isFemale ? "Sophie" : "Antoine");
       const aiAvatarUrl = getTutorAvatarByMood(config.voiceGender, "default");
-      const level = config.level || "EASY";
+      const level =
+        config.mode === "BOOK" && !config.level && lastReadBook?.level
+          ? lastReadBook.level
+          : config.level || "EASY";
 
       const createRes = await fetch(`/api/users/${userId}/freestyle/create`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...config,
+          bookSlug: config.bookSlug || lastReadBook?.slug,
           level,
           aiAvatarUrl,
         }),
@@ -232,6 +254,7 @@ export default function FreestyleWrapper({
             openingLine: fd.openingLine,
             aiOpeningTarget: fd.aiOpeningTarget,
             starterHintTarget: fd.starterHintTarget,
+            bookContext: fd.bookContext || null,
           },
         }),
       });
@@ -367,11 +390,12 @@ export default function FreestyleWrapper({
               reviewsCount={reviewsCount}
               dailyUsed={dailyUsed}
               dailyMax={dailySessionsMax}
+              lastReadBook={lastReadBook}
             />
           </motion.div>
         )}
 
-       {/* 3. LIVEKIT CHAT SCREEN */}
+        {/* 3. LIVEKIT CHAT SCREEN */}
         {activeSession && livekitData && (
           <motion.div
             key="chat"
@@ -389,7 +413,6 @@ export default function FreestyleWrapper({
             />
           </motion.div>
         )}
-
       </AnimatePresence>
     </div>
   );
