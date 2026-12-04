@@ -6,6 +6,7 @@ import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { groq } from "@/lib/groq";
 import { recordValidFreestyleInRedis } from "@/lib/upstash";
 
+
 const BASE_WEBHOOK = `${
   process.env.NEXT_PUBLIC_APP_URL ?? "https://spoonacademy.com"
 }/api/webhooks/system-tasks`;

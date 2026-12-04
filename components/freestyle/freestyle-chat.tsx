@@ -75,6 +75,7 @@ interface SpeechSpark {
 interface BookImageAttachment {
   pageNumber: number;
   imageUrl: string;
+  imageS3Key?: string | null;
   bookTitle?: string;
   pageTextTarget?: string;
   vocabWord?: string;
@@ -492,7 +493,7 @@ function LiveFreestyleChatInner({
     };
   }, [room, localParticipant?.identity, checkLiveGoals]);
 
-  useDataChannel("spoon-meta", (msg) => {
+useDataChannel("spoon-meta", (msg) => {
     try {
       const payload = JSON.parse(new TextDecoder().decode(msg.payload));
 
@@ -516,6 +517,7 @@ function LiveFreestyleChatInner({
         const imgAttachment: BookImageAttachment = {
           pageNumber: pageNum,
           imageUrl: resolvedUrl,
+          imageS3Key: matchedPage?.imageS3Key || payload.imageS3Key || null,
           bookTitle:
             payload.bookTitle || session?.bookContext?.title || session?.topic,
           pageTextTarget:

@@ -3,9 +3,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
-import type {
-  ReviewApiResponse,
-} from "@/components/freestyle/review/freestyle-review-hub";
+import type { ReviewApiResponse } from "@/components/freestyle/review/freestyle-review-hub";
 import { extractTrickyWords } from "@/lib/freestyle/grades";
 import {
   ReviewData,
@@ -20,6 +18,17 @@ async function safePresign(key?: string | null): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+export interface BookImageReviewSummary {
+  pageNumber: number;
+  imageUrl: string | null;
+  bookTitle: string | null;
+  pageTextTarget: string | null;
+  vocabWord: string | null;
+  tutorPrompt: string | null;
+  userDescription: string | null;
+  userTranslation: string | null;
 }
 
 export interface UserReviewListItem {
@@ -43,7 +52,6 @@ export interface UserReviewListItem {
   mistakesCount: number;
   vocabUpgradesCount: number;
   isReady: boolean;
-  // 🟢 AI Tutor 3-Min Exercise fields
   tutorExerciseId: string | null;
   tutorExerciseStatus: "BUILDING" | "READY" | "COMPLETED" | "FAILED" | null;
   hasUserReviewed: boolean;
@@ -53,7 +61,7 @@ export async function getUserReviews(
   userId: string,
 ): Promise<UserReviewListItem[]> {
   const sessions = await prisma.freestyleSession.findMany({
-   where: {
+    where: {
       userId,
       status: { in: ["REVIEW_PENDING", "REVIEWED"] },
       isFoundation: false,
@@ -123,10 +131,10 @@ export async function getConversationReview(
   found: boolean;
   isBaking: boolean;
   isFailed: boolean;
-  data: ReviewApiResponse | null;
+  data: (ReviewApiResponse & { bookImageChallenge?: BookImageReviewSummary | null }) | null;
 }> {
   const session = await prisma.freestyleSession.findFirst({
-   where: {
+    where: {
       id: sessionId,
       userId,
       isFoundation: false,
@@ -169,6 +177,36 @@ export async function getConversationReview(
     };
   }
 
+  // Extract the Scene Snapshot turn from session.messages if an image was shown
+  const rawMessages = Array.isArray(session.messages)
+    ? (session.messages as any[])
+    : [];
+  let bookImageChallenge: BookImageReviewSummary | null = null;
+
+  const userImgTurn = rawMessages.find(
+    (m) => m?.role === "user" && m?.bookImage,
+  );
+  const aiImgTurn = rawMessages.find(
+    (m) => m?.role === "assistant" && m?.bookImage,
+  );
+  const rawBookImg = userImgTurn?.bookImage || aiImgTurn?.bookImage || null;
+
+  if (rawBookImg) {
+    const freshImageUrl = await safePresign(
+      rawBookImg.imageS3Key || rawBookImg.imageUrl,
+    );
+    bookImageChallenge = {
+      pageNumber: Number(rawBookImg.pageNumber || 1),
+      imageUrl: freshImageUrl,
+      bookTitle: rawBookImg.bookTitle || session.topic || null,
+      pageTextTarget: rawBookImg.pageTextTarget || null,
+      vocabWord: rawBookImg.vocabWord || null,
+      tutorPrompt: aiImgTurn?.text || null,
+      userDescription: userImgTurn?.text || null,
+      userTranslation: userImgTurn?.translation || null,
+    };
+  }
+
   const reviewData: ReviewData = {
     metrics: session.review.metrics as unknown as ReviewData["metrics"],
     mistakes:
@@ -200,6 +238,7 @@ export async function getConversationReview(
       },
       review: reviewData,
       trickyWords: extractTrickyWords(session.messages),
+      bookImageChallenge,
     },
   };
 }
