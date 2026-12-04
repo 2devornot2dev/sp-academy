@@ -118,52 +118,50 @@ export function BookWrapper({
   const navigatingKeepImmersiveRef = useRef<boolean>(false);
 
   // =========================================================================
-  // IMMERSIVE LANDSCAPE-ONLY & PERSISTENT MEMORY STATE
+  // IMMERSIVE FULLSCREEN & PERSISTENT MEMORY STATE
   // =========================================================================
   const isMobileLandscape = useIsMobileLandscape();
-  const [isLandscapeViewport, setIsLandscapeViewport] = useState<boolean>(true);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
   const [manualCinemaMode, setManualCinemaMode] = useState<boolean>(false);
   const [showHudInCinema, setShowHudInCinema] = useState(true);
   const [showVocabPopover, setShowVocabPopover] = useState(false);
 
-  // Track whether viewport is landscape and auto-restore remembered immersive preference
   useEffect(() => {
-    const checkOrientation = () => {
-      const landscape =
-        window.innerWidth > window.innerHeight ||
-        window.matchMedia("(orientation: landscape)").matches;
-      setIsLandscapeViewport(landscape);
+    const syncFs = () => {
+      const fsActive = Boolean(
+        document.fullscreenElement ||
+          (document as any).webkitFullscreenElement,
+      );
+      setIsNativeFullscreen(fsActive);
+      if (fsActive) {
+        setManualCinemaMode(true);
+      } else if (!navigatingKeepImmersiveRef.current) {
+        // Only clear manualCinemaMode if the user actually exited fullscreen (e.g. Esc key)
+        if (
+          window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) !== "1"
+        ) {
+          setManualCinemaMode(false);
+        }
+      }
     };
 
-    checkOrientation();
+    syncFs();
     try {
       if (window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) === "1") {
         setManualCinemaMode(true);
       }
-    } catch {
-      // Ignore storage access errors
-    }
+    } catch {}
 
-    window.addEventListener("resize", checkOrientation);
-    window.addEventListener("orientationchange", checkOrientation);
+    document.addEventListener("fullscreenchange", syncFs);
+    document.addEventListener("webkitfullscreenchange", syncFs);
     return () => {
-      window.removeEventListener("resize", checkOrientation);
-      window.removeEventListener("orientationchange", checkOrientation);
+      document.removeEventListener("fullscreenchange", syncFs);
+      document.removeEventListener("webkitfullscreenchange", syncFs);
     };
   }, []);
 
-  // If mobile user enters via mobile landscape, remember immersive preference too
-  useEffect(() => {
-    if (isMobileLandscape) {
-      try {
-        window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
-      } catch {}
-    }
-  }, [isMobileLandscape]);
-
-  // Immersive Mode is STRICTLY landscape-only
   const isImmersiveCinema =
-    isLandscapeViewport && (isMobileLandscape || manualCinemaMode);
+    isMobileLandscape || manualCinemaMode || isNativeFullscreen;
 
   useEffect(() => {
     if (!isImmersiveCinema) return;
@@ -174,20 +172,25 @@ export function BookWrapper({
     };
   }, [isImmersiveCinema]);
 
-  useEffect(() => {
-    const onFsChange = () => {
+  const requestTrueBrowserFullscreen = useCallback(async () => {
+    try {
+      const rootEl = document.documentElement as any;
       if (
         !document.fullscreenElement &&
-        !navigatingKeepImmersiveRef.current
+        !(document as any).webkitFullscreenElement
       ) {
-        setManualCinemaMode(false);
-        try {
-          window.localStorage.removeItem(IMMERSIVE_STORAGE_KEY);
-        } catch {}
+        if (rootEl.requestFullscreen) {
+          await rootEl.requestFullscreen({ navigationUI: "hide" });
+        } else if (rootEl.webkitRequestFullscreen) {
+          await rootEl.webkitRequestFullscreen();
+        }
       }
-    };
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+      if ((screen.orientation as any)?.lock) {
+        await (screen.orientation as any).lock("landscape").catch(() => {});
+      }
+    } catch {
+      // Fallback if browser blocks
+    }
   }, []);
 
   const enterImmersiveMode = useCallback(async () => {
@@ -197,14 +200,8 @@ export function BookWrapper({
     try {
       window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
     } catch {}
-    try {
-      if (!document.fullscreenElement && wrapperRef.current?.requestFullscreen) {
-        await wrapperRef.current.requestFullscreen();
-      }
-    } catch {
-      // CSS fixed inset-0 handles fallback
-    }
-  }, []);
+    await requestTrueBrowserFullscreen();
+  }, [requestTrueBrowserFullscreen]);
 
   const exitImmersiveMode = useCallback(async () => {
     playSfx("tap");
@@ -213,19 +210,24 @@ export function BookWrapper({
       window.localStorage.removeItem(IMMERSIVE_STORAGE_KEY);
     } catch {}
     try {
+      if ((screen.orientation as any)?.unlock) {
+        (screen.orientation as any).unlock();
+      }
       if (document.fullscreenElement) {
         await document.exitFullscreen();
+      } else if ((document as any).webkitFullscreenElement) {
+        await (document as any).webkitExitFullscreen?.();
       }
     } catch {}
   }, []);
 
   const toggleCinemaFullscreen = useCallback(async () => {
-    if (manualCinemaMode) {
-      await exitImmersiveMode();
-    } else {
+    if (!isNativeFullscreen) {
       await enterImmersiveMode();
+    } else {
+      await exitImmersiveMode();
     }
-  }, [manualCinemaMode, enterImmersiveMode, exitImmersiveMode]);
+  }, [isNativeFullscreen, enterImmersiveMode, exitImmersiveMode]);
 
   // 1. LANGUAGE SELECTION
   const defaultLang = profile?.targetLanguage || "fr-FR";
@@ -843,6 +845,12 @@ export function BookWrapper({
 
   const handleNextPage = () => {
     if (currentPage >= outroPage) return;
+
+    // If in immersive/landscape mode and the browser URL bar is still visible, use this tap gesture to hide it!
+    if (isImmersiveCinema && !isNativeFullscreen) {
+      void requestTrueBrowserFullscreen();
+    }
+
     const nextPage = currentPage + 1;
     playSfx(nextPage === outroPage ? "victory" : "tap");
 
@@ -900,6 +908,7 @@ export function BookWrapper({
     try {
       window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
     } catch {}
+    void requestTrueBrowserFullscreen();
     if (onSelectBook) {
       onSelectBook(slug);
     } else {
@@ -949,7 +958,7 @@ export function BookWrapper({
   const upNextBook = relatedBooks[0] || null;
 
   // =========================================================================
-  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER (LANDSCAPE ONLY)
+  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
   // =========================================================================
   if (isImmersiveCinema) {
     return (
@@ -1155,11 +1164,26 @@ export function BookWrapper({
 
                   <button
                     type="button"
-                    onClick={exitImmersiveMode}
-                    className="rounded-xl border border-white/20 bg-black/55 p-1.5 text-white backdrop-blur-md hover:bg-black/80"
-                    title="Exit Immersive Mode"
+                    onClick={toggleCinemaFullscreen}
+                    className={`inline-flex items-center gap-1 rounded-xl border p-1.5 text-white backdrop-blur-md ${
+                      !isNativeFullscreen
+                        ? "border-emerald-400/60 bg-emerald-500/80 px-2.5 text-[11px] font-black"
+                        : "border-white/20 bg-black/55 hover:bg-black/80"
+                    }`}
+                    title={
+                      !isNativeFullscreen
+                        ? "Enter True Fullscreen (Hide Browser Bar)"
+                        : "Exit Immersive Mode"
+                    }
                   >
-                    <Minimize2 className="h-3.5 w-3.5" />
+                    {!isNativeFullscreen ? (
+                      <>
+                        <Maximize2 className="h-3.5 w-3.5" />
+                        <span>Fullscreen</span>
+                      </>
+                    ) : (
+                      <Minimize2 className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -1799,17 +1823,14 @@ export function BookWrapper({
             )}
           </button>
 
-          {/* Immersive Mode button ONLY appears when viewport is in landscape */}
-          {isLandscapeViewport && (
-            <button
-              type="button"
-              onClick={toggleCinemaFullscreen}
-              className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
-              title="Immersive Landscape Mode"
-            >
-              <Maximize2 className="h-4 w-4 text-slate-700" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={toggleCinemaFullscreen}
+            className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
+            title="Immersive Landscape Fullscreen"
+          >
+            <Maximize2 className="h-4 w-4 text-slate-700" />
+          </button>
         </div>
       </header>
 
@@ -1830,9 +1851,7 @@ export function BookWrapper({
               setReadingMode={setReadingMode}
               onStartBook={handleNextPage}
               onExitBook={handleExitBook}
-              onToggleCinemaFullscreen={
-                isLandscapeViewport ? toggleCinemaFullscreen : undefined
-              }
+              onToggleCinemaFullscreen={toggleCinemaFullscreen}
             />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
             <motion.div
