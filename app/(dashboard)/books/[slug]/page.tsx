@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { BookReaderClient } from "@/components/books/book-reader-client";
 import type { SpoonBookWebhookPayload } from "@/lib/schema/book-schema";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
+import type { RelatedBookItem } from "@/components/spoon-books/book-wrapper";
 
 interface BookReaderPageProps {
   params: Promise<{ slug?: string; bookId?: string }>;
@@ -29,29 +30,40 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
 
   const user = await requireUser();
 
-  // Supports lookup by either slug OR id depending on your folder route [slug] vs [bookId]
-  const book = await prisma.spoonBook.findFirst({
-    where: {
-      OR: [{ slug: identifier }, { id: identifier }],
-    },
-    include: {
-      progress: {
-        where: { userId: user.id },
+  const [book, allPublishedBooks, dbUser] = await Promise.all([
+    prisma.spoonBook.findFirst({
+      where: {
+        OR: [{ slug: identifier }, { id: identifier }],
       },
-    },
-  });
+      include: {
+        character: true,
+        progress: {
+          where: { userId: user.id },
+        },
+      },
+    }),
+    prisma.spoonBook.findMany({
+      where: { isPublished: true },
+      orderBy: [{ episodeNumber: "asc" }, { createdAt: "asc" }],
+      include: {
+        character: true,
+        progress: {
+          where: { userId: user.id },
+        },
+      },
+    }),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        BillingInformation: { select: { currentPlan: true } },
+        spriteProfile: { select: { targetLanguage: true } },
+      },
+    }),
+  ]);
 
   if (!book) {
     notFound();
   }
-
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: {
-      BillingInformation: { select: { currentPlan: true } },
-      spriteProfile: { select: { targetLanguage: true } },
-    },
-  });
 
   const targetLang = dbUser?.spriteProfile?.targetLanguage || "fr-FR";
   const progress =
@@ -81,21 +93,97 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
     }
   }
 
-  // 2. Presign cover, intro video, all page images, and all audio keys in parallel!
-  const [coverImageUrl, introVideoUrl, pageImageUrls, signedAudioEntries] =
-    await Promise.all([
-      resolveS3Key(book.coverImageS3Key),
-      resolveS3Key(book.introVideoS3Key),
-      Promise.all(
-        book.pageImageS3Keys.map(async (k) => (await resolveS3Key(k)) || k)
-      ),
-      Promise.all(
-        Array.from(audioKeysToSign).map(async (key) => {
-          const url = await resolveS3Key(key);
-          return [key, url] as const;
-        })
-      ),
-    ]);
+  // 2. Presign cover, intro video, all page images, all audio keys, and related book covers in parallel!
+  const otherRawBooks = allPublishedBooks.filter((b) => b.id !== book.id);
+
+  const [
+    coverImageUrl,
+    introVideoUrl,
+    pageImageUrls,
+    signedAudioEntries,
+    relatedBooksUnsorted,
+  ] = await Promise.all([
+    resolveS3Key(book.coverImageS3Key),
+    resolveS3Key(book.introVideoS3Key),
+    Promise.all(
+      book.pageImageS3Keys.map(async (k) => (await resolveS3Key(k)) || k),
+    ),
+    Promise.all(
+      Array.from(audioKeysToSign).map(async (key) => {
+        const url = await resolveS3Key(key);
+        return [key, url] as const;
+      }),
+    ),
+    Promise.all(
+      otherRawBooks.map(async (other): Promise<RelatedBookItem> => {
+        const otherTrans = (other.translations || {}) as Record<string, any>;
+        const edition =
+          otherTrans[targetLang] ||
+          otherTrans["fr-FR"] ||
+          otherTrans[Object.keys(otherTrans)[0]];
+        const totalPages =
+          edition?.pages?.length || other.pageImageS3Keys?.length || 8;
+        const otherProg =
+          other.progress.find((p) => p.targetLanguage === targetLang) ||
+          other.progress[0];
+        const otherDoneCount = Array.isArray(otherProg?.completedCheckpoints)
+          ? (otherProg.completedCheckpoints as number[]).length
+          : 0;
+        const isCompleted =
+          Boolean(otherProg?.hasRead || otherProg?.completedAt) ||
+          otherDoneCount >= totalPages;
+
+        const avatarFallback =
+          other.character?.avatarUrl || other.characterAvatarUrl;
+        const signedCover =
+          (await resolveS3Key(other.coverImageS3Key)) || avatarFallback;
+
+        const isSameSeries =
+          (Boolean(book.characterId) &&
+            other.characterId === book.characterId) ||
+          other.characterName.toLowerCase() ===
+            book.characterName.toLowerCase();
+
+        const isNextEpisode =
+          isSameSeries &&
+          typeof book.episodeNumber === "number" &&
+          other.episodeNumber === book.episodeNumber + 1;
+
+        return {
+          id: other.id,
+          slug: other.slug,
+          title: edition?.title || other.slug,
+          synopsis: edition?.synopsis || "",
+          characterName: other.character?.name || other.characterName,
+          characterAvatarUrl: avatarFallback,
+          coverImageUrl: signedCover,
+          episodeNumber: other.episodeNumber ?? null,
+          levelBand: other.levelBand || other.character?.levelBand || "beginner",
+          genre: other.genre,
+          totalPages,
+          isCompleted,
+          isSameSeries,
+          isNextEpisode,
+        };
+      }),
+    ),
+  ]);
+
+  // Sort Netflix-style: Next Episode -> Same Character Series -> Same Level Band -> Everything Else
+  const currentBookLevel = (
+    book.levelBand ||
+    book.character?.levelBand ||
+    "beginner"
+  ).toLowerCase();
+
+  const relatedBooks = [...relatedBooksUnsorted].sort((a, b) => {
+    if (a.isNextEpisode !== b.isNextEpisode) return a.isNextEpisode ? -1 : 1;
+    if (a.isSameSeries !== b.isSameSeries) return a.isSameSeries ? -1 : 1;
+    const aSameLvl = a.levelBand.toLowerCase() === currentBookLevel;
+    const bSameLvl = b.levelBand.toLowerCase() === currentBookLevel;
+    if (aSameLvl !== bSameLvl) return aSameLvl ? -1 : 1;
+    return (a.episodeNumber ?? 99) - (b.episodeNumber ?? 99);
+  });
 
   const sentenceAudioUrls: Record<string, string> = {};
   for (const [key, url] of signedAudioEntries) {
@@ -107,9 +195,10 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
       book={{
         id: book.id,
         slug: book.slug,
-        characterName: book.characterName,
-        characterAvatarUrl: book.characterAvatarUrl,
-        levelBand: book.levelBand,
+        characterName: book.character?.name || book.characterName,
+        characterAvatarUrl:
+          book.character?.avatarUrl || book.characterAvatarUrl,
+        levelBand: book.levelBand || book.character?.levelBand || "beginner",
         genre: book.genre,
         coverImageS3Key: book.coverImageS3Key,
         introVideoS3Key: book.introVideoS3Key,
@@ -122,6 +211,7 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
           sentenceAudioUrls,
         },
       }}
+      relatedBooks={relatedBooks}
       userPlan={
         dbUser?.BillingInformation?.currentPlan?.toLowerCase() || "founder"
       }

@@ -29,12 +29,11 @@ interface BookCoverStageProps {
   setReadingMode: (mode: ReadingMode) => void;
   onStartBook: () => void;
   onExitBook: () => void;
-  onToggleCinemaFullscreen: () => void;
+  onToggleCinemaFullscreen?: () => void;
 }
 
 export function BookCoverStage({
   isCinema = false,
-  isMobileLandscape = false,
   title,
   synopsis,
   levelBand,
@@ -95,14 +94,14 @@ export function BookCoverStage({
             <span>Bookshelf</span>
           </button>
 
-          {!isMobileLandscape && (
+          {onToggleCinemaFullscreen && (
             <button
               type="button"
               onClick={onToggleCinemaFullscreen}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
             >
               <Minimize2 className="h-3.5 w-3.5" />
-              <span>Exit Cinema</span>
+              <span>Exit Immersive</span>
             </button>
           )}
         </div>

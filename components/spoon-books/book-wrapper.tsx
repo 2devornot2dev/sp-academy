@@ -25,6 +25,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  RotateCcw,
 } from "lucide-react";
 import { useSprite } from "@/context/sprite-context";
 import { usePronunciation } from "@/context/pronunciation-context";
@@ -59,15 +60,39 @@ export type {
   BookWrapperProps,
 } from "./book-types";
 
+export interface RelatedBookItem {
+  id: string;
+  slug: string;
+  title: string;
+  synopsis: string;
+  characterName: string;
+  characterAvatarUrl: string;
+  coverImageUrl: string;
+  episodeNumber: number | null;
+  levelBand: string;
+  genre: string;
+  totalPages: number;
+  isCompleted: boolean;
+  isSameSeries: boolean;
+  isNextEpisode: boolean;
+}
+
+const IMMERSIVE_STORAGE_KEY = "spoon_books_immersive";
+
 export function BookWrapper({
   book,
+  relatedBooks = [],
   userPlan = "founder",
   initialPage = 0,
   initialCompletedCheckpoints = [],
   initialPronunciationScores = {},
   onBackToLibrary,
+  onSelectBook,
   onSaveProgress,
-}: BookWrapperProps) {
+}: BookWrapperProps & {
+  relatedBooks?: RelatedBookItem[];
+  onSelectBook?: (slug: string) => void;
+}) {
   const { profile } = useSprite();
   const {
     status: pronStatus,
@@ -78,6 +103,7 @@ export function BookWrapper({
   } = usePronunciation();
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const railScrollRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ambientAudioRef = useRef<HTMLAudioElement | null>(null);
   const sfxAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -89,14 +115,55 @@ export function BookWrapper({
   >({});
   const rafRef = useRef<number | null>(null);
   const sequenceCancelledRef = useRef<boolean>(false);
+  const navigatingKeepImmersiveRef = useRef<boolean>(false);
 
-  // IMMERSIVE LANDSCAPE & FULLSCREEN STATE
+  // =========================================================================
+  // IMMERSIVE LANDSCAPE-ONLY & PERSISTENT MEMORY STATE
+  // =========================================================================
   const isMobileLandscape = useIsMobileLandscape();
-  const [manualCinemaMode, setManualCinemaMode] = useState(false);
+  const [isLandscapeViewport, setIsLandscapeViewport] = useState<boolean>(true);
+  const [manualCinemaMode, setManualCinemaMode] = useState<boolean>(false);
   const [showHudInCinema, setShowHudInCinema] = useState(true);
   const [showVocabPopover, setShowVocabPopover] = useState(false);
 
-  const isImmersiveCinema = isMobileLandscape || manualCinemaMode;
+  // Track whether viewport is landscape and auto-restore remembered immersive preference
+  useEffect(() => {
+    const checkOrientation = () => {
+      const landscape =
+        window.innerWidth > window.innerHeight ||
+        window.matchMedia("(orientation: landscape)").matches;
+      setIsLandscapeViewport(landscape);
+    };
+
+    checkOrientation();
+    try {
+      if (window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) === "1") {
+        setManualCinemaMode(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
+    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("orientationchange", checkOrientation);
+    return () => {
+      window.removeEventListener("resize", checkOrientation);
+      window.removeEventListener("orientationchange", checkOrientation);
+    };
+  }, []);
+
+  // If mobile user enters via mobile landscape, remember immersive preference too
+  useEffect(() => {
+    if (isMobileLandscape) {
+      try {
+        window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
+      } catch {}
+    }
+  }, [isMobileLandscape]);
+
+  // Immersive Mode is STRICTLY landscape-only
+  const isImmersiveCinema =
+    isLandscapeViewport && (isMobileLandscape || manualCinemaMode);
 
   useEffect(() => {
     if (!isImmersiveCinema) return;
@@ -109,30 +176,56 @@ export function BookWrapper({
 
   useEffect(() => {
     const onFsChange = () => {
-      if (!document.fullscreenElement) {
+      if (
+        !document.fullscreenElement &&
+        !navigatingKeepImmersiveRef.current
+      ) {
         setManualCinemaMode(false);
+        try {
+          window.localStorage.removeItem(IMMERSIVE_STORAGE_KEY);
+        } catch {}
       }
     };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  const toggleCinemaFullscreen = useCallback(async () => {
+  const enterImmersiveMode = useCallback(async () => {
     playSfx("tap");
-    const next = !manualCinemaMode;
-    setManualCinemaMode(next);
+    setManualCinemaMode(true);
     setShowHudInCinema(true);
-
     try {
-      if (next && wrapperRef.current?.requestFullscreen) {
+      window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
+    } catch {}
+    try {
+      if (!document.fullscreenElement && wrapperRef.current?.requestFullscreen) {
         await wrapperRef.current.requestFullscreen();
-      } else if (!next && document.fullscreenElement) {
-        await document.exitFullscreen();
       }
     } catch {
-      // iOS Safari fallback handled via fixed inset-0
+      // CSS fixed inset-0 handles fallback
     }
-  }, [manualCinemaMode]);
+  }, []);
+
+  const exitImmersiveMode = useCallback(async () => {
+    playSfx("tap");
+    setManualCinemaMode(false);
+    try {
+      window.localStorage.removeItem(IMMERSIVE_STORAGE_KEY);
+    } catch {}
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {}
+  }, []);
+
+  const toggleCinemaFullscreen = useCallback(async () => {
+    if (manualCinemaMode) {
+      await exitImmersiveMode();
+    } else {
+      await enterImmersiveMode();
+    }
+  }, [manualCinemaMode, enterImmersiveMode, exitImmersiveMode]);
 
   // 1. LANGUAGE SELECTION
   const defaultLang = profile?.targetLanguage || "fr-FR";
@@ -205,7 +298,6 @@ export function BookWrapper({
       ? currentTranslation?.pages?.[currentPage - 1]
       : undefined;
 
-  // Always resolves a speakable word/phrase for `speak_phrase` checkpoints
   const checkpointTargetPhrase = useMemo(
     () => resolveCheckpointTargetPhrase(activePageContent),
     [activePageContent],
@@ -231,7 +323,7 @@ export function BookWrapper({
 
   const AMBIENT_VOLUME = 0.56;
   const AMBIENT_VOLUME_DUCKED = 0.28;
-  const SFX_VOLUME = 0.32
+  const SFX_VOLUME = 0.32;
 
   useEffect(() => {
     preloadSfx();
@@ -460,7 +552,6 @@ export function BookWrapper({
           if (nextWordIdx !== null) {
             setActiveWordIdx(nextWordIdx);
 
-            // Trigger inline SFX right as/after the anchor word is spoken
             if (sfxCue && !sfxFired && targetAnchorIdx >= 0) {
               const anchorTs = timestamps[targetAnchorIdx];
               const reachedAnchor = anchorTs
@@ -498,7 +589,6 @@ export function BookWrapper({
           }
           setActiveWordIdx(null);
 
-          // For "after_sentence" (or if anchor word was the very last word), play SFX cleanly before next sentence
           if (sfxCue && !sfxFired && !sequenceCancelledRef.current) {
             sfxFired = true;
             await playSentenceSfx(sfxCue, resolvedSentIdx);
@@ -527,7 +617,7 @@ export function BookWrapper({
     [isAudioMuted, playbackSpeed, resolveAudioUrl],
   );
 
-const runPageNarration = useCallback(
+  const runPageNarration = useCallback(
     async (sentences: BookSentence[]) => {
       if (!sentences.length) return;
       sequenceCancelledRef.current = false;
@@ -634,7 +724,6 @@ const runPageNarration = useCallback(
 
   const handleCheckpointSpeak = useCallback(async () => {
     if (!checkpointTargetPhrase) {
-      // Safety fallback: if a page ever has zero speakable text, unlock it so the user is never stuck
       const nextSet = new Set(completedCheckpoints);
       nextSet.add(currentPage);
       setCompletedCheckpoints(nextSet);
@@ -727,7 +816,7 @@ const runPageNarration = useCallback(
     setIsCheckpointDrawerOpen(true);
   }, [stopAudio]);
 
-const handleTapSentence = useCallback(
+  const handleTapSentence = useCallback(
     async (index: number, sentence: BookSentence) => {
       if (isPlayDisabled) return;
       stopAudio();
@@ -788,12 +877,42 @@ const handleTapSentence = useCallback(
     syncProgress(currentPage, nextSet);
   };
 
+  // Exits to Bookshelf (/books) while REMEMBERING immersive mode if currently active!
   const handleExitBook = () => {
     ambientAudioRef.current?.pause();
+    if (isImmersiveCinema) {
+      navigatingKeepImmersiveRef.current = true;
+      try {
+        window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
+      } catch {}
+    }
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
     }
     onBackToLibrary();
+  };
+
+  // Jumps straight into another book from the Netflix rail while staying in Immersive Mode!
+  const handleJumpToBookInImmersive = (slug: string) => {
+    playSfx("tap");
+    ambientAudioRef.current?.pause();
+    navigatingKeepImmersiveRef.current = true;
+    try {
+      window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
+    } catch {}
+    if (onSelectBook) {
+      onSelectBook(slug);
+    } else {
+      window.location.href = `/books/${slug}`;
+    }
+  };
+
+  const scrollRail = (dir: "left" | "right") => {
+    if (!railScrollRef.current) return;
+    railScrollRef.current.scrollBy({
+      left: dir === "left" ? -320 : 320,
+      behavior: "smooth",
+    });
   };
 
   const isCurrentPageSolved = completedCheckpoints.has(currentPage);
@@ -827,69 +946,10 @@ const handleTapSentence = useCallback(
     return "bg-rose-500/40 text-rose-100 underline decoration-rose-400 decoration-wavy underline-offset-4 ring-1 ring-rose-400/80";
   };
 
-  let runningFlatWordIdx = 0;
-
-  // Shared sentences renderer used by both Portrait/Desktop & Cinema mode
-  const renderPageSentences = (isCinemaView: boolean) =>
-    activePageContent?.sentences.map((sent, sIdx) => {
-      const isSentenceActive = activeSentenceIdx === sIdx;
-      const words = sent.textTarget.trim().split(/\s+/);
-
-      return (
-        <span
-          key={sent.sentenceIndex ?? sIdx}
-          onClick={() => handleTapSentence(sIdx, sent)}
-          className={`mr-2 inline rounded-lg px-0.5 py-0.5 transition-opacity ${
-            !isCinemaView ? "sm:mr-2.5 sm:px-1" : ""
-          } ${isPlayDisabled ? "cursor-default" : "cursor-pointer"} ${
-            activeSentenceIdx !== null && !isSentenceActive
-              ? "opacity-65 hover:opacity-100"
-              : "opacity-100"
-          }`}
-        >
-          {words.map((wordToken, wIdx) => {
-            const flatIdx = runningFlatWordIdx++;
-            const isWordHighlighted =
-              isSentenceActive && activeWordIdx === wIdx;
-            const cleanToken = wordToken
-              .toLowerCase()
-              .replace(/[.,!?'"«»]/g, "");
-            const matchedDefn = pageVocabSet.get(cleanToken);
-            const pronClass = getWordPronClass(wordToken, flatIdx);
-
-            return (
-              <span
-                key={wIdx}
-                onClick={(e) => {
-                  if (matchedDefn) {
-                    e.stopPropagation();
-                    handleTapVocab(matchedDefn);
-                  }
-                }}
-                className={`mr-1 inline-block rounded-lg px-1 py-0.5 transition-all duration-150 ${
-                  !isCinemaView ? "sm:px-1.5" : ""
-                } ${
-                  isWordHighlighted
-                    ? "-translate-y-0.5 scale-105 bg-amber-300 text-slate-950 shadow-[0_0_20px_rgba(252,211,77,0.75)]"
-                    : pronClass
-                      ? pronClass
-                      : matchedDefn
-                        ? "text-emerald-300 underline decoration-emerald-400 decoration-2 underline-offset-4 hover:bg-white/15"
-                        : !isCinemaView
-                          ? "hover:text-sky-300"
-                          : ""
-                }`}
-              >
-                {wordToken}
-              </span>
-            );
-          })}
-        </span>
-      );
-    });
+  const upNextBook = relatedBooks[0] || null;
 
   // =========================================================================
-  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
+  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER (LANDSCAPE ONLY)
   // =========================================================================
   if (isImmersiveCinema) {
     return (
@@ -1093,16 +1153,14 @@ const handleTapSentence = useCallback(
                     )}
                   </button>
 
-                  {!isMobileLandscape && (
-                    <button
-                      type="button"
-                      onClick={toggleCinemaFullscreen}
-                      className="rounded-xl border border-white/20 bg-black/55 p-1.5 text-white backdrop-blur-md hover:bg-black/80"
-                      title="Exit Cinema Fullscreen"
-                    >
-                      <Minimize2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={exitImmersiveMode}
+                    className="rounded-xl border border-white/20 bg-black/55 p-1.5 text-white backdrop-blur-md hover:bg-black/80"
+                    title="Exit Immersive Mode"
+                  >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
 
@@ -1320,17 +1378,228 @@ const handleTapSentence = useCallback(
               </div>
             </motion.div>
           ) : (
-            <BookOutroStage
-              isCinema
-              totalPages={totalPages}
-              title={currentTranslation?.title}
-              onRestart={() => {
-                playSfx("tap");
-                setCurrentPage(1);
-                setCompletedCheckpoints(new Set());
-              }}
-              onExitBook={handleExitBook}
-            />
+            /* ===============================================================
+               NETFLIX-STYLE IMMERSIVE END SCREEN & SCROLLING BOOK RAIL
+               =============================================================== */
+            <motion.div
+              key="cinema-netflix-outro"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-slate-950 p-4 sm:p-8"
+            >
+              {/* Blurred Cover Backdrop */}
+              {(upNextBook?.coverImageUrl || book.mediaUrls?.coverImageUrl) && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <img
+                    src={
+                      upNextBook?.coverImageUrl || book.mediaUrls?.coverImageUrl
+                    }
+                    alt=""
+                    className="h-full w-full scale-110 object-cover opacity-25 blur-2xl"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/60" />
+                </div>
+              )}
+
+              {/* Top Bar: Story Complete + Replay + Exit Immersive / Bookshelf */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3.5 py-1 text-xs font-black tracking-wider text-emerald-300 uppercase backdrop-blur-md">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Finished: {currentTranslation?.title || book.slug}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx("tap");
+                      setCurrentPage(1);
+                      setCompletedCheckpoints(new Set());
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md transition hover:bg-white/20"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Replay</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={exitImmersiveMode}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-black text-white backdrop-blur-md transition hover:bg-white/20"
+                  >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span>Exit Immersive</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExitBook}
+                    className="inline-flex items-center gap-1.5 rounded-xl border-b-2 border-slate-700 bg-white px-4 py-1.5 text-xs font-black text-slate-950 shadow-md transition hover:bg-slate-100"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Back to Bookshelf</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Middle Spotlight: Up Next Hero Card */}
+              {upNextBook && (
+                <div className="relative z-10 my-auto flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-slate-900/75 p-4 shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center sm:p-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                    <div
+                      onClick={() =>
+                        handleJumpToBookInImmersive(upNextBook.slug)
+                      }
+                      className="group relative aspect-[16/9] w-44 shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 border-emerald-400/60 bg-slate-800 shadow-lg sm:w-56"
+                    >
+                      <img
+                        src={upNextBook.coverImageUrl}
+                        alt={upNextBook.title}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition group-hover:opacity-100">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg">
+                          <Play className="ml-0.5 h-5 w-5 fill-current" />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
+                          {upNextBook.isNextEpisode
+                            ? "Up Next in Series"
+                            : "Recommended Next"}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/10 py-0.5 pr-2.5 pl-1 text-[10px] font-bold text-white">
+                          <img
+                            src={upNextBook.characterAvatarUrl}
+                            alt={upNextBook.characterName}
+                            className="h-4 w-4 rounded-full object-cover"
+                          />
+                          {upNextBook.characterName}
+                          {upNextBook.episodeNumber
+                            ? ` • Ep. ${upNextBook.episodeNumber}`
+                            : ""}
+                        </span>
+                        <span className="rounded-lg bg-sky-500/20 px-2 py-0.5 text-[10px] font-black text-sky-300 uppercase">
+                          {upNextBook.levelBand}
+                        </span>
+                      </div>
+
+                      <h3 className="text-lg font-black tracking-tight text-white sm:text-2xl">
+                        {upNextBook.title}
+                      </h3>
+
+                      {upNextBook.synopsis && (
+                        <p className="line-clamp-2 max-w-xl text-xs font-medium text-slate-300 sm:text-sm">
+                          {upNextBook.synopsis}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleJumpToBookInImmersive(upNextBook.slug)}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3.5 text-xs font-black text-white shadow-xl shadow-emerald-500/30 transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:text-sm"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>Play Next Story</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Bottom Netflix Horizontal Scrolling Book Rail */}
+              {relatedBooks.length > 0 && (
+                <div className="relative z-10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-black tracking-wider text-slate-300 uppercase">
+                      More Stories (Tap to read in Immersive Mode)
+                    </h4>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => scrollRail("left")}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollRail("right")}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    ref={railScrollRef}
+                    className="flex items-stretch gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  >
+                    {relatedBooks.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleJumpToBookInImmersive(item.slug)}
+                        className="group relative flex w-52 shrink-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-900/85 text-left transition duration-200 hover:-translate-y-1 hover:border-sky-400 hover:shadow-xl sm:w-60"
+                      >
+                        <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-800">
+                          <img
+                            src={item.coverImageUrl}
+                            alt={item.title}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-black/30" />
+
+                          <div className="absolute top-2 left-2 flex items-center gap-1">
+                            {item.episodeNumber && (
+                              <span className="rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-black text-sky-300 uppercase backdrop-blur-md">
+                                Ep. {item.episodeNumber}
+                              </span>
+                            )}
+                            <span className="rounded-md bg-emerald-400/90 px-1.5 py-0.5 text-[9px] font-black text-slate-950 uppercase">
+                              {item.levelBand}
+                            </span>
+                          </div>
+
+                          {item.isCompleted && (
+                            <span className="absolute top-2 right-2 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+
+                          <div className="absolute right-2 bottom-2 left-2 flex items-center gap-1.5">
+                            <img
+                              src={item.characterAvatarUrl}
+                              alt={item.characterName}
+                              className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-white/50"
+                            />
+                            <span className="truncate text-[10px] font-bold text-slate-200">
+                              {item.characterName}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="p-2.5">
+                          <p className="truncate text-xs font-black text-white group-hover:text-sky-300">
+                            {item.title}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
           )}
         </AnimatePresence>
 
@@ -1530,14 +1799,17 @@ const handleTapSentence = useCallback(
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={toggleCinemaFullscreen}
-            className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
-            title="Immersive Cinema Mode"
-          >
-            <Maximize2 className="h-4 w-4 text-slate-700" />
-          </button>
+          {/* Immersive Mode button ONLY appears when viewport is in landscape */}
+          {isLandscapeViewport && (
+            <button
+              type="button"
+              onClick={toggleCinemaFullscreen}
+              className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
+              title="Immersive Landscape Mode"
+            >
+              <Maximize2 className="h-4 w-4 text-slate-700" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -1558,7 +1830,9 @@ const handleTapSentence = useCallback(
               setReadingMode={setReadingMode}
               onStartBook={handleNextPage}
               onExitBook={handleExitBook}
-              onToggleCinemaFullscreen={toggleCinemaFullscreen}
+              onToggleCinemaFullscreen={
+                isLandscapeViewport ? toggleCinemaFullscreen : undefined
+              }
             />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
             <motion.div
