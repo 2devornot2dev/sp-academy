@@ -118,15 +118,21 @@ export function BookWrapper({
   const navigatingKeepImmersiveRef = useRef<boolean>(false);
 
   // =========================================================================
-  // IMMERSIVE FULLSCREEN & PERSISTENT MEMORY STATE
+  // IMMERSIVE FULLSCREEN (STRICTLY LANDSCAPE-ONLY) & PERSISTENT MEMORY STATE
   // =========================================================================
   const isMobileLandscape = useIsMobileLandscape();
+  const [isLandscape, setIsLandscape] = useState<boolean>(false);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
   const [manualCinemaMode, setManualCinemaMode] = useState<boolean>(false);
   const [showHudInCinema, setShowHudInCinema] = useState(true);
   const [showVocabPopover, setShowVocabPopover] = useState(false);
 
   useEffect(() => {
+    const checkLandscape = () => {
+      const landscapeNow = window.innerWidth > window.innerHeight;
+      setIsLandscape(landscapeNow);
+    };
+
     const syncFs = () => {
       const fsActive = Boolean(
         document.fullscreenElement ||
@@ -136,15 +142,17 @@ export function BookWrapper({
       if (fsActive) {
         setManualCinemaMode(true);
       } else if (!navigatingKeepImmersiveRef.current) {
-        // Only clear manualCinemaMode if the user actually exited fullscreen (e.g. Esc key)
-        if (
-          window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) !== "1"
-        ) {
+        try {
+          if (window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) !== "1") {
+            setManualCinemaMode(false);
+          }
+        } catch {
           setManualCinemaMode(false);
         }
       }
     };
 
+    checkLandscape();
     syncFs();
     try {
       if (window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) === "1") {
@@ -152,16 +160,21 @@ export function BookWrapper({
       }
     } catch {}
 
+    window.addEventListener("resize", checkLandscape);
+    window.addEventListener("orientationchange", checkLandscape);
     document.addEventListener("fullscreenchange", syncFs);
     document.addEventListener("webkitfullscreenchange", syncFs);
     return () => {
+      window.removeEventListener("resize", checkLandscape);
+      window.removeEventListener("orientationchange", checkLandscape);
       document.removeEventListener("fullscreenchange", syncFs);
       document.removeEventListener("webkitfullscreenchange", syncFs);
     };
   }, []);
 
+  // STRICT RULE: Immersive mode ONLY renders when the viewport is in LANDSCAPE. Never in portrait!
   const isImmersiveCinema =
-    isMobileLandscape || manualCinemaMode || isNativeFullscreen;
+    isLandscape && (isMobileLandscape || manualCinemaMode || isNativeFullscreen);
 
   useEffect(() => {
     if (!isImmersiveCinema) return;
@@ -185,15 +198,13 @@ export function BookWrapper({
           await rootEl.webkitRequestFullscreen();
         }
       }
-      if ((screen.orientation as any)?.lock) {
-        await (screen.orientation as any).lock("landscape").catch(() => {});
-      }
     } catch {
       // Fallback if browser blocks
     }
   }, []);
 
   const enterImmersiveMode = useCallback(async () => {
+    if (!isLandscape) return;
     playSfx("tap");
     setManualCinemaMode(true);
     setShowHudInCinema(true);
@@ -201,7 +212,7 @@ export function BookWrapper({
       window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
     } catch {}
     await requestTrueBrowserFullscreen();
-  }, [requestTrueBrowserFullscreen]);
+  }, [isLandscape, requestTrueBrowserFullscreen]);
 
   const exitImmersiveMode = useCallback(async () => {
     playSfx("tap");
@@ -210,9 +221,6 @@ export function BookWrapper({
       window.localStorage.removeItem(IMMERSIVE_STORAGE_KEY);
     } catch {}
     try {
-      if ((screen.orientation as any)?.unlock) {
-        (screen.orientation as any).unlock();
-      }
       if (document.fullscreenElement) {
         await document.exitFullscreen();
       } else if ((document as any).webkitFullscreenElement) {
@@ -222,12 +230,13 @@ export function BookWrapper({
   }, []);
 
   const toggleCinemaFullscreen = useCallback(async () => {
+    if (!isLandscape) return;
     if (!isNativeFullscreen) {
       await enterImmersiveMode();
     } else {
       await exitImmersiveMode();
     }
-  }, [isNativeFullscreen, enterImmersiveMode, exitImmersiveMode]);
+  }, [isLandscape, isNativeFullscreen, enterImmersiveMode, exitImmersiveMode]);
 
   // 1. LANGUAGE SELECTION
   const defaultLang = profile?.targetLanguage || "fr-FR";
@@ -846,7 +855,6 @@ export function BookWrapper({
   const handleNextPage = () => {
     if (currentPage >= outroPage) return;
 
-    // If in immersive/landscape mode and the browser URL bar is still visible, use this tap gesture to hide it!
     if (isImmersiveCinema && !isNativeFullscreen) {
       void requestTrueBrowserFullscreen();
     }
@@ -885,7 +893,6 @@ export function BookWrapper({
     syncProgress(currentPage, nextSet);
   };
 
-  // Exits to Bookshelf (/books) while REMEMBERING immersive mode if currently active!
   const handleExitBook = () => {
     ambientAudioRef.current?.pause();
     if (isImmersiveCinema) {
@@ -900,7 +907,6 @@ export function BookWrapper({
     onBackToLibrary();
   };
 
-  // Jumps straight into another book from the Netflix rail while staying in Immersive Mode!
   const handleJumpToBookInImmersive = (slug: string) => {
     playSfx("tap");
     ambientAudioRef.current?.pause();
@@ -958,7 +964,7 @@ export function BookWrapper({
   const upNextBook = relatedBooks[0] || null;
 
   // =========================================================================
-  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
+  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER (STRICTLY LANDSCAPE ONLY)
   // =========================================================================
   if (isImmersiveCinema) {
     return (
@@ -1013,16 +1019,17 @@ export function BookWrapper({
                 />
 
                 <div
-                  className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent transition-opacity duration-300 ${
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 via-black/25 to-transparent transition-opacity duration-300 ${
                     showHudInCinema ? "opacity-100" : "opacity-0"
                   }`}
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%] bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent" />
+                {/* Lower, cleaner bottom gradient so artwork isn't covered */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent" />
               </div>
 
               {/* FLOATING TOP CINEMA HUD */}
               <div
-                className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 py-2 transition-all duration-250 sm:px-5 sm:py-3 ${
+                className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 py-2 transition-all duration-250 sm:px-5 sm:py-2.5 ${
                   showHudInCinema
                     ? "translate-y-0 opacity-100"
                     : "pointer-events-none -translate-y-full opacity-0"
@@ -1235,23 +1242,23 @@ export function BookWrapper({
                   )}
               </AnimatePresence>
 
-              {/* BOTTOM CINEMA SUBTITLE + INLINE NAVIGATION DOCK */}
-              <div className="absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 px-4 pt-6 pb-3 sm:px-7 sm:pb-5">
-                <div className="flex shrink-0 items-center gap-2">
+              {/* BOTTOM CINEMA SUBTITLE + INLINE NAVIGATION DOCK (Compact & Left-Aligned) */}
+              <div className="absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 px-3.5 pt-3 pb-2.5 sm:px-6 sm:pb-4">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={handlePrevPage}
-                    className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/20 bg-black/55 text-white backdrop-blur-md transition active:scale-95"
+                    className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-2xl border border-white/20 bg-black/55 text-white backdrop-blur-md transition active:scale-95"
                     title="Previous Page"
                   >
-                    <ChevronLeft className="h-5 w-5" />
+                    <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
                   </button>
 
                   {readingMode === "read" && (
                     <button
                       type="button"
                       onClick={handleReadPageAloud}
-                      className={`flex h-11 w-11 items-center justify-center rounded-2xl border-b-4 shadow-xl transition active:translate-y-0.5 active:border-b-0 ${
+                      className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-2xl border-b-4 shadow-xl transition active:translate-y-0.5 active:border-b-0 ${
                         recordingTarget === "page" && pronStatus === "listening"
                           ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
                           : recordingTarget === "page" &&
@@ -1263,9 +1270,9 @@ export function BookWrapper({
                     >
                       {recordingTarget === "page" &&
                       pronStatus === "analyzing" ? (
-                        <Loader2 className="h-5 w-5 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        <Mic className="h-5 w-5" />
+                        <Mic className="h-4 w-4" />
                       )}
                     </button>
                   )}
@@ -1274,7 +1281,7 @@ export function BookWrapper({
                     type="button"
                     onClick={handlePlayAllSentences}
                     disabled={isPlayDisabled}
-                    className={`flex h-11 w-11 items-center justify-center rounded-2xl border-b-4 shadow-xl transition ${
+                    className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-2xl border-b-4 shadow-xl transition ${
                       isPlayDisabled
                         ? "cursor-not-allowed border-slate-700 bg-slate-800/80 text-slate-500"
                         : isPlayingPage
@@ -1288,32 +1295,32 @@ export function BookWrapper({
                     }
                   >
                     {isPlayingPage ? (
-                      <Square className="h-4 w-4 fill-current" />
+                      <Square className="h-3.5 w-3.5 fill-current" />
                     ) : (
-                      <Play className="ml-0.5 h-5 w-5 fill-current" />
+                      <Play className="ml-0.5 h-4 w-4 fill-current" />
                     )}
                   </button>
                 </div>
 
-                {/* Center Cinema Subtitles */}
-                <div className="min-w-0 flex-1 text-center">
+                {/* Compact Left-Aligned Bottom Subtitles (never covers center artwork) */}
+                <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-slate-950/65 px-3 py-1.5 text-left backdrop-blur-md sm:px-4 sm:py-2">
                   {readingMode === "read" &&
                     !hasReadCurrentPageAloud &&
                     pronStatus === "idle" && (
-                      <p className="mb-1 text-[10px] font-black tracking-wider text-emerald-300 uppercase drop-shadow">
+                      <p className="mb-0.5 text-[9px] font-black tracking-wider text-emerald-300 uppercase">
                         🎙️ Tap Mic &amp; read out loud to continue
                       </p>
                     )}
 
                   {recordingTarget === "page" && pronStatus !== "idle" && (
-                    <p className="mb-1 text-[10px] font-black tracking-wider text-amber-300 uppercase drop-shadow">
+                    <p className="mb-0.5 text-[9px] font-black tracking-wider text-amber-300 uppercase">
                       {pronStatus === "listening"
                         ? "🎙️ Listening... Tap mic when finished"
                         : "✨ Highlighting pronunciation..."}
                     </p>
                   )}
 
-                  <div className="text-base leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-xl md:text-2xl">
+                  <div className="text-xs leading-snug font-extrabold tracking-tight text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] sm:text-sm lg:text-base [&_*]:!text-xs sm:[&_*]:!text-sm lg:[&_*]:!text-base">
                     <BookSentenceLine
                       sentences={activePageContent?.sentences || []}
                       isCinemaView={true}
@@ -1332,7 +1339,7 @@ export function BookWrapper({
                   </div>
 
                   {showTranslations && (
-                    <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)] sm:text-sm">
+                    <p className="mt-0.5 line-clamp-1 text-[11px] font-semibold text-slate-300/95 sm:text-xs">
                       {activePageContent?.sentences
                         .map((s) => s.textNative)
                         .join(" ")}
@@ -1341,7 +1348,7 @@ export function BookWrapper({
                 </div>
 
                 {/* Right Action: SFX Pills + Next Page / Gate */}
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <SfxPillBar
                     cues={pageSfxCues}
                     activeSfxSentenceIdx={activeSfxSentenceIdx}
@@ -1361,14 +1368,14 @@ export function BookWrapper({
                       <button
                         type="button"
                         onClick={handleReadPageAloud}
-                        className={`inline-flex h-11 items-center gap-1.5 rounded-2xl border-b-4 px-4 text-xs font-black shadow-xl active:translate-y-0.5 active:border-b-0 ${
+                        className={`inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-2xl border-b-4 px-3.5 text-xs font-black shadow-xl active:translate-y-0.5 active:border-b-0 ${
                           recordingTarget === "page" &&
                           pronStatus === "listening"
                             ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
                             : "border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
                         }`}
                       >
-                        <Mic className="h-4 w-4 shrink-0" />
+                        <Mic className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {recordingTarget === "page" &&
                           pronStatus === "listening"
@@ -1380,9 +1387,9 @@ export function BookWrapper({
                       <button
                         type="button"
                         onClick={openCheckpointDrawer}
-                        className="inline-flex h-11 items-center gap-1.5 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 text-xs font-black text-slate-950 shadow-xl active:translate-y-0.5 active:border-b-0"
+                        className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-3.5 text-xs font-black text-slate-950 shadow-xl active:translate-y-0.5 active:border-b-0"
                       >
-                        <HelpCircle className="h-4 w-4 shrink-0" />
+                        <HelpCircle className="h-3.5 w-3.5 shrink-0" />
                         <span>Quiz</span>
                       </button>
                     )
@@ -1390,12 +1397,12 @@ export function BookWrapper({
                     <button
                       type="button"
                       onClick={handleNextPage}
-                      className="inline-flex h-11 items-center gap-1 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-4 text-xs font-black text-white shadow-xl active:translate-y-0.5 active:border-b-0"
+                      className="inline-flex h-9 sm:h-10 items-center gap-1 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-3.5 text-xs font-black text-white shadow-xl active:translate-y-0.5 active:border-b-0"
                     >
                       <span>
                         {currentPage === totalPages ? "Finish" : "Next"}
                       </span>
-                      <ChevronRight className="h-4 w-4" />
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
@@ -1413,7 +1420,6 @@ export function BookWrapper({
               transition={{ duration: 0.3 }}
               className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-slate-950 p-4 sm:p-8"
             >
-              {/* Blurred Cover Backdrop */}
               {(upNextBook?.coverImageUrl || book.mediaUrls?.coverImageUrl) && (
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
                   <img
@@ -1427,7 +1433,6 @@ export function BookWrapper({
                 </div>
               )}
 
-              {/* Top Bar: Story Complete + Replay + Exit Immersive / Bookshelf */}
               <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3.5 py-1 text-xs font-black tracking-wider text-emerald-300 uppercase backdrop-blur-md">
@@ -1470,7 +1475,6 @@ export function BookWrapper({
                 </div>
               </div>
 
-              {/* Middle Spotlight: Up Next Hero Card */}
               {upNextBook && (
                 <div className="relative z-10 my-auto flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-slate-900/75 p-4 shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center sm:p-6">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -1538,7 +1542,6 @@ export function BookWrapper({
                 </div>
               )}
 
-              {/* Bottom Netflix Horizontal Scrolling Book Rail */}
               {relatedBooks.length > 0 && (
                 <div className="relative z-10 space-y-2">
                   <div className="flex items-center justify-between">
@@ -1655,7 +1658,7 @@ export function BookWrapper({
   }
 
   // =========================================================================
-  // STANDARD PORTRAIT & DESKTOP VIEW
+  // STANDARD PORTRAIT & DESKTOP VIEW (ZERO IMMERSIVE IN PORTRAIT)
   // =========================================================================
   return (
     <div
@@ -1823,18 +1826,21 @@ export function BookWrapper({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={toggleCinemaFullscreen}
-            className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
-            title="Immersive Landscape Fullscreen"
-          >
-            <Maximize2 className="h-4 w-4 text-slate-700" />
-          </button>
+          {/* STRICTLY HIDDEN IN PORTRAIT: Only rendered when screen is in landscape */}
+          {isLandscape && (
+            <button
+              type="button"
+              onClick={toggleCinemaFullscreen}
+              className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
+              title="Immersive Landscape Mode"
+            >
+              <Maximize2 className="h-4 w-4 text-slate-700" />
+            </button>
+          )}
         </div>
       </header>
 
-      {/* 2. MAIN CINEMA STORYBOOK STAGE */}
+      {/* 2. MAIN STORYBOOK STAGE */}
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-3 py-3 sm:px-6">
         <AnimatePresence mode="wait">
           {currentPage === 0 ? (
@@ -1851,7 +1857,9 @@ export function BookWrapper({
               setReadingMode={setReadingMode}
               onStartBook={handleNextPage}
               onExitBook={handleExitBook}
-              onToggleCinemaFullscreen={toggleCinemaFullscreen}
+              onToggleCinemaFullscreen={
+                isLandscape ? toggleCinemaFullscreen : undefined
+              }
             />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
             <motion.div
@@ -2008,7 +2016,7 @@ export function BookWrapper({
                         </p>
                       )}
 
-                      <div className="text-base leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-xl md:text-2xl">
+                      <div className="text-sm leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-lg md:text-xl">
                         <BookSentenceLine
                           sentences={activePageContent?.sentences || []}
                           isCinemaView={true}
