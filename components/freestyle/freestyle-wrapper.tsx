@@ -283,6 +283,7 @@ export default function FreestyleWrapper({
         openingLine: fd.openingLine,
         starterHintTarget: fd.starterHintTarget,
         starterHintNative: fd.starterHintNative,
+        bookContext: fd.bookContext || null, // <-- passes the 8 page imageUrls to FreestyleChat
       } as any);
     } catch (err: any) {
       setIncompleteReason(

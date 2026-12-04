@@ -6,6 +6,7 @@ import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { groq } from "@/lib/groq";
 import { getFreestyleTutor, getTutorVoiceId } from "@/lib/freestyle/tutors";
 import { getStartOfToday } from "@/lib/upstash";
+import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
 
 const PERSONA_STYLES: Record<string, string> = {
   FRIENDLY: "warm, patient, and encouraging",
@@ -17,7 +18,9 @@ const PERSONA_STYLES: Record<string, string> = {
 type NormalizedLevel = "ZERO" | "EASY" | "MEDIUM" | "FLUENT";
 
 function normalizeLevel(raw?: string | null): NormalizedLevel {
-  const val = String(raw || "").trim().toUpperCase();
+  const val = String(raw || "")
+    .trim()
+    .toUpperCase();
   if (val === "ZERO" || val === "A0" || val === "0" || val === "STARTER") {
     return "ZERO";
   }
@@ -75,13 +78,139 @@ function defaultReplyForLang(targetLanguage: string): {
   return { starter: "Oui, et toi ?", translation: "Yes, and you?" };
 }
 
+/** Default book-discussion sentence starters (how to retell/react/answer — never plot spoilers!) */
+function defaultBookStartersForLevel(
+  level: NormalizedLevel,
+  targetLanguage: string,
+): { chunks: string[]; translations: string[] } {
+  const isEs = targetLanguage.startsWith("es");
+  const isEn = targetLanguage.startsWith("en");
+
+  if (level === "ZERO") {
+    if (isEs) {
+      return {
+        chunks: ["Es la historia de", "Me gusta mucho", "Al final"],
+        translations: [
+          "It's the story of...",
+          "I really like...",
+          "At the end...",
+        ],
+      };
+    }
+    if (isEn) {
+      return {
+        chunks: ["It is about", "I really like", "At the end"],
+        translations: ["It is about...", "I really like...", "At the end..."],
+      };
+    }
+    return {
+      chunks: ["C'est l'histoire de", "J'aime bien", "À la fin"],
+      translations: [
+        "It's the story of...",
+        "I really like...",
+        "At the end...",
+      ],
+    };
+  }
+
+  if (level === "EASY") {
+    if (isEs) {
+      return {
+        chunks: ["Me gustó cuando", "Al principio", "Mi parte favorita es"],
+        translations: [
+          "I liked when...",
+          "At the beginning...",
+          "My favorite part is...",
+        ],
+      };
+    }
+    if (isEn) {
+      return {
+        chunks: ["I liked when", "At the beginning", "My favorite part is"],
+        translations: [
+          "I liked when...",
+          "At the beginning...",
+          "My favorite part is...",
+        ],
+      };
+    }
+    return {
+      chunks: [
+        "J'ai aimé quand",
+        "Au début de l'histoire",
+        "Mon moment préféré",
+      ],
+      translations: [
+        "I liked when...",
+        "At the start of the story...",
+        "My favorite moment...",
+      ],
+    };
+  }
+
+  if (isEs) {
+    return {
+      chunks: [
+        "Lo que más me gustó",
+        "Me pareció gracioso cuando",
+        "Al final de la historia",
+      ],
+      translations: [
+        "What I liked most...",
+        "I found it funny when...",
+        "At the end of the story...",
+      ],
+    };
+  }
+  if (isEn) {
+    return {
+      chunks: [
+        "What I liked most",
+        "I thought it was funny when",
+        "By the end of the story",
+      ],
+      translations: [
+        "What I liked most...",
+        "I thought it was funny when...",
+        "By the end of the story...",
+      ],
+    };
+  }
+  return {
+    chunks: [
+      "Ce qui m'a plu",
+      "J'ai trouvé drôle quand",
+      "À la fin de l'histoire",
+    ],
+    translations: [
+      "What I liked...",
+      "I found it funny when...",
+      "At the end of the story...",
+    ],
+  };
+}
+
 function defaultOpeningForLevel(
   level: NormalizedLevel,
   targetLanguage: string,
   firstName: string,
+  bookTitle?: string,
 ): string {
   const isEs = targetLanguage.startsWith("es");
   const isEn = targetLanguage.startsWith("en");
+
+  if (bookTitle) {
+    if (level === "ZERO") {
+      if (isEs) return `¡Hola ${firstName}! Háblame de «${bookTitle}».`;
+      if (isEn) return `Hi ${firstName}! Tell me about "${bookTitle}".`;
+      return `Bonjour ${firstName} ! Raconte-moi « ${bookTitle} » !`;
+    }
+    if (isEs)
+      return `¡Hola ${firstName}! Leíste «${bookTitle}». ¿De qué trata la historia?`;
+    if (isEn)
+      return `Hi ${firstName}! You read "${bookTitle}". Tell me what happens in the story!`;
+    return `Bonjour ${firstName} ! Tu as lu « ${bookTitle} ». Raconte-moi l'histoire !`;
+  }
 
   if (level === "ZERO") {
     if (isEs) return `¡Hola ${firstName}! ¿Qué tal?`;
@@ -210,21 +339,23 @@ Output ONLY a JSON object:
 The AI partner just said: "${aiText}".
 ${
   nextTargetChunk
-    ? `Optional Target Phrase to weave in naturally if it fits: "${nextTargetChunk}".`
-    : "All 3 session phrase goals are complete! Just help them keep a fun, natural conversation going (or ask their partner a question back!)."
+    ? `Sentence Starter / Target Frame to help them start their thought: "${nextTargetChunk}".`
+    : "All 3 session phrase goals are complete! Give them a natural sentence starter or short way to keep the conversation flowing."
 }
+
+IMPORTANT: Give them a helpful sentence starter or way to frame their response—do NOT turn this into a trivia answer key.
 
 Output ONLY a JSON object with 4 keys:
 {
   "aiTranslation": "Exact natural translation of '${aiText}' into ${nativeLanguage}",
-  "coachingTip": "1 short, punchy nudge in ${nativeLanguage} guiding ${firstName} on how to respond naturally (max 14 words)",
-  "starter": "A natural 1-sentence reply in ${targetLanguage} that directly answers '${aiText}' (${
-                hintLevel === "ZERO"
-                  ? "STRICT MAX 3-5 very easy words"
-                  : hintLevel === "EASY"
-                    ? "STRICT MAX 4-7 simple A1 words"
-                    : "natural conversational length"
-              })",
+  "coachingTip": "1 short, punchy nudge in ${nativeLanguage} guiding ${firstName} on how to start or frame their reply (max 14 words)",
+  "starter": "A natural reply starter or 1-sentence example in ${targetLanguage} responding to '${aiText}' (${
+    hintLevel === "ZERO"
+      ? "STRICT MAX 3-5 very easy words"
+      : hintLevel === "EASY"
+        ? "STRICT MAX 4-7 simple A1 words"
+        : "natural conversational length"
+  })",
   "translation": "Exact translation of 'starter' in ${nativeLanguage}"
 }`,
             },
@@ -243,8 +374,8 @@ Output ONLY a JSON object with 4 keys:
           coachingTip:
             parsed.coachingTip ||
             (nextTargetChunk
-              ? `Reply to your partner and try using "${nextTargetChunk}"!`
-              : "Keep the flow going—answer and ask your partner a question back!"),
+              ? `Start your reply with "${nextTargetChunk}..." and share what you remember!`
+              : "Keep the flow going—share your thought and ask a question back!"),
           starter: parsed.starter || nextTargetChunk || fallbackReply.starter,
           translation: parsed.translation || fallbackReply.translation,
         });
@@ -252,8 +383,8 @@ Output ONLY a JSON object with 4 keys:
         return NextResponse.json({
           aiTranslation: aiTranslation || "",
           coachingTip: nextTargetChunk
-            ? `Answer the question and try using "${nextTargetChunk}"!`
-            : "Answer naturally and ask your partner a question back!",
+            ? `Start your sentence with "${nextTargetChunk}..."!`
+            : "Answer naturally in your own words!",
           starter: nextTargetChunk || fallbackReply.starter,
           translation: fallbackReply.translation,
         });
@@ -328,7 +459,6 @@ Output ONLY a JSON object with 4 keys:
       targetLanguage = "fr-FR",
     } = body;
 
-    // Support "Surprise Me" when placed as the first option inside Custom ("SPECIFIC")
     const isSurpriseInCustom =
       rawMode === "SPECIFIC" &&
       (!rawTopic ||
@@ -354,10 +484,11 @@ Output ONLY a JSON object with 4 keys:
         pageNumber: number;
         textTarget: string;
         textNative: string;
+        imageS3Key: string | null;
+        imageUrl: string | null;
         vocabWord?: string;
       }>;
     } | null = null;
-    const bookCandidateChunks: string[] = [];
 
     if (mode === "BOOK") {
       try {
@@ -394,12 +525,20 @@ Output ONLY a JSON object with 4 keys:
 
           const rawBookLevel =
             dbBook.levelBand || dbBook.character?.levelBand || "beginner";
-          // If caller didn't explicitly override level, calibrate to book's levelBand
           if (!body.level) {
             level = normalizeLevel(rawBookLevel);
           }
 
-          const rawPages = Array.isArray(edition?.pages) ? edition.pages : [];
+                    const rawPages = Array.isArray(edition?.pages) ? edition.pages : [];
+
+          // Sign each image once, before mapping the pages
+          const rawImageKeys = Array.isArray(dbBook.pageImageS3Keys)
+            ? dbBook.pageImageS3Keys
+            : [];
+          const resolvedPageImageUrls = await Promise.all(
+            rawImageKeys.map((key) => getPresignedImageUrl(key, undefined)),
+          );
+
           const formattedPages = rawPages.map((p: any, idx: number) => {
             const sents = Array.isArray(p?.sentences) ? p.sentences : [];
             const textTarget = sents
@@ -414,25 +553,12 @@ Output ONLY a JSON object with 4 keys:
               ? p.definitions[0]
               : null;
 
-            if (textTarget) {
-              const words = textTarget
-                .replace(/[.!?¡¿]+$/g, "")
-                .trim()
-                .split(/\s+/);
-              if (words.length >= 2 && words.length <= 6) {
-                bookCandidateChunks.push(
-                  textTarget.replace(/[.!?¡¿]+$/g, "").trim(),
-                );
-              }
-            }
-            if (firstDef?.word) {
-              bookCandidateChunks.push(String(firstDef.word).trim());
-            }
-
             return {
               pageNumber: p?.pageNumber ?? idx + 1,
               textTarget,
               textNative,
+              imageS3Key: rawImageKeys[idx] || null,
+              imageUrl: resolvedPageImageUrls[idx] || null,
               vocabWord: firstDef?.word
                 ? `${firstDef.word} (${firstDef.translation || ""})`
                 : undefined,
@@ -595,6 +721,11 @@ Output ONLY a JSON object with 4 keys:
     const personaDesc =
       PERSONA_STYLES[String(persona).toUpperCase()] || PERSONA_STYLES.FRIENDLY;
 
+    const bookStarterDefaults = defaultBookStartersForLevel(
+      level,
+      targetLanguage,
+    );
+
     const fallbackPool = targetLanguage.startsWith("es")
       ? [
           "Me gustaría un café",
@@ -609,21 +740,20 @@ Output ONLY a JSON object with 4 keys:
             "C'est une bonne idée",
           ];
 
-    const seedChunks =
-      mode === "BOOK" && bookCandidateChunks.length > 0
-        ? bookCandidateChunks.slice(0, 3)
-        : primaryPerSpoon;
-
     const defaultChunks =
-      seedChunks.length >= 3
-        ? seedChunks.slice(0, 3)
-        : [
-            ...seedChunks,
-            ...fallbackPool.filter(
-              (f) =>
-                !seedChunks.some((p) => p.toLowerCase() === f.toLowerCase()),
-            ),
-          ].slice(0, 3);
+      mode === "BOOK"
+        ? bookStarterDefaults.chunks
+        : primaryPerSpoon.length >= 3
+          ? primaryPerSpoon.slice(0, 3)
+          : [
+              ...primaryPerSpoon,
+              ...fallbackPool.filter(
+                (f) =>
+                  !primaryPerSpoon.some(
+                    (p) => p.toLowerCase() === f.toLowerCase(),
+                  ),
+              ),
+            ].slice(0, 3);
 
     const personaLevelGuard = isBeginnerLevel
       ? " Use ONLY simple beginner vocabulary—never slang or complex jargon."
@@ -649,17 +779,27 @@ Output ONLY a JSON object with 4 keys:
             : topic || "Everyday Conversation",
       persona:
         mode === "BOOK" && bookContext
-          ? `${tutorName}, a ${personaDesc} reading buddy discussing the book "${bookContext.title}" (starring ${bookContext.characterName}) with ${firstName}.${personaLevelGuard} Ask simple, fun questions about what happened on each page of the book:\n${bookPagesSummaryForPrompt}`
+          ? `${tutorName}, a ${personaDesc} conversation partner talking with ${firstName} about the book "${bookContext.title}" (starring ${bookContext.characterName}).${personaLevelGuard} PHASE 1: First let ${firstName} tell you about the book and what they remember or liked in their own words—do NOT quiz them out of the gate! PHASE 2: Once ${firstName} shares what they remember, react naturally and ask follow-up questions about the story and characters. Reference story pages:\n${bookPagesSummaryForPrompt}`
           : `${tutorName}, a ${personaDesc} conversation partner.${personaLevelGuard} Do NOT ask "Are you ready to start?"—jump straight into the scenario!`,
       requiredChunks: defaultChunks,
-      chunkTranslations: [] as string[],
+      chunkTranslations:
+        mode === "BOOK" ? bookStarterDefaults.translations : ([] as string[]),
       openingLine:
         mode === "BOOK" && bookContext
-          ? `Chat with ${tutorName} about "${bookContext.title}" and use 3 phrases from the story!`
+          ? `Tell ${tutorName} what happened in "${bookContext.title}" using the sentence starters below, then answer ${tutorName}'s follow-up questions!`
           : `Chat with ${tutorName} and work your 3 target phrases into the conversation!`,
-      aiOpeningTarget: defaultOpeningForLevel(level, targetLanguage, firstName),
-      starterHintTarget: defaultChunks[0],
-      starterHintNative: "Start by using your first target phrase!",
+      aiOpeningTarget: defaultOpeningForLevel(
+        level,
+        targetLanguage,
+        firstName,
+        mode === "BOOK" ? bookContext?.title : undefined,
+      ),
+      starterHintTarget:
+        mode === "BOOK" ? `${defaultChunks[0]}...` : defaultChunks[0],
+      starterHintNative:
+        mode === "BOOK"
+          ? `Start with "${bookStarterDefaults.translations[0]}" and tell ${tutorName} what the book is about!`
+          : "Start by using your first target phrase!",
     };
 
     try {
@@ -679,33 +819,36 @@ Output ONLY a JSON object with 4 keys:
 
       const bookModeContext =
         mode === "BOOK" && bookContext
-          ? `\n- BOOK MODE: The learner just read the interactive story "${bookContext.title}" starring ${bookContext.characterName} (Book Level: ${bookContext.levelBand}, Conversation Level: ${level}).
+          ? `\n- BOOK MODE (NOT A QUIZ!): The learner just read "${bookContext.title}" starring ${bookContext.characterName} (Level: ${level}).
   Synopsis: ${bookContext.synopsis}
-  Exact Story Pages in ${targetLanguage}:
+  Story Pages in ${targetLanguage}:
 ${bookPagesSummaryForPrompt}
-  RULE FOR BOOK MODE:
-  * Pick 3 distinct, speakable 2-to-5 word phrases ('requiredChunks') taken directly from or answering the events/objects in the story pages above (calibrated to level ${level})!
-  * For 'aiOpeningTarget', greet ${firstName} and ask an easy, specific question in ${targetLanguage} about Page 1 or Page 2 of "${bookContext.title}" that ${firstName} can immediately answer using requiredChunks[0]!`
+  CRITICAL RULES FOR BOOK MODE:
+  1. NO OUT-OF-THE-GATE QUIZ: For 'aiOpeningTarget', do NOT ask a trivia/quiz question about a specific page! Instead, greet ${firstName} and invite them to tell you about "${bookContext.title}" in their own words (e.g., "Tell me about the book! What happens in the story?").
+  2. 'requiredChunks' MUST BE REUSABLE SENTENCE STARTERS / CONNECTORS FOR TALKING ABOUT A BOOK OR ANSWERING QUESTIONS (calibrated to level ${level} in ${targetLanguage}):
+     - NEVER put plot answers or nouns from the book (like "pink cake", "hot tea", etc.) in 'requiredChunks'!
+     - Instead, pick 3 natural 2-to-4 word sentence starters / frames that help the learner retell the story, share an opinion, or answer follow-up questions (for example in French: "C'est l'histoire de", "J'ai aimé quand", "Au début", "À la fin", "C'est très drôle", "Je préfère"; or the equivalent in ${targetLanguage} calibrated to ${level}).
+  3. For 'starterHintTarget', show how to start a sentence using requiredChunks[0] to summarize what "${bookContext.title}" is about.`
           : "";
 
       const openingRuleByLevel =
         level === "ZERO"
-          ? `STRICT MAX 8 WORDS TOTAL in ${targetLanguage}: Greet ${firstName} + ask 1 ultra-simple 3-to-5 word present-tense question${
+          ? `STRICT MAX 8 WORDS TOTAL in ${targetLanguage}: Greet ${firstName} + ${
               mode === "BOOK" && bookContext
-                ? ` about what happened in "${bookContext.title}"`
-                : ` (e.g., 'Bonjour ${firstName} ! Tu veux un café ?')`
+                ? `invite them to tell you about "${bookContext.title}" (e.g., 'Bonjour ${firstName} ! Raconte-moi « ${bookContext.title} » !' — NOT a quiz question!)`
+                : `ask 1 ultra-simple 3-to-5 word present-tense question (e.g., 'Bonjour ${firstName} ! Tu veux un café ?')`
             }. NO extra details!`
           : level === "EASY"
-            ? `STRICT MAX 12 WORDS TOTAL in ${targetLanguage}: Friendly greeting to ${firstName} + 1 simple A1 present-tense lead-in question${
+            ? `STRICT MAX 12 WORDS TOTAL in ${targetLanguage}: Friendly greeting to ${firstName} + ${
                 mode === "BOOK" && bookContext
-                  ? ` about "${bookContext.title}"`
-                  : ""
+                  ? `invite them to tell you what "${bookContext.title}" is about in their own words (do NOT quiz them on a specific detail yet!)`
+                  : "1 simple A1 present-tense lead-in question"
               }. Keep it super clear and short!`
-            : `Warm, friendly 2-sentence opener spoken by ${tutorName} in ${targetLanguage}: Sentence 1 greets ${firstName} by name and references ${
+            : `Warm, friendly 2-sentence opener spoken by ${tutorName} in ${targetLanguage}: ${
                 mode === "BOOK" && bookContext
-                  ? `a fun moment from "${bookContext.title}"`
-                  : "a tiny relatable detail"
-              }, Sentence 2 asks a natural lead-in question.`;
+                  ? `Greet ${firstName}, mention they just finished "${bookContext.title}", and ask them to tell you what happened in the story or what they thought of it.`
+                  : `Sentence 1 greets ${firstName} by name and shares a tiny relatable detail, Sentence 2 asks a natural lead-in question.`
+              }`;
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
@@ -720,18 +863,18 @@ ${bookPagesSummaryForPrompt}
 {
   "topic": "Short scenario title in ${nativeLanguage} (3-6 words)",
   "persona": "1-sentence role for ${tutorName} (${personaDesc}) in ${nativeLanguage}",
-  "requiredChunks": ["2-to-5 word speakable phrase 1 in ${targetLanguage}", "completely distinct phrase 2 (different conversational move, no overlapping frame)", "completely distinct phrase 3 (different conversational move)"],
+  "requiredChunks": ["2-to-5 word speakable phrase/starter 1 in ${targetLanguage}", "completely distinct phrase/starter 2", "completely distinct phrase/starter 3"],
   "chunkTranslations": ["English meaning of phrase 1", "English meaning of phrase 2", "English meaning of phrase 3"],
   "openingLine": "1-sentence coaching tip for ${firstName} in ${nativeLanguage}",
   "aiOpeningTarget": "${openingRuleByLevel}",
-  "starterHintTarget": "Complete example reply in ${targetLanguage} that answers aiOpeningTarget using requiredChunks[0]",
+  "starterHintTarget": "Example sentence starter or reply in ${targetLanguage} using requiredChunks[0]",
   "starterHintNative": "Translation of starterHintTarget in ${nativeLanguage}"
 }
 CRITICAL RULES:
-- NEVER put single isolated 1-word fragments in 'requiredChunks'! Every item in 'requiredChunks' MUST be a complete, natural 2-to-5 word phrase or mini-sentence that a learner can say out loud.
-- NEVER put 2 or 3 rephrasings of the same idea in 'requiredChunks'! Each of the 3 phrases must serve a DIFFERENT conversational move.
-- Mode: ${mode} (SPECIFIC=use "${topic || "Introductions & Small Talk"}"; RANDOM=fun real-world cafe/travel/shop scenario; ARGUMENTATIVE=friendly debate; FOCUSED=practice current Milestone Spoons; BOOK=discuss the story pages of "${bookContext?.title || "the book"}").${focusedContext}${bookModeContext}
-- Level: ${level} (ZERO=simple 2-4 word survival phrases, present tense ONLY; EASY=3-5 word A1 phrases, present tense; MEDIUM=B1 expressions; FLUENT=C1 idioms).`,
+- NEVER put single isolated 1-word fragments in 'requiredChunks'! Every item in 'requiredChunks' MUST be a 2-to-5 word phrase or sentence starter.
+- NEVER put 2 or 3 rephrasings of the same idea in 'requiredChunks'!
+- Mode: ${mode}.${focusedContext}${bookModeContext}
+- Level: ${level} (ZERO=simple 2-4 word A0 starters/phrases, present tense ONLY; EASY=3-5 word A1 starters/phrases; MEDIUM=B1 expressions; FLUENT=C1 expressions).`,
           },
           {
             role: "user",
@@ -743,7 +886,15 @@ CRITICAL RULES:
                 mode === "BOOK" && bookContext
                   ? `Book Talk: ${bookContext.title}`
                   : topic || null,
-              bookContext: mode === "BOOK" ? bookContext : undefined,
+              bookContext:
+                mode === "BOOK" && bookContext
+                  ? {
+                      ...bookContext,
+                      pages: bookContext.pages.map(
+                        ({ imageUrl, imageS3Key, ...page }) => page,
+                      ),
+                    }
+                  : undefined,
               primaryPerSpoon: mode === "FOCUSED" ? primaryPerSpoon : undefined,
               speakablePhrases:
                 mode === "FOCUSED" ? speakablePhrases.slice(0, 9) : undefined,
@@ -761,7 +912,7 @@ CRITICAL RULES:
         const cleanChunks = parsed.requiredChunks.slice(0, 3);
         const bookStoryInstruction =
           mode === "BOOK" && bookContext
-            ? ` You are discussing the book "${bookContext.title}" starring ${bookContext.characterName}. Ask ${firstName} questions page-by-page about what happened in the story:\n${bookPagesSummaryForPrompt}`
+            ? ` You are talking with ${firstName} about the book "${bookContext.title}" starring ${bookContext.characterName}. PHASE 1: Let ${firstName} tell you about the book in their own words first. PHASE 2: After they share what they remember, move into natural follow-up questions about the story and characters. Story reference:\n${bookPagesSummaryForPrompt}`
             : "";
 
         generated = {
@@ -773,7 +924,7 @@ CRITICAL RULES:
           requiredChunks: cleanChunks,
           chunkTranslations: Array.isArray(parsed.chunkTranslations)
             ? parsed.chunkTranslations.slice(0, 3)
-            : [],
+            : generated.chunkTranslations,
           openingLine: parsed.openingLine || generated.openingLine,
           aiOpeningTarget: parsed.aiOpeningTarget || generated.aiOpeningTarget,
           starterHintTarget:

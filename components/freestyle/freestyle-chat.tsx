@@ -26,6 +26,8 @@ import {
   Zap,
   PenTool,
   Award,
+  Camera,
+  X,
 } from "lucide-react";
 import { FreestyleTimer } from "./freestyle-timer";
 import { useMatrix } from "@/context/matrix-context";
@@ -68,6 +70,14 @@ interface SpeechSpark {
   label: string;
   subLabel: string;
   kind: "STREAK" | "STRETCH" | "CONNECTOR" | "GOAL";
+}
+
+interface BookImageAttachment {
+  pageNumber: number;
+  imageUrl: string;
+  bookTitle?: string;
+  pageTextTarget?: string;
+  vocabWord?: string;
 }
 
 function normalizeForMatch(str: string): string {
@@ -210,6 +220,12 @@ function LiveFreestyleChatInner({
   );
   const flowStreakRef = useRef(0);
 
+  // Live Book Image Pop-Up State (for "What happens in this image?")
+  const [activeBookImage, setActiveBookImage] = useState<
+    (BookImageAttachment & { described?: boolean; dismissed?: boolean }) | null
+  >(null);
+  const pendingBookImageRef = useRef<BookImageAttachment | null>(null);
+
   const [coachingTip, setCoachingTip] = useState<string>(
     session?.openingLine ||
       "Listen to your partner's opening question and work in Goal #1!",
@@ -293,10 +309,18 @@ function LiveFreestyleChatInner({
   );
 
   const analyzeUserTurnForNotepad = useCallback(
-    async (userText: string, turnId: string) => {
+    async (
+      userText: string,
+      turnId: string,
+      imageAttachment?: BookImageAttachment | null,
+    ) => {
       if (!userText || !session?.userId) return;
       setIsAnalyzingNote(true);
       try {
+        const contextualAiPrompt = imageAttachment?.pageTextTarget
+          ? `${lastAiTextRef.current} [Book Image Shown - Page ${imageAttachment.pageNumber}: "${imageAttachment.pageTextTarget}"]`
+          : lastAiTextRef.current;
+
         const res = await fetch(
           `/api/users/${session.userId}/freestyle/create`,
           {
@@ -305,7 +329,7 @@ function LiveFreestyleChatInner({
             body: JSON.stringify({
               action: "ANALYZE_TURN",
               userText,
-              aiContext: lastAiTextRef.current,
+              aiContext: contextualAiPrompt,
               nativeLanguage: session?.nativeLanguage || "en-US",
               targetLanguage: session?.targetLanguage || "fr-FR",
             }),
@@ -472,7 +496,45 @@ function LiveFreestyleChatInner({
     try {
       const payload = JSON.parse(new TextDecoder().decode(msg.payload));
 
-      // 0. Real-time streaming partial/final STT words while user speaks
+      // 0A. Live Book Page Image Pop-Up ("What happens in this image?")
+      if (payload.type === "SHOW_BOOK_IMAGE") {
+        const pageNum = Number(payload.pageNumber || 1);
+        const bookPages = Array.isArray(session?.bookContext?.pages)
+          ? session.bookContext.pages
+          : [];
+        const matchedPage =
+          bookPages.find((p: any) => Number(p.pageNumber) === pageNum) ||
+          bookPages[pageNum - 1] ||
+          null;
+
+        const resolvedUrl =
+          matchedPage?.imageUrl ||
+          payload.imageUrl ||
+          session?.bookContext?.coverUrl ||
+          "";
+
+        const imgAttachment: BookImageAttachment = {
+          pageNumber: pageNum,
+          imageUrl: resolvedUrl,
+          bookTitle:
+            payload.bookTitle || session?.bookContext?.title || session?.topic,
+          pageTextTarget:
+            payload.pageTextTarget || matchedPage?.textTarget || "",
+          vocabWord: payload.vocabWord || matchedPage?.vocabWord || "",
+        };
+
+        pendingBookImageRef.current = imgAttachment;
+        if (resolvedUrl) {
+          setActiveBookImage({
+            ...imgAttachment,
+            described: false,
+            dismissed: false,
+          });
+        }
+        return;
+      }
+
+      // 0B. Real-time streaming partial/final STT words while user speaks
       if (payload.type === "USER_TRANSCRIPT_STREAM" && payload.text) {
         const liveText = String(payload.text).trim();
         setStreamingUserTurn({
@@ -495,6 +557,8 @@ function LiveFreestyleChatInner({
 
         lastAiTextRef.current = aiText;
 
+        const attachedBookImage = pendingBookImageRef.current;
+
         setMessages((prev) => [
           ...prev,
           {
@@ -502,6 +566,7 @@ function LiveFreestyleChatInner({
             role: "assistant",
             text: aiText,
             translation: aiTrans,
+            ...(attachedBookImage ? { bookImage: attachedBookImage } : {}),
           },
         ]);
 
@@ -606,6 +671,15 @@ function LiveFreestyleChatInner({
           });
         }
 
+        // Attach the active book image to this user response turn in the saved transcript
+        const imageForThisTurn = pendingBookImageRef.current;
+        if (imageForThisTurn) {
+          pendingBookImageRef.current = null;
+          setActiveBookImage((prev) =>
+            prev ? { ...prev, described: true } : null,
+          );
+        }
+
         setMessages((prev) => [
           ...prev,
           {
@@ -614,11 +688,12 @@ function LiveFreestyleChatInner({
             text,
             translation: payload.translation || payload.nativeText || null,
             pronunciationScore: pron,
+            ...(imageForThisTurn ? { bookImage: imageForThisTurn } : {}),
           },
         ]);
 
         if (wordCount >= 2) {
-          void analyzeUserTurnForNotepad(text, turnId);
+          void analyzeUserTurnForNotepad(text, turnId, imageForThisTurn);
         }
       }
     } catch (e) {
@@ -671,6 +746,14 @@ function LiveFreestyleChatInner({
           duration,
           tutorName,
           voiceGender: session.voiceGender,
+          bookImageChallenge: activeBookImage
+            ? {
+                pageNumber: activeBookImage.pageNumber,
+                imageUrl: activeBookImage.imageUrl,
+                pageTextTarget: activeBookImage.pageTextTarget,
+                vocabWord: activeBookImage.vocabWord,
+              }
+            : null,
         }),
       });
 
@@ -974,6 +1057,58 @@ function LiveFreestyleChatInner({
                         : `🎙️ ${tutorName}`}
               </motion.span>
             </div>
+
+            {/* Live Book Scene Pop-Up Card ("What happens in this image?") */}
+            <AnimatePresence>
+              {activeBookImage && !activeBookImage.dismissed && (
+                <motion.div
+                  key={`book-img-${activeBookImage.pageNumber}`}
+                  initial={{ opacity: 0, scale: 0.88, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.9, y: -8 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 24 }}
+                  className="mb-3 w-full max-w-md overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-purple-400 border-b-purple-700 bg-slate-950 text-white shadow-xl"
+                >
+                  <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-violet-600 to-purple-700 px-3.5 py-1.5 text-left">
+                    <div className="flex items-center gap-1.5">
+                      <Camera className="h-3.5 w-3.5 text-amber-300" />
+                      <span className="text-[10px] sm:text-xs font-black tracking-wider uppercase">
+                        Scene Snapshot • Page {activeBookImage.pageNumber}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {activeBookImage.described && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2 py-0.5 text-[9px] font-black text-slate-950 uppercase">
+                          <Check className="h-2.5 w-2.5 stroke-[3.5]" />
+                          Described
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveBookImage((prev) =>
+                            prev ? { ...prev, dismissed: true } : null,
+                          )
+                        }
+                        title="Minimize image"
+                        className="rounded-lg bg-white/15 p-0.5 text-white/80 hover:bg-white/25 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
+                    <img
+                      src={activeBookImage.imageUrl}
+                      alt={`Book Page ${activeBookImage.pageNumber}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Tutor's Live or Latest Spoken Line Card */}
             <div className="mt-1.5 w-full max-w-2xl rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] border-slate-200 border-b-slate-300 bg-white px-3.5 py-2.5 sm:px-6 sm:py-5 shadow-md">
