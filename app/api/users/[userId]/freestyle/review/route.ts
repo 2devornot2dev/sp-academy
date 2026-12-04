@@ -6,7 +6,6 @@ import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { groq } from "@/lib/groq";
 import { recordValidFreestyleInRedis } from "@/lib/upstash";
 
-
 const BASE_WEBHOOK = `${
   process.env.NEXT_PUBLIC_APP_URL ?? "https://spoonacademy.com"
 }/api/webhooks/system-tasks`;
@@ -29,6 +28,7 @@ export async function POST(
       level,
       nativeLanguage,
       targetLanguage,
+      bookImageChallenge = null,
     } = body;
 
     if (!sessionId || !Array.isArray(messages)) {
@@ -66,7 +66,14 @@ export async function POST(
     }
 
     const fullTranscript = messages
-      .map((m: any) => `[${(m.role || "user").toUpperCase()}]: ${m.text || ""}`)
+      .map((m: any) => {
+        const roleTag = `[${(m.role || "user").toUpperCase()}]`;
+        const sceneContext =
+          m.role === "assistant" && m.bookImage?.pageTextTarget
+            ? `[BOOK IMAGE SHOWN TO LEARNER — Page ${m.bookImage.pageNumber}: "${m.bookImage.pageTextTarget}"] `
+            : "";
+        return `${roleTag}: ${sceneContext}${m.text || ""}`;
+      })
       .join("\n");
 
     // ------------------------------------------------------------------------
@@ -79,7 +86,7 @@ export async function POST(
       const validationRes = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
         temperature: 0.1,
-        max_tokens: 200,
+        max_completion_tokens: 200,
         reasoning_effort: "low",
         response_format: { type: "json_object" },
         messages: [
@@ -214,6 +221,7 @@ Return ONLY JSON: { "isValid": boolean, "reason": "1 short friendly sentence exp
       duration,
       fullTranscript,
       messages,
+      bookImageChallenge,
       separatedMistakes: {
         grammarAndGender: grammarAndGenderMistakes,
         vocabulary: vocabMistakes,

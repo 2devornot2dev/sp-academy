@@ -21,6 +21,8 @@ import {
   Mic,
   Crown,
   Quote,
+  Dumbbell,
+  Camera,
 } from "lucide-react";
 import {
   FreestyleGrammarReview,
@@ -33,9 +35,9 @@ import { getAlphaGrade, type TrickyWordItem } from "@/lib/freestyle/grades";
 import { getFreestyleTutor } from "@/lib/freestyle/tutors";
 import { ReviewData, SessionData, SpriteOutro } from "./review-types";
 import { useRouter } from "next/navigation";
-import { Dumbbell } from "lucide-react"; // or add Dumbbell to your existing lucide-react import
 import { markReviewCompleted } from "@/app/actions/tutor-exercise-actions";
 import { invokeTutorExercise } from "@/app/actions/invoke-tutor-exercise";
+import type { BookImageReviewSummary } from "@/app/actions/get-user-reviews";
 
 type Step = 1 | 2 | 3 | "celebration";
 
@@ -43,6 +45,7 @@ export interface ReviewApiResponse {
   session: SessionData;
   review: ReviewData;
   trickyWords?: TrickyWordItem[];
+  bookImageChallenge?: BookImageReviewSummary | null;
 }
 
 interface Props {
@@ -187,7 +190,7 @@ export function FreestyleReviewHub({
     );
   }
 
-  const { session, review } = data;
+  const { session, review, bookImageChallenge } = data;
   const trickyWords = data.trickyWords || [];
 
   const savedGender = (review.overallFeedback as any)?.voiceGender;
@@ -208,7 +211,7 @@ export function FreestyleReviewHub({
 
   const triggerCelebration = () => {
     setStep("celebration");
-    void markReviewCompleted(sessionId); // <-- Unlocks the 3-Min Workout!
+    void markReviewCompleted(sessionId);
     confetti({
       particleCount: 150,
       spread: 70,
@@ -232,6 +235,7 @@ export function FreestyleReviewHub({
     }
     router.push(`/conversation/exercise/${res.exerciseId}`);
   };
+
   return (
     <WordAudioProvider targetLang={session.targetLanguage || "fr-FR"}>
       <div className="flex min-h-screen flex-col bg-slate-100 font-sans text-slate-900 selection:bg-indigo-100">
@@ -457,8 +461,55 @@ export function FreestyleReviewHub({
                 </div>
               </div>
 
-              {/* Right 6 Cols: Strengths + #1 Grammar Focus + Guided CTA */}
+              {/* Right 6 Cols: Book Scene Snapshot (if Book Talk) + Strengths + #1 Grammar Focus + Guided CTA */}
               <div className="flex flex-col justify-between gap-4 lg:col-span-6">
+                {bookImageChallenge && bookImageChallenge.imageUrl && (
+                  <div className="overflow-hidden rounded-3xl border-2 border-b-[5px] border-purple-300 border-b-purple-400 bg-gradient-to-r from-purple-50 via-white to-indigo-50/50 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+                    <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
+                      <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-2xl border-2 border-purple-200 bg-slate-900 shadow-xs sm:w-44">
+                        <img
+                          src={bookImageChallenge.imageUrl}
+                          alt={`Page ${bookImageChallenge.pageNumber}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-lg bg-slate-950/80 px-2 py-0.5 text-[9px] font-black text-amber-300 uppercase backdrop-blur-md">
+                          <Camera className="h-2.5 w-2.5" />
+                          Page {bookImageChallenge.pageNumber}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <span className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-purple-700 uppercase">
+                          <Camera className="h-3.5 w-3.5" />
+                          Scene Snapshot Challenge
+                        </span>
+
+                        {bookImageChallenge.userDescription && (
+                          <div>
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase">
+                              How You Explained the Picture:
+                            </span>
+                            <p className="text-sm font-black text-slate-900">
+                              &ldquo;{bookImageChallenge.userDescription}&rdquo;
+                            </p>
+                          </div>
+                        )}
+
+                        {bookImageChallenge.pageTextTarget && (
+                          <div>
+                            <span className="block text-[10px] font-bold text-purple-600 uppercase">
+                              Story Page Reference:
+                            </span>
+                            <p className="text-xs font-extrabold text-purple-950">
+                              &ldquo;{bookImageChallenge.pageTextTarget}&rdquo;
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {review.overallFeedback.bestMoment && (
                   <div className="rounded-3xl border-2 border-b-[5px] border-emerald-300 border-b-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50/60 to-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
                     <span className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-emerald-700 uppercase">

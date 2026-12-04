@@ -16,6 +16,7 @@ import { handleTrialGeneration } from "@/lib/system-tasks/handlers/handle-trial-
 import { handleTutorExercise } from "@/lib/system-tasks/handlers/handle-tutor-exercise";
 import { handleLadderGeneration } from "@/lib/system-tasks/handlers/handle-ladder-generation";
 import { handleMilestoneGraduation } from "@/lib/system-tasks/handlers/handle-milestone-graduation";
+import { handleAssetPatch } from "@/lib/system-tasks/handlers/handle-asset-patch"
 import { SystemTaskType } from "@prisma/client";
 import { NextResponse } from "next/server";
 import {
@@ -119,6 +120,11 @@ export async function POST(req: Request, { params }: Params) {
       case SystemTaskType.GENERATE_MILESTONE_GRADUATION: {
         return await handleMilestoneGraduation(task, body);
       }
+
+      case SystemTaskType.PATCH_ASSET: {
+        return await handleAssetPatch(task, body);
+      }
+
 
       default:
         return NextResponse.json(
