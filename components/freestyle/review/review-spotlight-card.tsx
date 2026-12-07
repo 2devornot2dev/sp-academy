@@ -118,12 +118,12 @@ export function ReviewSpotlightCard({
             </div>
 
             {/* Row 3: Complete Summary (No line-clamp cutting off mid-phrase) */}
-            <p className="text-xs font-bold leading-relaxed text-slate-700 sm:text-sm">
+            {/* <p className="text-xs font-bold leading-relaxed text-slate-700 sm:text-sm">
               {review.summary ||
                 (review.isReady
                   ? "Open this session to review your grammar fixes and practice your pronunciation."
                   : "Your AI report is currently baking in the background.")}
-            </p>
+            </p> */}
           </div>
 
           {/* Row 4: Full-Text Focus & Upgrade Callout Boxes (Zero truncation) */}
