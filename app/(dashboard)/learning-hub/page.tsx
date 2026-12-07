@@ -8,6 +8,7 @@ import { PronunciationProvider } from "@/context/pronunciation-context";
 import { MatrixProvider } from "@/context/matrix-context";
 import { getLadderOverview } from "@/app/actions/ladder-actions";
 import { prisma } from "@/lib/prisma";
+import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
 
 export default async function Page({
   searchParams,

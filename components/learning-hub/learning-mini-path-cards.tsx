@@ -424,8 +424,9 @@ export function LearningPathMiniCards({
           <p className="mx-auto mt-1.5 max-w-lg text-xs font-medium leading-relaxed text-slate-300 sm:text-sm">
             You conquered all 30 Standard Spoons! Hard Mode starts back at{" "}
             <strong className="text-amber-300">Hard Spoon 1</strong>—revisiting
-            each unit for <strong className="text-rose-300">Parts IV, V, and VI</strong>{" "}
-            with longer sentences, faster native audio, and deeper idioms.
+            each unit for{" "}
+            <strong className="text-rose-300">Parts IV, V, and VI</strong> with
+            longer sentences, faster native audio, and deeper idioms.
           </p>
 
           <button

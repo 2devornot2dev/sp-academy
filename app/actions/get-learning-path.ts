@@ -2,7 +2,7 @@
 "use server";
 import { prisma } from "@/lib/prisma";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
-import { getFreestyleRedisState } from "@/lib/upstash";
+import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
 
 type VisualContent = { imageS3Key?: string; altText?: string } | null;
 
@@ -144,7 +144,6 @@ async function hydrateTrack(
           }
         : null;
 
-      // STRICT MILESTONE LOCK: Only sessions for THIS exact milestoneIndex created in THIS course
       const mIndex = b.milestoneIndex ?? 1;
       const milestoneSessions = freestyleSessions.filter(
         (s) =>
@@ -239,7 +238,6 @@ async function hydrateTrack(
 }
 
 export async function getLearningPath(userId: string) {
-  // Fetch ALL courses for this user (Standard Track & Hard Mode Track)
   const courses = await prisma.foundationCourse.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
@@ -275,6 +273,7 @@ export async function getLearningPath(userId: string) {
       where: {
         userId,
         status: { in: ["REVIEW_PENDING", "REVIEWED", "COMPLETED"] },
+        isFoundation: false,
       },
       orderBy: { createdAt: "asc" },
       select: {
@@ -302,6 +301,12 @@ export async function getLearningPath(userId: string) {
       },
     }),
   ]);
+
+  // Exact same daily calculation as /conversation
+  const startOfToday = getStartOfToday();
+  const dailyFreestyleCount = freestyleSessions.filter(
+    (s) => s.createdAt >= startOfToday,
+  ).length;
 
   const standardTrack = await hydrateTrack(
     standardCourse,
@@ -412,6 +417,7 @@ export async function getLearningPath(userId: string) {
   };
 
   return {
+    dailyFreestyleCount,
     standardTrack: {
       ...standardTrack,
       targetLanguage: standardCourse.targetLanguage,
