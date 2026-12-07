@@ -38,10 +38,12 @@ export interface RoadmapMilestoneItem {
   standardSpoonsDone: number;
   standardBossPassed: boolean;
   standardMilestoneNumber: number | null;
+  standardImageUrl: string | null;
   hardStatus: MilestoneStatus;
   hardSpoonsDone: number;
   hardBossPassed: boolean;
   hardMilestoneNumber: number | null;
+  hardImageUrl: string | null;
 }
 
 export interface CurriculumRoadmapData {
@@ -62,12 +64,21 @@ function normTopic(raw?: string | null): string {
     .replace(/\s+/g, " ");
 }
 
+async function safePresign(key?: string | null): Promise<string | null> {
+  if (!key) return null;
+  if (key.startsWith("http://") || key.startsWith("https://")) return key;
+  try {
+    return await getPresignedImageUrl(key);
+  } catch {
+    return null;
+  }
+}
+
 async function fetchBakedCurriculumJsonUncached(
   targetLang: string,
 ): Promise<RawBakedModule[]> {
   const key = `curricula/${CURRICULUM_VERSION}/${targetLang}.json`;
 
-  // 1. Try via existing presigned S3 helper first (reuses exact app AWS credentials & bucket)
   try {
     const signedUrl = await getPresignedImageUrl(key);
     if (signedUrl) {
@@ -78,10 +89,9 @@ async function fetchBakedCurriculumJsonUncached(
       }
     }
   } catch {
-    // Fall through to direct S3Client with CURRICULUM_BUCKET
+    // Fall through to direct S3Client
   }
 
-  // 2. Fallback: direct S3Client using CURRICULUM_BUCKET (in case curriculum sits in a separate bucket)
   try {
     const client = new S3Client({
       region: process.env.AWS_REGION || "us-east-1",
@@ -113,6 +123,7 @@ interface CourseProgressSlice {
     title: string | null;
     completedAt: Date | null;
     lessonHandoff: any;
+    visualContent: any;
   }>;
   foundationBridges: Array<{
     bridgeIndex: number;
@@ -133,6 +144,7 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
       bossPassed: boolean;
       milestoneNumber: number;
       hasActiveSpoon: boolean;
+      imageS3Key: string | null;
     }
   >();
 
@@ -147,6 +159,7 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
 
   for (const l of course.lessons) {
     const lh = (l.lessonHandoff as Record<string, any>) || {};
+    const vc = (l.visualContent as Record<string, any>) || {};
     const topicStr = normTopic(lh.theme || l.title);
     if (!topicStr) continue;
 
@@ -154,6 +167,10 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
     const bridgePassed = Boolean(bridgePassedByIdx.get(l.orderIndex));
     const lessonDone = Boolean(l.completedAt) && bridgePassed;
     const bossPassed = Boolean(bossPassedByMilestone.get(milestoneNum));
+    const candidateImageKey =
+      (vc?.imageS3Key as string | undefined) ||
+      (lh?.imageS3Key as string | undefined) ||
+      null;
 
     const prev = map.get(topicStr) || {
       spoonsTotal: 0,
@@ -161,12 +178,16 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
       bossPassed: false,
       milestoneNumber: milestoneNum,
       hasActiveSpoon: false,
+      imageS3Key: null,
     };
 
     prev.spoonsTotal += 1;
     if (lessonDone) prev.spoonsCompleted += 1;
     if (bossPassed) prev.bossPassed = true;
     if (!lessonDone || !bossPassed) prev.hasActiveSpoon = true;
+    if (!prev.imageS3Key && candidateImageKey) {
+      prev.imageS3Key = candidateImageKey;
+    }
     prev.milestoneNumber = Math.min(prev.milestoneNumber, milestoneNum);
 
     map.set(topicStr, prev);
@@ -196,6 +217,7 @@ export async function getCurriculumRoadmap(
             title: true,
             completedAt: true,
             lessonHandoff: true,
+            visualContent: true,
           },
         },
         foundationBridges: {
@@ -214,14 +236,12 @@ export async function getCurriculumRoadmap(
   const stdProgress = computeTopicProgressMap(standardCourse);
   const hardProgress = computeTopicProgressMap(hardCourse);
 
-  // Sort curriculum in canonical phase -> sequence order
   const sortedModules = [...bakedModules].sort(
     (a, b) =>
       (a.phase ?? 99) - (b.phase ?? 99) ||
       (a.sequence ?? 99) - (b.sequence ?? 99),
   );
 
-  // Fallback if S3 curriculum isn't baked yet: derive topics from existing Standard lessons
   const sourceModules: RawBakedModule[] =
     sortedModules.length > 0
       ? sortedModules
@@ -238,56 +258,64 @@ export async function getCurriculumRoadmap(
           sequence: idx + 1,
         }));
 
-  const items: RoadmapMilestoneItem[] = sourceModules.map((mod, idx) => {
-    const key = normTopic(mod.topic);
-    const std = stdProgress.get(key);
-    const hrd = hardProgress.get(key);
+  // Presign all milestone Spoon images in parallel
+  const items: RoadmapMilestoneItem[] = await Promise.all(
+    sourceModules.map(async (mod, idx) => {
+      const key = normTopic(mod.topic);
+      const std = stdProgress.get(key);
+      const hrd = hardProgress.get(key);
 
-    const standardSpoonsDone = Math.min(3, std?.spoonsCompleted ?? 0);
-    const standardBossPassed = Boolean(std?.bossPassed);
-    const standardStatus: MilestoneStatus =
-      standardBossPassed || standardSpoonsDone >= 3
-        ? "COMPLETED"
-        : (std?.spoonsTotal ?? 0) > 0
-          ? "IN_PROGRESS"
-          : "UPCOMING";
+      const [standardImageUrl, hardImageUrl] = await Promise.all([
+        safePresign(std?.imageS3Key),
+        safePresign(hrd?.imageS3Key || std?.imageS3Key),
+      ]);
 
-    const hardSpoonsDone = Math.min(3, hrd?.spoonsCompleted ?? 0);
-    const hardBossPassed = Boolean(hrd?.bossPassed);
-    const hardStatus: MilestoneStatus =
-      hardBossPassed || hardSpoonsDone >= 3
-        ? "COMPLETED"
-        : (hrd?.spoonsTotal ?? 0) > 0
-          ? "IN_PROGRESS"
-          : "UPCOMING";
+      const standardSpoonsDone = Math.min(3, std?.spoonsCompleted ?? 0);
+      const standardBossPassed = Boolean(std?.bossPassed);
+      const standardStatus: MilestoneStatus =
+        standardBossPassed || standardSpoonsDone >= 3
+          ? "COMPLETED"
+          : (std?.spoonsTotal ?? 0) > 0
+            ? "IN_PROGRESS"
+            : "UPCOMING";
 
-    const canDo = Array.isArray(mod.can_do)
-      ? mod.can_do[0] || null
-      : typeof mod.can_do === "string"
-        ? mod.can_do
-        : null;
+      const hardSpoonsDone = Math.min(3, hrd?.spoonsCompleted ?? 0);
+      const hardBossPassed = Boolean(hrd?.bossPassed);
+      const hardStatus: MilestoneStatus =
+        hardBossPassed || hardSpoonsDone >= 3
+          ? "COMPLETED"
+          : (hrd?.spoonsTotal ?? 0) > 0
+            ? "IN_PROGRESS"
+            : "UPCOMING";
 
-    return {
-      id: mod.id,
-      index: idx + 1,
-      topic: mod.topic,
-      level: mod.level || "A1",
-      phase: mod.phase ?? 1,
-      sequence: mod.sequence ?? idx + 1,
-      canDo,
-      standardStatus,
-      standardSpoonsDone,
-      standardBossPassed,
-      standardMilestoneNumber: std?.milestoneNumber ?? null,
-      hardStatus,
-      hardSpoonsDone,
-      hardBossPassed,
-      hardMilestoneNumber: hrd?.milestoneNumber ?? null,
-    };
-  });
+      const canDo = Array.isArray(mod.can_do)
+        ? mod.can_do[0] || null
+        : typeof mod.can_do === "string"
+          ? mod.can_do
+          : null;
 
-  // Sort completed & active milestones in the order the user actually tackled them,
-  // followed by upcoming milestones in curriculum sequence
+      return {
+        id: mod.id,
+        index: idx + 1,
+        topic: mod.topic,
+        level: mod.level || "A1",
+        phase: mod.phase ?? 1,
+        sequence: mod.sequence ?? idx + 1,
+        canDo,
+        standardStatus,
+        standardSpoonsDone,
+        standardBossPassed,
+        standardMilestoneNumber: std?.milestoneNumber ?? null,
+        standardImageUrl,
+        hardStatus,
+        hardSpoonsDone,
+        hardBossPassed,
+        hardMilestoneNumber: hrd?.milestoneNumber ?? null,
+        hardImageUrl,
+      };
+    }),
+  );
+
   const orderedItems = [...items].sort((a, b) => {
     const rank = (s: MilestoneStatus) =>
       s === "COMPLETED" ? 0 : s === "IN_PROGRESS" ? 1 : 2;

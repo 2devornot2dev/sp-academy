@@ -6,12 +6,173 @@ import Link from "next/link";
 import {
   ArrowRight,
   Check,
+  Crown,
   Flame,
   Lock,
   Map as MapIcon,
   Shield,
+  Sparkles,
 } from "lucide-react";
-import type { CurriculumRoadmapData } from "@/lib/curriculum/get-curriculum-roadmap";
+import type {
+  CurriculumRoadmapData,
+  RoadmapMilestoneItem,
+} from "@/lib/curriculum/get-curriculum-roadmap";
+
+const RIGHT_ART_MASK =
+  "[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_35%,black_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_35%,black_100%)]";
+
+function MilestoneVisualTile({
+  item,
+  track,
+  total,
+}: {
+  item: RoadmapMilestoneItem;
+  track: "STANDARD" | "HARD";
+  total: number;
+}) {
+  const isHard = track === "HARD";
+  const st = isHard ? item.hardStatus : item.standardStatus;
+  const spoons = isHard ? item.hardSpoonsDone : item.standardSpoonsDone;
+  const bossPassed = isHard ? item.hardBossPassed : item.standardBossPassed;
+  const imageUrl = isHard
+    ? item.hardImageUrl || item.standardImageUrl
+    : item.standardImageUrl;
+
+  const isDone = st === "COMPLETED";
+  const isActive = st === "IN_PROGRESS";
+  const isHardModeLandmark = !isHard && item.index === 10;
+  const isFinaleLandmark = item.index === total;
+
+  // 1. LOCKED / UPCOMING TILE — Frosted RPG Vault Aesthetic
+  if (!isDone && !isActive) {
+    return (
+      <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-300/90 bg-gradient-to-r from-slate-100/90 via-slate-50 to-indigo-50/50 px-3 py-2.5 transition hover:border-indigo-300/80">
+        {/* Subtle decorative corner shine */}
+        <div className="pointer-events-none absolute -top-6 -right-6 h-16 w-16 rounded-full bg-indigo-200/35 blur-xl" />
+
+        <div className="relative z-10 flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-slate-200 border-b-slate-300 bg-white text-slate-400 shadow-2xs">
+              <Lock className="h-3.5 w-3.5" />
+            </span>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="truncate text-xs font-black text-slate-600">
+                  {item.topic}
+                </p>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-400">
+                <span>M{item.index}</span>
+                <span>•</span>
+                <span className="uppercase">{item.level}</span>
+                {isHardModeLandmark && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.2 text-[9px] font-black text-amber-800 uppercase">
+                    <Flame className="h-2.5 w-2.5 text-orange-500" />
+                    Unlocks Hard
+                  </span>
+                )}
+                {isFinaleLandmark && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-purple-100 px-1.5 py-0.2 text-[9px] font-black text-purple-800 uppercase">
+                    <Crown className="h-2.5 w-2.5 text-purple-600" />
+                    Finale
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <span className="shrink-0 rounded-xl border border-slate-200/90 bg-white/90 px-2 py-1 text-[9px] font-black tracking-wider text-slate-500 uppercase shadow-2xs">
+            Locked
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. COMPLETED OR ACTIVE TILE — Illustrated 3D Spoon Art + Gradient Overlay
+  const cardTheme = isActive
+    ? isHard
+      ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900 text-white shadow-md shadow-rose-500/20"
+      : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20"
+    : isHard
+      ? "border-rose-900/60 border-b-slate-950 bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900 text-white shadow-sm"
+      : "border-emerald-700/40 border-b-slate-900 bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-950 text-white shadow-sm";
+
+  const scrimGradient = isActive
+    ? isHard
+      ? "from-rose-700 via-red-800/75 to-transparent"
+      : "from-blue-600 via-blue-700/75 to-transparent"
+    : isHard
+      ? "from-slate-900 via-rose-950/80 to-transparent"
+      : "from-slate-900 via-emerald-950/80 to-transparent";
+
+  return (
+    <div
+      className={`group relative overflow-hidden rounded-2xl border-2 border-b-[4px] px-3 py-2.5 transition-all hover:-translate-y-0.5 ${cardTheme}`}
+    >
+      {/* Spoon 3D Scene Art fading cleanly on the right */}
+      {imageUrl && (
+        <div
+          className={`pointer-events-none absolute inset-y-0 right-0 w-[62%] overflow-hidden ${RIGHT_ART_MASK}`}
+        >
+          <img
+            src={imageUrl}
+            alt={item.topic}
+            loading="lazy"
+            className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+          />
+          <div
+            className={`absolute inset-0 bg-gradient-to-r ${scrimGradient}`}
+          />
+        </div>
+      )}
+
+      <div className="relative z-10 flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-b-2 text-xs font-black shadow-sm ${
+              isActive
+                ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
+                : bossPassed
+                  ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
+                  : "border-teal-800 bg-teal-500 text-white"
+            }`}
+          >
+            {isActive ? (
+              <Sparkles className="h-4 w-4" />
+            ) : bossPassed ? (
+              <Crown className="h-4 w-4 fill-amber-300 text-amber-200" />
+            ) : (
+              <Check className="h-4 w-4 stroke-[3.5]" />
+            )}
+          </span>
+
+          <div className="min-w-0">
+            <p className="truncate text-xs font-black leading-snug text-white drop-shadow-xs">
+              {item.topic}
+            </p>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-extrabold text-white/75">
+              <span>M{item.index}</span>
+              <span>•</span>
+              <span className="uppercase">{item.level}</span>
+            </div>
+          </div>
+        </div>
+
+        <span
+          className={`shrink-0 rounded-xl px-2 py-0.5 text-[9px] font-black tracking-wider uppercase shadow-sm backdrop-blur-md ${
+            isActive
+              ? "border border-amber-300/60 bg-amber-300 text-slate-950"
+              : "border border-emerald-400/40 bg-emerald-500/85 text-white"
+          }`}
+        >
+          {isActive ? `${spoons}/3 Active` : "Done ✓"}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function CurriculumRoadmapCard({
   roadmap,
@@ -54,11 +215,10 @@ export function CurriculumRoadmapCard({
     );
   }
 
-  // Compact scrollable sidebar list (fits inside NewDashboardPage's right column)
   if (variant === "sidebar") {
     return (
       <div id="milestones" className="flex min-h-0 flex-1 flex-col gap-3">
-        {/* Progress Summary + Controls */}
+        {/* Progress Summary + Track/Filter Controls */}
         <div className="shrink-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-extrabold text-slate-700">
@@ -139,93 +299,24 @@ export function CurriculumRoadmapCard({
           </div>
         </div>
 
-        {/* Scrollable Vertical Milestones List */}
+        {/* Scrollable Illustrated Milestones List */}
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
           {visibleItems.length === 0 ? (
             <div className="py-10 text-center text-xs font-bold text-slate-400">
               No milestones in this filter yet.
             </div>
           ) : (
-            visibleItems.map((item) => {
-              const st =
-                track === "HARD" ? item.hardStatus : item.standardStatus;
-              const spoons =
-                track === "HARD"
-                  ? item.hardSpoonsDone
-                  : item.standardSpoonsDone;
-              const isDone = st === "COMPLETED";
-              const isActive = st === "IN_PROGRESS";
-
-              return (
-                <div
-                  key={item.id}
-                  className={`flex items-center justify-between gap-2.5 rounded-2xl border-2 border-b-[3px] px-3 py-2.5 transition ${
-                    isActive
-                      ? track === "HARD"
-                        ? "border-rose-400 bg-rose-50/70"
-                        : "border-blue-500 bg-sky-50/80"
-                      : isDone
-                        ? "border-emerald-200 bg-emerald-50/40"
-                        : "border-slate-200/80 bg-slate-50/60"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-[11px] font-black ${
-                        isDone
-                          ? "bg-emerald-500 text-white"
-                          : isActive
-                            ? track === "HARD"
-                              ? "bg-rose-600 text-white"
-                              : "bg-blue-600 text-white"
-                            : "bg-slate-200 text-slate-500"
-                      }`}
-                    >
-                      {isDone ? (
-                        <Check className="h-3.5 w-3.5 stroke-[3.5]" />
-                      ) : isActive ? (
-                        item.index
-                      ) : (
-                        <Lock className="h-3 w-3" />
-                      )}
-                    </span>
-
-                    <div className="min-w-0">
-                      <p
-                        className={`text-xs font-black leading-snug ${
-                          isDone || isActive
-                            ? "text-slate-900"
-                            : "text-slate-500"
-                        }`}
-                      >
-                        {item.topic}
-                      </p>
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">
-                        M{item.index} • {item.level}
-                      </span>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
-                      isDone
-                        ? "bg-emerald-100 text-emerald-700"
-                        : isActive
-                          ? track === "HARD"
-                            ? "bg-rose-600 text-white"
-                            : "bg-blue-600 text-white"
-                          : "bg-slate-200/80 text-slate-500"
-                    }`}
-                  >
-                    {isDone ? "Done" : isActive ? `${spoons}/3` : "Next"}
-                  </span>
-                </div>
-              );
-            })
+            visibleItems.map((item) => (
+              <MilestoneVisualTile
+                key={item.id}
+                item={item}
+                track={track}
+                total={total}
+              />
+            ))
           )}
         </div>
 
-        {/* Footer CTA */}
         <div className="shrink-0 border-t border-slate-100 pt-2.5">
           <Link
             href="/learning-hub"
@@ -239,7 +330,6 @@ export function CurriculumRoadmapCard({
     );
   }
 
-  // Standalone full-width grid variant
   return (
     <section
       id="milestones"
@@ -268,67 +358,14 @@ export function CurriculumRoadmapCard({
       </div>
 
       <div className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
-        {visibleItems.map((item) => {
-          const st = track === "HARD" ? item.hardStatus : item.standardStatus;
-          const spoons =
-            track === "HARD" ? item.hardSpoonsDone : item.standardSpoonsDone;
-          const isDone = st === "COMPLETED";
-          const isActive = st === "IN_PROGRESS";
-
-          return (
-            <div
-              key={item.id}
-              className={`flex items-center justify-between gap-3 rounded-2xl border-2 border-b-4 p-3 ${
-                isActive
-                  ? "border-blue-500 bg-sky-50/70"
-                  : isDone
-                    ? "border-emerald-200 bg-emerald-50/40"
-                    : "border-slate-200/80 bg-slate-50/50"
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
-                    isDone
-                      ? "bg-emerald-500 text-white"
-                      : isActive
-                        ? "bg-blue-600 text-white"
-                        : "bg-slate-200 text-slate-500"
-                  }`}
-                >
-                  {isDone ? (
-                    <Check className="h-4 w-4 stroke-[3.5]" />
-                  ) : isActive ? (
-                    item.index
-                  ) : (
-                    <Lock className="h-3.5 w-3.5" />
-                  )}
-                </span>
-
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-black text-slate-900 sm:text-sm">
-                    {item.topic}
-                  </p>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">
-                    Milestone {item.index} • {item.level}
-                  </span>
-                </div>
-              </div>
-
-              <span
-                className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
-                  isDone
-                    ? "bg-emerald-100 text-emerald-700"
-                    : isActive
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-200/70 text-slate-500"
-                }`}
-              >
-                {isDone ? "Done" : isActive ? `${spoons}/3` : "Next"}
-              </span>
-            </div>
-          );
-        })}
+        {visibleItems.map((item) => (
+          <MilestoneVisualTile
+            key={item.id}
+            item={item}
+            track={track}
+            total={total}
+          />
+        ))}
       </div>
     </section>
   );
