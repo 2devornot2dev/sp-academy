@@ -172,17 +172,21 @@ export async function triggerMilestoneBossAndNextSpoon({
 
       const webhookUrl = `${BASE_WEBHOOK}/${systemTask.id}`;
 
-      const payload = buildBossPayload({
-        taskId: systemTask.id,
-        bossStageId: bossStage.id,
-        targetLanguage,
-        nativeLanguage,
-        milestoneIndex,
-        lessons: targetLessons,
-        bridges: targetBridges,
-        wordMatrix: combinedWordMatrix,
-        webhookUrl,
-      });
+      const payload = {
+        ...buildBossPayload({
+          taskId: systemTask.id,
+          bossStageId: bossStage.id,
+          targetLanguage,
+          nativeLanguage,
+          milestoneIndex,
+          lessons: targetLessons,
+          bridges: targetBridges,
+          wordMatrix: combinedWordMatrix,
+          webhookUrl,
+        }),
+        isHardMode: course.isHardMode,
+        levelBand: course.isHardMode ? "advanced" : "beginner",
+      };
 
       const body = JSON.stringify(payload);
       const sizeBytes = Buffer.byteLength(body);

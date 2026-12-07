@@ -20,7 +20,6 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-02-24.acacia",
 });
 
-// --- TYPE DEFINITIONS ---
 export interface InvokeEduBuilderPayload {
   userId: string;
   firstName: string;
@@ -38,7 +37,7 @@ export interface InvokeEduBuilderPayload {
   sessionId?: string;
 
   // Sprite fields
-  spriteSlug?: SpriteSlug
+  spriteSlug?: SpriteSlug;
   nativeVoiceId?: string;
   targetVoiceId?: string;
 
@@ -84,9 +83,6 @@ function normalizeGender(g?: string | null): "M" | "F" | "N" {
   return "N";
 }
 
-// ---------------------------------------------------------------------------
-// HELPER 1: Stripe Subscription Transfer / Claiming
-// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // HELPER 1: Stripe Subscription Transfer / Claiming
 // ---------------------------------------------------------------------------
@@ -231,7 +227,7 @@ async function resolveHistoricalContext(
   courseId: string,
   currentLessonId: string,
   payload: InvokeEduBuilderPayload,
-  isHardModeCourse: boolean
+  isHardModeCourse: boolean,
 ) {
   let previous_lessons: any[] = [];
   let yesterdayLanded: string[] = [];
@@ -241,16 +237,20 @@ async function resolveHistoricalContext(
   let resolvedGender = normalizeGender(payload.gender);
   let resolvedFirstName = payload.firstName;
 
+  // Match by userId + isHardMode: false (avoids "FRENCH" vs "fr-FR" mismatch)
   const standardCourse = isHardModeCourse
     ? await prisma.foundationCourse.findFirst({
         where: {
           userId: payload.userId,
-          targetLanguage: payload.targetLanguage,
           isHardMode: false,
         },
+        orderBy: { createdAt: "desc" },
         select: { id: true },
       })
     : null;
+
+  const unitStartOrder = (Math.ceil(payload.spoon / 3) - 1) * 3 + 1;
+  const unitEndOrder = Math.ceil(payload.spoon / 3) * 3;
 
   const standardUnitLessonsPromise =
     isHardModeCourse && standardCourse
@@ -258,8 +258,8 @@ async function resolveHistoricalContext(
           where: {
             foundationCourseId: standardCourse.id,
             orderIndex: {
-              gte: (Math.ceil(payload.spoon / 3) - 1) * 3 + 1,
-              lte: Math.ceil(payload.spoon / 3) * 3,
+              gte: unitStartOrder,
+              lte: unitEndOrder,
             },
             NOT: { lessonHandoff: { equals: Prisma.DbNull } },
           },
@@ -304,9 +304,16 @@ async function resolveHistoricalContext(
         .catch(() => null),
     ]);
 
-  const combinedRawLessons = [...standardUnitLessons, ...pastLessonsInThisCourse];
+  // Tag each lesson with `isHardMode` + `historyKey` so Hard Day 1 never collides with Standard Day 1
+  const combinedTaggedLessons = [
+    ...standardUnitLessons.map((l) => ({ lesson: l, isHardMode: false })),
+    ...pastLessonsInThisCourse.map((l) => ({
+      lesson: l,
+      isHardMode: isHardModeCourse,
+    })),
+  ];
 
-  previous_lessons = combinedRawLessons.map((l) => {
+  previous_lessons = combinedTaggedLessons.map(({ lesson: l, isHardMode }) => {
     const {
       wordAudio,
       wordLexicon,
@@ -323,14 +330,16 @@ async function resolveHistoricalContext(
     } = (l.lessonHandoff as Record<string, any>) || {};
     return {
       day: l.orderIndex,
+      isHardMode,
+      historyKey: `${isHardMode ? "hard" : "std"}-${l.orderIndex}`,
       theme: l.title || cleanHandoff.theme || "",
       ...cleanHandoff,
     };
   });
 
-  if (combinedRawLessons.length > 0) {
-    const lastHandoff = combinedRawLessons[combinedRawLessons.length - 1]
-      .lessonHandoff as any;
+  if (combinedTaggedLessons.length > 0) {
+    const lastHandoff = combinedTaggedLessons[combinedTaggedLessons.length - 1]
+      .lesson.lessonHandoff as any;
     if (lastHandoff) {
       yesterdayLanded =
         lastHandoff.taughtChunks ||
@@ -403,7 +412,7 @@ function buildSpritePayload(
   dbContext: LessonDbContext,
   normalizedPayload: InvokeEduBuilderPayload,
   resolvedLevelBand: string,
-  resolvedGoal: string
+  resolvedGoal: string,
 ) {
   return {
     spriteSlug: dbContext.spriteSlug || normalizedPayload.spriteSlug || "vox",
@@ -432,7 +441,7 @@ async function dispatchEduAndSpriteLambdas(
   dbContext: LessonDbContext,
   lambdaPayload: any,
   spriteSpoonPayload?: any,
-  spriteBridgePayload?: any
+  spriteBridgePayload?: any,
 ) {
   await prisma.systemTask
     .update({
@@ -440,7 +449,7 @@ async function dispatchEduAndSpriteLambdas(
       data: { payload: lambdaPayload as Prisma.InputJsonValue },
     })
     .catch((e) =>
-      console.warn("Could not save lambdaPayload to SystemTask:", e)
+      console.warn("Could not save lambdaPayload to SystemTask:", e),
     );
 
   const invocations: Promise<any>[] = [
@@ -449,7 +458,7 @@ async function dispatchEduAndSpriteLambdas(
         functionName: "spoon-edu-builder",
         payload: { body: JSON.stringify(lambdaPayload) },
         invocationType: "Event",
-      })
+      }),
     ),
   ];
 
@@ -467,8 +476,8 @@ async function dispatchEduAndSpriteLambdas(
           functionName: "spoon-sprite-builder",
           payload: { body: JSON.stringify(spriteSpoonPayload) },
           invocationType: "Event",
-        })
-      )
+        }),
+      ),
     );
   }
 
@@ -486,8 +495,8 @@ async function dispatchEduAndSpriteLambdas(
           functionName: "spoon-sprite-builder",
           payload: { body: JSON.stringify(spriteBridgePayload) },
           invocationType: "Event",
-        })
-      )
+        }),
+      ),
     );
   }
 
@@ -528,13 +537,12 @@ async function dispatchEduAndSpriteLambdas(
 // MAIN SERVER ACTION: invokeEduBuilder
 // ---------------------------------------------------------------------------
 export async function invokeEduBuilder(
-  payload: InvokeEduBuilderPayload
+  payload: InvokeEduBuilderPayload,
 ): Promise<InvokeEduBuilderResult> {
   if (payload.sessionId) {
     await claimSubscriptionForUser(payload.userId, payload.sessionId);
   }
 
-  // Tier & Monthly Quota Guardrails
   const entitlements = await getUserEntitlements(payload.userId);
 
   if (entitlements.isTrial && Number(payload.spoon) > 3) {
@@ -578,7 +586,7 @@ export async function invokeEduBuilder(
         update: {},
       })
       .catch((e) =>
-        console.warn("AccountSettings default upsert skipped:", e)
+        console.warn("AccountSettings default upsert skipped:", e),
       );
 
     await prisma.languageProfile
@@ -601,7 +609,7 @@ export async function invokeEduBuilder(
         } as any,
       })
       .catch((e) =>
-        console.warn("LanguageProfile levelBand upsert skipped:", e)
+        console.warn("LanguageProfile levelBand upsert skipped:", e),
       );
   }
 
@@ -639,7 +647,7 @@ export async function invokeEduBuilder(
       dbContext.courseId,
       dbContext.lessonId,
       normalizedPayload,
-      isHardModeCourse
+      isHardModeCourse,
     );
     previous_lessons = hist.previous_lessons;
     yesterdayLanded = hist.yesterdayLanded;
@@ -711,7 +719,7 @@ export async function invokeEduBuilder(
       dbContext,
       normalizedPayload,
       resolvedLevelBand,
-      resolvedGoal
+      resolvedGoal,
     );
   }
 
@@ -733,7 +741,7 @@ export async function invokeEduBuilder(
       dbContext,
       normalizedPayload,
       resolvedLevelBand,
-      resolvedGoal
+      resolvedGoal,
     );
   }
 
@@ -742,7 +750,7 @@ export async function invokeEduBuilder(
       dbContext,
       lambdaPayload,
       spriteSpoonPayload,
-      spriteBridgePayload
+      spriteBridgePayload,
     );
 
     return { ok: true, lessonId: dbContext.lessonId, taskId: dbContext.taskId };

@@ -529,14 +529,23 @@ Output ONLY a JSON object with 4 keys:
             level = normalizeLevel(rawBookLevel);
           }
 
-                    const rawPages = Array.isArray(edition?.pages) ? edition.pages : [];
+          const rawPages = Array.isArray(edition?.pages) ? edition.pages : [];
 
-          // Sign each image once, before mapping the pages
           const rawImageKeys = Array.isArray(dbBook.pageImageS3Keys)
             ? dbBook.pageImageS3Keys
             : [];
           const resolvedPageImageUrls = await Promise.all(
-            rawImageKeys.map((key) => getPresignedImageUrl(key, undefined)),
+            rawImageKeys.map(async (key) => {
+              if (!key) return null;
+              if (key.startsWith("http://") || key.startsWith("https://")) {
+                return key;
+              }
+              try {
+                return await getPresignedImageUrl(key);
+              } catch {
+                return null;
+              }
+            }),
           );
 
           const formattedPages = rawPages.map((p: any, idx: number) => {
@@ -582,69 +591,95 @@ Output ONLY a JSON object with 4 keys:
 
     const isBeginnerLevel = level === "ZERO" || level === "EASY";
 
+    // ========================================================================
+    // ALWAYS RESOLVE ACTIVE MILESTONE INDEX (Standard + Hard Mode, ALL Modes!)
+    // So completing ANY conversation mode (Focused, Book Talk, Custom, Debate)
+    // tags the right milestoneIndex to unlock the active Standard or Hard Boss.
+    // ========================================================================
     let currentMilestoneIndex = 1;
     const primaryPerSpoon: string[] = [];
     const speakablePhrases: string[] = [];
     const spoonThemes: string[] = [];
 
-    if (mode === "FOCUSED") {
-      try {
-        const activeCourse = await prisma.foundationCourse.findFirst({
-          where: { userId, isHardMode: false },
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            lessons: {
-              orderBy: { orderIndex: "asc" },
-              select: {
-                id: true,
-                orderIndex: true,
-                title: true,
-                completedAt: true,
-                lessonHandoff: true,
-                grammarContent: true,
-                visualContent: true,
-                freestyle: true,
-              },
-            },
-            foundationBridges: {
-              select: { bridgeIndex: true, passed: true },
-            },
-            foundationBossStages: {
-              orderBy: { milestoneIndex: "asc" },
-              select: { milestoneIndex: true, passed: true },
+    try {
+      const userCourses = await prisma.foundationCourse.findMany({
+        where: { userId },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          isHardMode: true,
+          lessons: {
+            orderBy: { orderIndex: "asc" },
+            select: {
+              id: true,
+              orderIndex: true,
+              title: true,
+              completedAt: true,
+              lessonHandoff: true,
+              grammarContent: true,
+              visualContent: true,
+              freestyle: true,
             },
           },
-        });
+          foundationBridges: {
+            select: { bridgeIndex: true, passed: true },
+          },
+          foundationBossStages: {
+            orderBy: { milestoneIndex: "asc" },
+            select: { milestoneIndex: true, passed: true },
+          },
+        },
+      });
 
-        if (activeCourse && activeCourse.lessons.length > 0) {
-          const bridgeByIndex = new Map(
-            activeCourse.foundationBridges.map((b) => [b.bridgeIndex, b]),
-          );
-          const bossByMilestone = new Map(
-            activeCourse.foundationBossStages.map((b) => [b.milestoneIndex, b]),
-          );
+      const hardCourseCandidate = userCourses.find((c) => c.isHardMode);
+      const standardCourseCandidate = userCourses.find((c) => !c.isHardMode);
 
-          let activeOrder =
-            activeCourse.lessons[activeCourse.lessons.length - 1].orderIndex;
+      const hardHasActiveBoss = Boolean(
+        hardCourseCandidate?.foundationBossStages.some((b) => !b.passed),
+      );
+      const standardHasActiveBoss = Boolean(
+        standardCourseCandidate?.foundationBossStages.some((b) => !b.passed),
+      );
 
-          for (const l of activeCourse.lessons) {
-            const bridge = bridgeByIndex.get(l.orderIndex);
-            if (!l.completedAt || !bridge || !bridge.passed) {
+      // Priority: Hard track if waiting on a Hard Boss (and Standard isn't), else Standard track if active, else Hard track
+      const activeCourse =
+        (hardHasActiveBoss && !standardHasActiveBoss
+          ? hardCourseCandidate
+          : standardCourseCandidate) ||
+        hardCourseCandidate ||
+        userCourses[0] ||
+        null;
+
+      if (activeCourse && activeCourse.lessons.length > 0) {
+        const bridgeByIndex = new Map(
+          activeCourse.foundationBridges.map((b) => [b.bridgeIndex, b]),
+        );
+        const bossByMilestone = new Map(
+          activeCourse.foundationBossStages.map((b) => [b.milestoneIndex, b]),
+        );
+
+        let activeOrder =
+          activeCourse.lessons[activeCourse.lessons.length - 1].orderIndex;
+
+        for (const l of activeCourse.lessons) {
+          const bridge = bridgeByIndex.get(l.orderIndex);
+          if (!l.completedAt || !bridge || !bridge.passed) {
+            activeOrder = l.orderIndex;
+            break;
+          }
+          if (l.orderIndex % 3 === 0) {
+            const boss = bossByMilestone.get(l.orderIndex / 3);
+            if (!boss || !boss.passed) {
               activeOrder = l.orderIndex;
               break;
             }
-            if (l.orderIndex % 3 === 0) {
-              const boss = bossByMilestone.get(l.orderIndex / 3);
-              if (!boss || !boss.passed) {
-                activeOrder = l.orderIndex;
-                break;
-              }
-            }
           }
+        }
 
-          currentMilestoneIndex = Math.ceil(activeOrder / 3);
+        currentMilestoneIndex = Math.ceil(activeOrder / 3);
 
+        // Extract Spoon chunks only when in FOCUSED mode
+        if (mode === "FOCUSED") {
           const startOrder = (currentMilestoneIndex - 1) * 3 + 1;
           const endOrder = currentMilestoneIndex * 3;
           const milestoneLessons = activeCourse.lessons.filter(
@@ -707,12 +742,12 @@ Output ONLY a JSON object with 4 keys:
             }
           }
         }
-      } catch (e) {
-        console.warn(
-          "[freestyle/create] Could not resolve milestone phrases:",
-          e,
-        );
       }
+    } catch (e) {
+      console.warn(
+        "[freestyle/create] Could not resolve active milestone:",
+        e,
+      );
     }
 
     const tutorConfig = getFreestyleTutor(voiceGender);

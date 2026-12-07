@@ -1,16 +1,26 @@
 // components/home/new-dashboard-page.tsx
 "use client";
 
-import { Flame } from "lucide-react";
+import { useState } from "react";
+import { Flame, Map as MapIcon } from "lucide-react";
 import ActivityFeed from "@/components/home/activity-feed";
 import type { HomeDashboardData } from "@/app/actions/get-home-dashboard";
+import type { CurriculumRoadmapData } from "@/lib/curriculum/get-curriculum-roadmap";
 import { SpriteHeader } from "./sprite-header";
 import { DashboardHeroCard } from "./dashboard-hero-card";
 import { HomeMatrixCard } from "./home-matrix-card";
+import { CurriculumRoadmapCard } from "../dashboard/curriculum-roadmap-card";
 
-export function NewDashboardPage({ data }: { data: HomeDashboardData }) {
+export function NewDashboardPage({
+  data,
+  roadmap = null,
+}: {
+  data: HomeDashboardData;
+  roadmap?: CurriculumRoadmapData | null;
+}) {
   const { user, languageCard, wordSuperlatives, sprite, upcoming } = data;
   const profile = user?.profile;
+  const [rightTab, setRightTab] = useState<"milestones" | "feed">("milestones");
 
   return (
     <div className="flex min-h-full flex-col bg-slate-100/80 font-sans text-slate-900 selection:bg-indigo-100 lg:h-dvh lg:overflow-hidden">
@@ -37,25 +47,55 @@ export function NewDashboardPage({ data }: { data: HomeDashboardData }) {
             />
           </div>
 
-          {/* RIGHT COLUMN: 3D SPOON FEED CARD */}
+          {/* RIGHT COLUMN: 2-TAB PANEL (Milestones Roadmap | Live Spoon Feed) */}
           <div className="flex min-h-0 flex-col lg:col-span-4">
-            <div className="flex h-[480px] sm:h-[540px] lg:h-full lg:min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-4 sm:p-5 shadow-sm">
-              <div className="mb-3 flex shrink-0 items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-base font-black text-slate-900">
-                    Spoon Feed
-                  </h3>
-                  <p className="text-[11px] font-semibold text-slate-400">
-                    Live Boss Crowns, mastered Spoons &amp; wins
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-xl border-b-2 border-emerald-600 bg-emerald-500 px-2.5 py-1 text-[10px] font-black text-white shadow-2xs">
-                  <Flame className="h-3 w-3 fill-amber-300 text-amber-300" />
-                  Live
-                </span>
+            <div className="flex h-[520px] sm:h-[560px] lg:h-full lg:min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-4 sm:p-5 shadow-sm">
+              {/* Top 2-Tab Switcher */}
+              <div className="mb-3 grid shrink-0 grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setRightTab("milestones")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
+                    rightTab === "milestones"
+                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  <MapIcon className="h-3.5 w-3.5" />
+                  <span>Milestones</span>
+                  {roadmap && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.2 text-[10px] font-black ${
+                        rightTab === "milestones"
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      {roadmap.standardCompletedCount}/{roadmap.totalMilestones}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRightTab("feed")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
+                    rightTab === "feed"
+                      ? "border-b-2 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-2xs"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>Spoon Feed</span>
+                </button>
               </div>
 
-              <ActivityFeed profile={profile} />
+              {/* Active Tab Content */}
+              {rightTab === "milestones" ? (
+                <CurriculumRoadmapCard roadmap={roadmap} variant="sidebar" />
+              ) : (
+                <ActivityFeed profile={profile} />
+              )}
             </div>
           </div>
         </div>

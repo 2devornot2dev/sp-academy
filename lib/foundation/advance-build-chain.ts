@@ -6,6 +6,9 @@ import { toLanguageCode } from "@/lib/languages";
 import { invokeEduBuilder } from "@/app/actions/invoke-edu-builder";
 import { triggerMilestoneBossAndNextSpoon } from "@/lib/foundation/trigger-milestone-boss";
 
+// Standard curriculum has 22–23 modules (66–69 Spoons)
+const MAX_STANDARD_MILESTONES = 23;
+
 export async function advanceMilestoneBuildChain({
   courseId,
   completedSpoonNumber,
@@ -149,12 +152,42 @@ export async function startNextMilestoneDaisyChain({
       return;
     }
 
-    // Do NOT auto-trigger the next spoon if Standard Track reached Milestone 10 (Spoon 30)
-    if (!course.isHardMode && currentMilestoneIndex === 10) {
+    // Cap at the end of the 23-unit curriculum (~69 Spoons)
+    if (currentMilestoneIndex >= MAX_STANDARD_MILESTONES) {
+      console.log(
+        `🏁 [DaisyChain] Course ${courseId} (hard=${course.isHardMode}) reached final Milestone ${currentMilestoneIndex}.`,
+      );
       return;
     }
 
     const nextSpoonNumber = currentMilestoneIndex * 3 + 1;
+
+    // In Hard Mode, do not build a new Hard Mode unit unless the user has at least reached that unit in Standard Mode
+    if (course.isHardMode) {
+      const standardCourse = await prisma.foundationCourse.findFirst({
+        where: { userId: course.userId, isHardMode: false },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (standardCourse) {
+        const standardMirrorLesson = await prisma.foundationLesson.findUnique({
+          where: {
+            foundationCourseId_orderIndex: {
+              foundationCourseId: standardCourse.id,
+              orderIndex: nextSpoonNumber,
+            },
+          },
+          select: { id: true, completedAt: true },
+        });
+        if (!standardMirrorLesson?.completedAt) {
+          console.log(
+            `⏸️ [HardMode] Waiting to build Hard Spoon ${nextSpoonNumber} until Standard Spoon ${nextSpoonNumber} is completed.`,
+          );
+          return;
+        }
+      }
+    }
+
     const existingNextSpoon = await prisma.foundationLesson.findUnique({
       where: {
         foundationCourseId_orderIndex: {
@@ -201,9 +234,9 @@ export async function activateHardModeTrack(
     let hardCourse = await prisma.foundationCourse.findFirst({
       where: {
         userId,
-        targetLanguage: standardCourse.targetLanguage,
         isHardMode: true,
       },
+      orderBy: { createdAt: "desc" },
       include: { lessons: { select: { id: true, orderIndex: true } } },
     });
 
@@ -218,7 +251,7 @@ export async function activateHardModeTrack(
           nativeLanguage: standardCourse.nativeLanguage,
           targetLanguage: standardCourse.targetLanguage,
           isHardMode: true,
-          cacheKey: `${standardCourse.cacheKey}:hard`, // see note
+          cacheKey: `${standardCourse.cacheKey}:hard`,
         },
         include: { lessons: { select: { id: true, orderIndex: true } } },
       });
@@ -229,7 +262,7 @@ export async function activateHardModeTrack(
       firstName: standardCourse.user?.firstName || "Learner",
       gender: standardCourse.user?.gender || "N",
       foundationCourseId: hardCourse.id,
-      spoon: 1, // Starts at 1!
+      spoon: 1,
       nativeLanguage: toLanguageCode(standardCourse.nativeLanguage),
       targetLanguage: toLanguageCode(standardCourse.targetLanguage),
       levelBand: "unspecified",

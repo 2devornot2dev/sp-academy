@@ -9,7 +9,8 @@ import { GraduationTaskMetadataSchema } from "@/lib/graduation/schemas";
 import { SystemTaskType } from "@prisma/client";
 
 const GRADUATION_LAMBDA = "spoon-milestone-graduation";
-const BASE_WEBHOOK = "https://spoonacademy.com/api/webhooks/system-tasks"
+const BASE_WEBHOOK = "https://spoonacademy.com/api/webhooks/system-tasks";
+const MAX_CURRICULUM_MILESTONES = 23;
 
 export async function generateMilestoneGraduation({
   userId,
@@ -93,6 +94,31 @@ export async function generateMilestoneGraduation({
     return { ok: false, skipped: true };
   }
 
+  const isFinalMilestone = milestoneIndex >= MAX_CURRICULUM_MILESTONES;
+  const unlocksHardMode = !course.isHardMode && milestoneIndex === 10;
+
+  // Check if Hard Mode has caught up to the user's completed Standard Track units
+  let hardModeCaughtUp = false;
+  if (course.isHardMode && !isFinalMilestone) {
+    const standardCourse = await prisma.foundationCourse.findFirst({
+      where: { userId, isHardMode: false },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+    if (standardCourse) {
+      const nextStandardSpoon = await prisma.foundationLesson.findUnique({
+        where: {
+          foundationCourseId_orderIndex: {
+            foundationCourseId: standardCourse.id,
+            orderIndex: milestoneIndex * 3 + 1,
+          },
+        },
+        select: { completedAt: true },
+      });
+      hardModeCaughtUp = !nextStandardSpoon?.completedAt;
+    }
+  }
+
   const targetLanguage = toLanguageCode(course.targetLanguage);
   const nativeLanguage = toLanguageCode(course.nativeLanguage);
 
@@ -124,7 +150,6 @@ export async function generateMilestoneGraduation({
     };
   });
 
-  // Full-circle callback: prefer Spoon 1's location image, falling back to Spoon 2 or 3
   const anchorSceneImageS3Key =
     mappedLessons.find((l) => Boolean(l.visualImageS3Key))?.visualImageS3Key ||
     null;
@@ -160,7 +185,7 @@ export async function generateMilestoneGraduation({
   });
 
   const lambdaPayload = {
-    taskId: "", // populated after SystemTask creation
+    taskId: "",
     graduationId: graduation.id,
     userId,
     courseId,
@@ -170,6 +195,9 @@ export async function generateMilestoneGraduation({
     nativeLanguage,
     targetLanguage,
     isHardMode: course.isHardMode,
+    isFinalMilestone,
+    unlocksHardMode,
+    hardModeCaughtUp,
     spriteSlug,
     spriteName,
     persona: spriteProfile?.sprite.persona || "",
@@ -203,7 +231,7 @@ export async function generateMilestoneGraduation({
     );
 
     console.log(
-      `🎓 Triggered Milestone ${milestoneIndex} Graduation for course ${courseId} (task=${systemTask.id})`,
+      `🎓 Triggered Milestone ${milestoneIndex} Graduation (hard=${course.isHardMode}, final=${isFinalMilestone}) for course ${courseId} (task=${systemTask.id})`,
     );
 
     return { ok: true, graduationId: graduation.id, taskId: systemTask.id };

@@ -14,6 +14,9 @@ import {
   Clock,
   Crown,
   Lock,
+  Flame,
+  Shield,
+  Trophy,
 } from "lucide-react";
 import type {
   LearningPath,
@@ -50,6 +53,9 @@ type PrimaryHeroCardProps = {
   getLessonHref: (id: string) => string;
   getBossHref?: (bossId: string, lessonId: string) => string;
   displayTitles?: Map<string, string>;
+  isHardView?: boolean;
+  hardModeUnlocked?: boolean;
+  onSwitchTrack?: (track: "STANDARD" | "HARD") => void;
 };
 
 export function PrimaryHeroCard({
@@ -63,6 +69,9 @@ export function PrimaryHeroCard({
   getLessonHref,
   getBossHref,
   displayTitles,
+  isHardView = false,
+  hardModeUnlocked = false,
+  onSwitchTrack,
 }: PrimaryHeroCardProps) {
   if (!path) {
     return (
@@ -81,7 +90,7 @@ export function PrimaryHeroCard({
   }
 
   // =========================================================================
-  // 1. WAITING ON GENERATION (Color-matched: Blue / Amber / Purple)
+  // 1. WAITING ON GENERATION
   // =========================================================================
   if (waitingOnSpoon || waitingOnVocab || waitingOnBoss) {
     const spoonNum =
@@ -90,17 +99,23 @@ export function PrimaryHeroCard({
       bossDue?.orderIndex ??
       1;
 
+    const spoonPrefix = isHardView ? "Hard Spoon" : "Spoon";
+    const bridgePrefix = isHardView ? "Hard Vocab Bridge" : "Vocab Bridge";
+    const bossPrefix = isHardView ? "Hard Boss Arena" : "Boss Arena";
+
     const waitingSpoonTitle = nextLesson
       ? displayTitles?.get(nextLesson.id) ||
         nextLesson.title ||
-        `Spoon ${spoonNum}`
-      : `Spoon ${spoonNum}`;
+        `${spoonPrefix} ${spoonNum}`
+      : `${spoonPrefix} ${spoonNum}`;
 
     const waitingGradient = waitingOnBoss
       ? "border-purple-950/40 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-700 shadow-[0_12px_30px_rgba(147,51,234,0.3),inset_0_2px_0_rgba(255,255,255,0.3)]"
       : waitingOnVocab
         ? "border-orange-950/40 bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 shadow-[0_12px_30px_rgba(234,88,12,0.3),inset_0_2px_0_rgba(255,255,255,0.3)]"
-        : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]";
+        : isHardView
+          ? "border-rose-950/50 bg-gradient-to-br from-rose-600 via-red-700 to-slate-900 shadow-[0_12px_30px_rgba(225,29,72,0.32),inset_0_2px_0_rgba(255,255,255,0.25)]"
+          : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]";
 
     return (
       <div
@@ -118,16 +133,16 @@ export function PrimaryHeroCard({
             {waitingOnSpoon
               ? `Crafting ${waitingSpoonTitle}`
               : waitingOnBoss
-                ? "Building Boss Arena"
-                : `Building Vocab Bridge ${spoonNum}`}
+                ? `Building ${bossPrefix}`
+                : `Building ${bridgePrefix} ${spoonNum}`}
           </div>
 
           <h3 className="mt-4 text-xl font-black tracking-tight text-white drop-shadow-xs sm:text-3xl">
             {waitingOnSpoon
               ? `Personalizing ${waitingSpoonTitle} for you...`
               : waitingOnBoss
-                ? "Designing Your Boss Stage Scenario..."
-                : "Synthesizing Your Vocab Bridge..."}
+                ? `Designing Your ${bossPrefix} Scenario...`
+                : `Synthesizing Your ${bridgePrefix}...`}
           </h3>
 
           <p className="mt-2 max-w-xl text-xs sm:text-sm font-medium leading-relaxed text-white/90">
@@ -168,12 +183,12 @@ export function PrimaryHeroCard({
     const bossName =
       boss?.name ||
       scenario?.title ||
-      `Milestone ${milestoneNum}: AI Conversation Checkpoint`;
+      `${isHardView ? "Hard Mode " : ""}Milestone ${milestoneNum}: AI Conversation Checkpoint`;
 
     const bossPersona =
       boss?.persona ||
       scenario?.description ||
-      `Put Spoons ${startSpoon}–${bossDue.orderIndex} to the test to unlock the next unit.`;
+      `Put ${isHardView ? "Hard " : ""}Spoons ${startSpoon}–${bossDue.orderIndex} to the test to unlock the next unit.`;
 
     const bossHref = getBossHref
       ? getBossHref(bossStage.id, bossDue.id)
@@ -226,7 +241,7 @@ export function PrimaryHeroCard({
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide uppercase backdrop-blur-md ${BOSS_THEME.badge}`}
             >
               <Crown className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-              Milestone {milestoneNum} Boss Stage
+              {isHardView ? "🔥 Hard " : ""}Milestone {milestoneNum} Boss Stage
             </span>
 
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-white backdrop-blur-md">
@@ -279,7 +294,7 @@ export function PrimaryHeroCard({
               <span
                 className={`text-[11px] sm:text-xs font-black tracking-wider uppercase ${BOSS_THEME.accentText}`}
               >
-                Milestone Challenger
+                {isHardView ? "Hard Mode Challenger" : "Milestone Challenger"}
               </span>
               <h2 className="text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-3xl">
                 {bossName}
@@ -350,8 +365,8 @@ export function PrimaryHeroCard({
   if (vocabDue?.bridge) {
     const isMilestoneLesson = vocabDue.orderIndex % 3 === 0;
     const unlockTargetText = isMilestoneLesson
-      ? `Milestone ${vocabDue.orderIndex / 3} Boss Stage`
-      : `Spoon ${vocabDue.orderIndex + 1}`;
+      ? `${isHardView ? "Hard " : ""}Milestone ${vocabDue.orderIndex / 3} Boss Stage`
+      : `${isHardView ? "Hard " : ""}Spoon ${vocabDue.orderIndex + 1}`;
 
     const words =
       (vocabDue.bridge.vocabMoment as Array<{
@@ -362,7 +377,7 @@ export function PrimaryHeroCard({
     const bridgeTitle =
       displayTitles?.get(vocabDue.id) ||
       vocabDue.title ||
-      `Spoon ${vocabDue.orderIndex}`;
+      `${isHardView ? "Hard " : ""}Spoon ${vocabDue.orderIndex}`;
 
     return (
       <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-orange-950/40 bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 text-white shadow-[0_12px_30px_rgba(234,88,12,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
@@ -378,7 +393,6 @@ export function PrimaryHeroCard({
               alt={vocabDue.title ?? "Vocab Image"}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            {/* Warm amber tint: stronger on mobile for text contrast, subtle on md+ */}
             <div className="absolute inset-0 bg-gradient-to-r from-amber-800/80 via-orange-700/50 to-orange-700/15 md:from-amber-700/35 md:via-orange-700/15 md:to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-t from-amber-950/50 via-transparent to-transparent" />
           </div>
@@ -389,7 +403,8 @@ export function PrimaryHeroCard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-amber-100 uppercase backdrop-blur-md">
                 <Zap className="h-3.5 w-3.5 fill-amber-200 text-amber-200" />
-                Vocab Bridge {vocabDue.orderIndex} Ready
+                {isHardView ? "🔥 Hard " : ""}Vocab Bridge {vocabDue.orderIndex}{" "}
+                Ready
               </span>
 
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
@@ -403,7 +418,8 @@ export function PrimaryHeroCard({
 
             <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-amber-50">
               Lock in the {vocabWordCount(vocabDue.bridge.vocabMoment)} core
-              scene expressions from Spoon {vocabDue.orderIndex} to unlock{" "}
+              scene expressions from {isHardView ? "Hard " : ""}Spoon{" "}
+              {vocabDue.orderIndex} to unlock{" "}
               <span className="font-black text-amber-200">
                 {unlockTargetText}
               </span>
@@ -440,7 +456,9 @@ export function PrimaryHeroCard({
               href={`/foundation/vocab/${vocabDue.bridge.id}`}
               className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-amber-900 bg-gradient-to-b from-amber-200 via-amber-300 to-yellow-400 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-amber-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
             >
-              <span>Start Bridge {vocabDue.orderIndex}</span>
+              <span>
+                Start {isHardView ? "Hard " : ""}Bridge {vocabDue.orderIndex}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -450,20 +468,36 @@ export function PrimaryHeroCard({
   }
 
   // =========================================================================
-  // 4. NEXT SPOON READY (Blue Gradient)
+  // 4. NEXT SPOON READY (Blue for Standard, Crimson/Fire for Hard Mode)
   // =========================================================================
   if (nextLesson) {
     const milestoneNum = Math.ceil(nextLesson.orderIndex / 3);
     const stepInMilestone = ((nextLesson.orderIndex - 1) % 3) + 1;
+    const romanHardPart =
+      stepInMilestone === 1 ? "IV" : stepInMilestone === 2 ? "V" : "VI";
     const titleToDisplay =
       displayTitles?.get(nextLesson.id) ||
       nextLesson.title ||
-      `Spoon ${nextLesson.orderIndex}`;
+      `${isHardView ? "Hard Spoon" : "Spoon"} ${nextLesson.orderIndex}`;
 
     return (
-      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]">
-        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-sky-300/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-cyan-400/25 blur-3xl" />
+      <div
+        className={`group relative overflow-hidden rounded-3xl border-b-[6px] text-white ${
+          isHardView
+            ? "border-rose-950/50 bg-gradient-to-br from-rose-600 via-red-700 to-slate-900 shadow-[0_12px_30px_rgba(225,29,72,0.35),inset_0_2px_0_rgba(255,255,255,0.28)]"
+            : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]"
+        }`}
+      >
+        <div
+          className={`pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full blur-3xl ${
+            isHardView ? "bg-amber-400/25" : "bg-sky-300/30"
+          }`}
+        />
+        <div
+          className={`pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full blur-3xl ${
+            isHardView ? "bg-rose-400/25" : "bg-cyan-400/25"
+          }`}
+        />
 
         {nextLesson.imageUrl && (
           <div
@@ -474,9 +508,14 @@ export function PrimaryHeroCard({
               alt={nextLesson.imageAlt ?? "Spoon Image"}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            {/* Cool blue tint: stronger on mobile for text contrast, subtle on md+ */}
-            <div className="absolute inset-0 bg-gradient-to-r from-blue-700/75 via-blue-700/45 to-blue-700/10 md:from-blue-700/30 md:via-blue-700/10 md:to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-blue-950/45 via-transparent to-transparent" />
+            <div
+              className={`absolute inset-0 bg-gradient-to-r ${
+                isHardView
+                  ? "from-rose-950/80 via-red-900/50 to-transparent md:from-rose-900/40 md:via-red-900/15"
+                  : "from-blue-700/75 via-blue-700/45 to-blue-700/10 md:from-blue-700/30 md:via-blue-700/10 md:to-transparent"
+              }`}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
           </div>
         )}
 
@@ -484,8 +523,14 @@ export function PrimaryHeroCard({
           <div className="max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-white uppercase backdrop-blur-md">
-                <span className="h-2 w-2 animate-ping rounded-full bg-emerald-300" />
-                Spoon {nextLesson.orderIndex} Ready
+                {isHardView ? (
+                  <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                ) : (
+                  <span className="h-2 w-2 animate-ping rounded-full bg-emerald-300" />
+                )}
+                {isHardView
+                  ? `Hard Spoon ${nextLesson.orderIndex} Ready`
+                  : `Spoon ${nextLesson.orderIndex} Ready`}
               </span>
 
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
@@ -495,16 +540,20 @@ export function PrimaryHeroCard({
 
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-amber-200 backdrop-blur-md">
                 <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                Unit {milestoneNum} • Part {stepInMilestone} of 3
+                {isHardView
+                  ? `Unit ${milestoneNum} • Hard Part ${romanHardPart}`
+                  : `Unit ${milestoneNum} • Part ${stepInMilestone} of 3`}
               </span>
             </div>
 
             <h2 className="mt-4 sm:mt-5 text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
-              Spoon {nextLesson.orderIndex}: {titleToDisplay}
+              {isHardView ? "Hard Spoon" : "Spoon"} {nextLesson.orderIndex}:{" "}
+              {titleToDisplay}
             </h2>
-            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-sky-100">
-              Master essential speech patterns, native pronunciation, and
-              interactive listening drills in this bite-sized audio lesson.
+            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-white/90">
+              {isHardView
+                ? "Tackle longer multi-clause sentences, phrase chunking, and faster native audio in Hard Mode."
+                : "Master essential speech patterns, native pronunciation, and interactive listening drills in this bite-sized audio lesson."}
             </p>
           </div>
 
@@ -523,9 +572,16 @@ export function PrimaryHeroCard({
 
             <Link
               href={getLessonHref(nextLesson.id)}
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-300 via-emerald-400 to-teal-500 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-emerald-500/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+              className={`inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${
+                isHardView
+                  ? "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/25"
+                  : "border-emerald-800 bg-gradient-to-b from-emerald-300 via-emerald-400 to-teal-500 text-slate-950 shadow-emerald-500/25"
+              }`}
             >
-              <span>Start Spoon {nextLesson.orderIndex}</span>
+              <span>
+                Start {isHardView ? "Hard Spoon" : "Spoon"}{" "}
+                {nextLesson.orderIndex}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -534,14 +590,86 @@ export function PrimaryHeroCard({
     );
   }
 
+  // =========================================================================
+  // 5. END-OF-TRACK STATES (`currentFocus === null`)
+  // =========================================================================
+  if (isHardView) {
+    return (
+      <div className="relative overflow-hidden rounded-3xl border-2 border-b-[6px] border-rose-500/40 bg-gradient-to-br from-slate-950 via-rose-950/60 to-slate-900 p-6 text-white shadow-xl sm:p-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-[11px] font-black tracking-wider text-amber-300 uppercase">
+              <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+              Hard Mode Caught Up
+            </span>
+            <h3 className="text-xl font-black tracking-tight text-white sm:text-2xl">
+              You&apos;ve conquered every unlocked Hard Mode unit! 🔥
+            </h3>
+            <p className="max-w-xl text-xs font-medium leading-relaxed text-slate-300 sm:text-sm">
+              Complete your next unit on the Standard Track to mirror and unlock
+              more Hard Mode (Parts IV–VI) Spoons, or jump into a live 3-minute
+              AI voice session.
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap gap-2.5">
+            {onSwitchTrack && (
+              <button
+                type="button"
+                onClick={() => onSwitchTrack("STANDARD")}
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-3.5 text-xs font-black text-white shadow-lg transition hover:-translate-y-0.5 hover:brightness-105 sm:text-sm"
+              >
+                <Shield className="h-4 w-4" />
+                <span>Back to Standard Track</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-6 sm:p-7 shadow-sm">
-      <h3 className="text-xl sm:text-2xl font-black text-slate-900">
-        All caught up! 🎉
-      </h3>
-      <p className="mt-1 text-sm font-medium text-slate-500">
-        You&apos;ve completed every available spoon on this track.
-      </p>
+    <div className="relative overflow-hidden rounded-3xl border-2 border-b-[6px] border-emerald-300 bg-gradient-to-br from-emerald-500 via-teal-600 to-blue-700 p-6 text-white shadow-xl sm:p-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] font-black tracking-wider text-amber-200 uppercase backdrop-blur-md">
+            <Trophy className="h-3.5 w-3.5 text-amber-300" />
+            Standard Track Complete
+          </span>
+          <h3 className="text-xl font-black tracking-tight text-white sm:text-3xl">
+            You finished the entire Standard Course! 🏆
+          </h3>
+          <p className="max-w-xl text-xs font-medium leading-relaxed text-emerald-50 sm:text-sm">
+            {hardModeUnlocked
+              ? "Ready to push to intermediate & fluent speed? Enter Hard Mode to revisit every unit for Parts IV, V, and VI!"
+              : "Keep sharpening your speaking fluency in the 3-Min AI Conversation Arena and Interactive Books."}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap gap-2.5">
+          {hardModeUnlocked && onSwitchTrack ? (
+            <button
+              type="button"
+              onClick={() => onSwitchTrack("HARD")}
+              className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-red-950 bg-gradient-to-r from-rose-500 via-red-600 to-amber-500 px-6 py-3.5 text-xs font-black text-white shadow-xl transition hover:-translate-y-0.5 hover:brightness-110 sm:text-sm"
+            >
+              <Flame className="h-4 w-4 fill-amber-300 text-amber-300" />
+              <span>Enter Hard Mode</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <Link
+              href="/conversation"
+              className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-6 py-3.5 text-xs font-black text-slate-950 shadow-xl transition hover:-translate-y-0.5 sm:text-sm"
+            >
+              <Mic className="h-4 w-4" />
+              <span>Start 3-Min AI Chat</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

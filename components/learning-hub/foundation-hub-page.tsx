@@ -404,6 +404,9 @@ export default function FoundationHubPage({
                   getLessonHref={getLessonHref}
                   getBossHref={getBossHref}
                   displayTitles={displayTitles}
+                  isHardView={isHardView}
+                  hardModeUnlocked={hardModeUnlocked}
+                  onSwitchTrack={setActiveTrack}
                 />
 
                 {/* WHILE BAKING ACTION BAR */}
@@ -518,7 +521,9 @@ export default function FoundationHubPage({
             </div>
 
             {path && (
-              <div className={mobileTab === "path" ? "block" : "hidden lg:block"}>
+              <div
+                className={mobileTab === "path" ? "block" : "hidden lg:block"}
+              >
                 <LearningPathMiniCards
                   data={path}
                   displayTitles={displayTitles}
@@ -549,9 +554,7 @@ export default function FoundationHubPage({
             </div>
 
             <div
-              className={
-                mobileTab === "history" ? "block" : "hidden lg:block"
-              }
+              className={mobileTab === "history" ? "block" : "hidden lg:block"}
             >
               <PastActivitySlimList
                 courseId={courseId}
