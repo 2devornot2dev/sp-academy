@@ -3,7 +3,6 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
@@ -20,6 +19,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { updateAccountSettings } from "@/lib/actions";
+import { authClient } from "@/lib/auth-client"; // adjust to your Better Auth client path
 
 const QUICK_AVATAR_PROMPTS = [
   "3D animated traveler sipping espresso at a cozy Parisian café, warm lighting",
@@ -43,11 +43,14 @@ export function AvatarStudioCard({
   initialGenerationsRemaining = 5,
 }: AvatarStudioCardProps) {
   const router = useRouter();
-  const { user: clerkUser } = useUser();
+  const { data: session } = authClient.useSession();
 
-  const googleOrClerkUrl = clerkUser?.imageUrl || null;
-  const isUsingCustomAvatar =
-    Boolean(imageUrl) && imageUrl !== googleOrClerkUrl;
+  // user.image holds the Google photo; custom avatars live in user.avatarUrl
+  const sessionImage = session?.user?.image;
+  const googleImageUrl = sessionImage?.includes("googleusercontent.com")
+    ? sessionImage
+    : null;
+  const isUsingCustomAvatar = Boolean(imageUrl) && imageUrl !== googleImageUrl;
 
   const [generationsRemaining, setGenerationsRemaining] = useState(
     initialGenerationsRemaining,
@@ -70,9 +73,11 @@ export function AvatarStudioCard({
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Image must be under 5MB.");
+      e.target.value = "";
       return;
     }
 
+    const previousImageUrl = imageUrl;
     const localPreview = URL.createObjectURL(file);
     setImageUrl(localPreview);
     setAvatarImgBroken(false);
@@ -91,20 +96,20 @@ export function AvatarStudioCard({
       if (!res.ok) throw new Error(data.error || "Failed to upload image");
 
       const dbVal = data.s3Key || data.key || data.url || data.imageUrl;
+      if (!dbVal) throw new Error("Upload returned no image");
       const displayUrl =
         data.presignedUrl || data.url || data.imageUrl || localPreview;
 
+      await updateAccountSettings(userId, { avatarUrl: dbVal });
+
       setImageUrl(displayUrl);
       setSavedAvatarKeyOrUrl(dbVal);
-      await updateAccountSettings(userId, {
-        image: dbVal || null,
-        avatarUrl: dbVal || null,
-      });
-
-      toast.success("Profile picture updated!");
+      setAiImageUrl(null);
       setUnsavedAvatar(false);
+      toast.success("Profile picture updated!");
       router.refresh();
     } catch (err) {
+      setImageUrl(previousImageUrl);
       toast.error(
         err instanceof Error ? err.message : "Failed to upload image.",
       );
@@ -115,16 +120,14 @@ export function AvatarStudioCard({
   };
 
   const handleResetToGoogleAvatar = async () => {
-    if (!googleOrClerkUrl || isResettingGoogle) return;
+    if (!googleImageUrl || isResettingGoogle) return;
     setIsResettingGoogle(true);
     try {
-      await updateAccountSettings(userId, {
-        image: googleOrClerkUrl,
-        avatarUrl: googleOrClerkUrl,
-      });
-      setImageUrl(googleOrClerkUrl);
-      setSavedAvatarKeyOrUrl(googleOrClerkUrl);
+      await updateAccountSettings(userId, { avatarUrl: null });
+      setImageUrl(googleImageUrl);
+      setSavedAvatarKeyOrUrl(null);
       setAvatarImgBroken(false);
+      setAiImageUrl(null);
       setUnsavedAvatar(false);
       toast.success("Reverted to your Google profile picture!");
       router.refresh();
@@ -196,10 +199,7 @@ export function AvatarStudioCard({
       const dbVal = data.s3Key || data.key || data.url || aiImageUrl;
       const displayUrl = data.presignedUrl || data.url || aiImageUrl;
 
-      await updateAccountSettings(userId, {
-        image: dbVal,
-        avatarUrl: dbVal,
-      });
+      await updateAccountSettings(userId, { avatarUrl: dbVal });
 
       setImageUrl(displayUrl);
       setSavedAvatarKeyOrUrl(dbVal);
@@ -249,6 +249,7 @@ export function AvatarStudioCard({
               <img
                 src={imageUrl}
                 alt="Profile Avatar"
+                referrerPolicy="no-referrer"
                 onError={() => setAvatarImgBroken(true)}
                 className="h-full w-full rounded-full object-cover"
               />
@@ -291,8 +292,8 @@ export function AvatarStudioCard({
               )}
             </Label>
 
-            {/* Revert to Google / Clerk OAuth Avatar */}
-            {googleOrClerkUrl && isUsingCustomAvatar && (
+            {/* Revert to Google avatar */}
+            {googleImageUrl && isUsingCustomAvatar && (
               <button
                 type="button"
                 onClick={handleResetToGoogleAvatar}
