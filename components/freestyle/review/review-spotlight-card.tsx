@@ -3,18 +3,24 @@
 
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
   Clock,
+  Compass,
   Crown,
   Dumbbell,
   Flame,
   Loader2,
+  Sparkles,
+  Swords,
+  Wrench,
+  type LucideIcon,
 } from "lucide-react";
 import type { UserReviewListItem } from "@/app/actions/get-user-reviews";
 import { getAlphaGrade } from "@/lib/freestyle/grades";
+import { getFreestyleTutor } from "@/lib/freestyle/tutors";
+import { Reveal } from "@/components/ui/misc/reveal";
 
 export const MODE_LABELS: Record<string, string> = {
   ALL: "All Modes",
@@ -27,11 +33,15 @@ export const MODE_LABELS: Record<string, string> = {
 
 export interface ModeThemeConfig {
   label: string;
+  Icon: LucideIcon;
   pillActive: string;
   badge: string;
   cardBorder: string;
   topRibbon: string;
   topWash: string;
+  watermarkCls: string;
+  tutorCardCls: string;
+  tutorBadgeCls: string;
   bottomScorecard: string;
   clockIcon: string;
 }
@@ -39,13 +49,18 @@ export interface ModeThemeConfig {
 export const MODE_THEMES: Record<string, ModeThemeConfig> = {
   ALL: {
     label: "All Modes",
+    Icon: Compass,
     pillActive:
       "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs",
     badge:
       "border-b-2 border-blue-800 bg-gradient-to-r from-sky-500 to-blue-600 text-white",
-    cardBorder: "border-sky-300 border-b-blue-400",
+    cardBorder: "border-sky-300 border-b-blue-500",
     topRibbon: "bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-600",
-    topWash: "bg-gradient-to-b from-sky-50/75 via-white to-white",
+    topWash: "bg-gradient-to-br from-sky-100/75 via-white to-indigo-50/50",
+    watermarkCls: "text-sky-200/80",
+    tutorCardCls:
+      "border-sky-200/90 bg-gradient-to-r from-white/95 via-sky-50/80 to-white",
+    tutorBadgeCls: "bg-sky-100 text-sky-800",
     bottomScorecard:
       "border-t-2 border-blue-950 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950",
     clockIcon: "text-blue-500",
@@ -53,13 +68,18 @@ export const MODE_THEMES: Record<string, ModeThemeConfig> = {
   // 1. Primary Blue / Sky
   FOCUSED: {
     label: "Spoon Focus",
+    Icon: Compass,
     pillActive:
       "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs",
     badge:
       "border-b-2 border-blue-800 bg-gradient-to-r from-sky-400 to-blue-600 text-white shadow-2xs",
     cardBorder: "border-sky-300 border-b-blue-500",
     topRibbon: "bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-600",
-    topWash: "bg-gradient-to-b from-sky-50/80 via-white to-white",
+    topWash: "bg-gradient-to-br from-sky-100/75 via-white to-blue-50/50",
+    watermarkCls: "text-sky-200",
+    tutorCardCls:
+      "border-sky-200/90 bg-gradient-to-r from-white/95 via-sky-50/80 to-white",
+    tutorBadgeCls: "bg-sky-100 text-sky-800",
     bottomScorecard:
       "border-t-2 border-blue-950 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950",
     clockIcon: "text-blue-500",
@@ -67,13 +87,18 @@ export const MODE_THEMES: Record<string, ModeThemeConfig> = {
   // 2. Accent Purple / Violet
   BOOK: {
     label: "Book Talk",
+    Icon: BookOpen,
     pillActive:
       "border-b-2 border-purple-900 bg-gradient-to-b from-violet-500 to-purple-700 text-white shadow-2xs",
     badge:
       "border-b-2 border-purple-900 bg-gradient-to-r from-violet-500 to-purple-700 text-white shadow-2xs",
     cardBorder: "border-purple-300 border-b-purple-500",
     topRibbon: "bg-gradient-to-r from-violet-400 via-purple-500 to-fuchsia-600",
-    topWash: "bg-gradient-to-b from-purple-50/80 via-white to-white",
+    topWash: "bg-gradient-to-br from-purple-100/75 via-white to-fuchsia-50/50",
+    watermarkCls: "text-purple-200",
+    tutorCardCls:
+      "border-purple-200/90 bg-gradient-to-r from-white/95 via-purple-50/80 to-white",
+    tutorBadgeCls: "bg-purple-100 text-purple-800",
     bottomScorecard:
       "border-t-2 border-purple-950 bg-gradient-to-br from-slate-900 via-purple-950 to-indigo-950",
     clockIcon: "text-purple-500",
@@ -81,26 +106,36 @@ export const MODE_THEMES: Record<string, ModeThemeConfig> = {
   // 3. Fiery Amber / Orange
   SPECIFIC: {
     label: "Custom",
+    Icon: Sparkles,
     pillActive:
       "border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
     badge:
       "border-b-2 border-orange-700 bg-gradient-to-r from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
     cardBorder: "border-amber-300 border-b-orange-500",
     topRibbon: "bg-gradient-to-r from-amber-300 via-orange-500 to-rose-500",
-    topWash: "bg-gradient-to-b from-amber-50/80 via-white to-white",
+    topWash: "bg-gradient-to-br from-amber-100/75 via-white to-orange-50/50",
+    watermarkCls: "text-amber-200",
+    tutorCardCls:
+      "border-amber-200/90 bg-gradient-to-r from-white/95 via-amber-50/80 to-white",
+    tutorBadgeCls: "bg-amber-100 text-amber-900",
     bottomScorecard:
       "border-t-2 border-orange-950 bg-gradient-to-br from-slate-900 via-stone-900 to-orange-950",
     clockIcon: "text-orange-500",
   },
   RANDOM: {
     label: "Surprise Me",
+    Icon: Sparkles,
     pillActive:
       "border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
     badge:
       "border-b-2 border-orange-700 bg-gradient-to-r from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
     cardBorder: "border-amber-300 border-b-orange-500",
     topRibbon: "bg-gradient-to-r from-amber-300 via-orange-500 to-rose-500",
-    topWash: "bg-gradient-to-b from-amber-50/80 via-white to-white",
+    topWash: "bg-gradient-to-br from-amber-100/75 via-white to-orange-50/50",
+    watermarkCls: "text-amber-200",
+    tutorCardCls:
+      "border-amber-200/90 bg-gradient-to-r from-white/95 via-amber-50/80 to-white",
+    tutorBadgeCls: "bg-amber-100 text-amber-900",
     bottomScorecard:
       "border-t-2 border-orange-950 bg-gradient-to-br from-slate-900 via-stone-900 to-orange-950",
     clockIcon: "text-orange-500",
@@ -108,13 +143,18 @@ export const MODE_THEMES: Record<string, ModeThemeConfig> = {
   // 4. Secondary Cyan / Teal
   ARGUMENTATIVE: {
     label: "Debate",
+    Icon: Swords,
     pillActive:
       "border-b-2 border-teal-800 bg-gradient-to-b from-cyan-400 to-teal-600 text-white shadow-2xs",
     badge:
       "border-b-2 border-teal-800 bg-gradient-to-r from-cyan-400 to-teal-600 text-white shadow-2xs",
     cardBorder: "border-cyan-300 border-b-teal-500",
     topRibbon: "bg-gradient-to-r from-cyan-400 via-teal-500 to-emerald-600",
-    topWash: "bg-gradient-to-b from-cyan-50/80 via-white to-white",
+    topWash: "bg-gradient-to-br from-cyan-100/75 via-white to-teal-50/50",
+    watermarkCls: "text-cyan-200",
+    tutorCardCls:
+      "border-cyan-200/90 bg-gradient-to-r from-white/95 via-cyan-50/80 to-white",
+    tutorBadgeCls: "bg-cyan-100 text-teal-900",
     bottomScorecard:
       "border-t-2 border-teal-950 bg-gradient-to-br from-slate-900 via-teal-950 to-slate-950",
     clockIcon: "text-teal-500",
@@ -143,11 +183,21 @@ export function ReviewSpotlightCard({
   onGenerateWorkout,
 }: ReviewSpotlightCardProps) {
   const modeTheme = getModeTheme(review.mode);
+  const ModeIcon = modeTheme.Icon;
+
   const overallGrade = getAlphaGrade(review.overallScore ?? null);
   const gGrade = getAlphaGrade(review.grammarScore ?? null);
   const vGrade = getAlphaGrade(review.vocabScore ?? null);
   const sGrade = getAlphaGrade(review.pronunciationScore ?? null);
   const fGrade = getAlphaGrade(review.fluencyScore ?? null);
+
+  // Infer AI Tutor identity (Sophie / Antoine) and pick mood-matched 3D portrait
+  const isMaleTutor = (review.summary || "").toLowerCase().includes("antoine");
+  const tutor = getFreestyleTutor(isMaleTutor ? "male" : "female");
+  const tutorAvatar =
+    (review.overallScore ?? 0) >= 80
+      ? tutor.avatars.happy
+      : tutor.avatars.default;
 
   const formattedDate = new Date(review.createdAt).toLocaleDateString("en-US", {
     month: "short",
@@ -157,43 +207,56 @@ export function ReviewSpotlightCard({
   const durationMin = Math.max(1, Math.round(review.duration / 60));
 
   return (
-    <div
+    <Reveal
+      key={review.id}
+      y={16}
+      scale={0.985}
+      duration={0.45}
       className={`group overflow-hidden rounded-3xl border-2 border-b-[6px] bg-white shadow-xl sm:rounded-[2rem] ${modeTheme.cardBorder}`}
     >
       {/* Mode-Matched Top Gradient Ribbon */}
-      <div className={`h-1.5 w-full ${modeTheme.topRibbon}`} />
+      <div className={`h-2 w-full ${modeTheme.topRibbon}`} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12">
         {/* =================================================================
-            TOP / LEFT HALF: Mode-Tinted Summary & Callouts
+            TOP / LEFT HALF: 60% Opacity Icon Watermark + Grade + AI Tutor Card
             ================================================================= */}
         <div
-          className={`flex flex-col justify-between gap-3.5 p-4 sm:p-7 lg:col-span-7 ${modeTheme.topWash}`}
+          className={`relative flex flex-col justify-between gap-4 overflow-hidden p-4 sm:p-7 lg:col-span-7 ${modeTheme.topWash}`}
         >
-          <div className="space-y-3">
-            {/* Row 1: Full-Width Meta Strip with Mode-Specific Gradient Pill */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5">
+          {/* 60% Opacity Decorative Mode Icon Overlay */}
+          <ModeIcon
+            strokeWidth={1.75}
+            className={`pointer-events-none absolute -right-4 -bottom-4 h-36 w-36 -rotate-12 opacity-60 transition-transform duration-500 group-hover:scale-105 group-hover:-rotate-6 sm:h-44 sm:w-44 ${modeTheme.watermarkCls}`}
+          />
+
+          <div className="relative z-10 space-y-3.5">
+            {/* Row 1: Full-Width Meta Strip */}
+            <div className="flex items-center justify-between gap-2">
               <span
-                className={`rounded-xl px-2.5 py-0.5 text-[10px] font-black tracking-wider uppercase ${modeTheme.badge}`}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[10px] font-black tracking-wider uppercase ${modeTheme.badge}`}
               >
-                {MODE_LABELS[review.mode] || review.mode} • {review.level}
+                <ModeIcon className="h-3 w-3 shrink-0" />
+                <span>
+                  {MODE_LABELS[review.mode] || review.mode} • {review.level}
+                </span>
               </span>
 
-              <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-extrabold text-slate-500 sm:text-xs">
+              <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-600 shadow-2xs backdrop-blur-xs sm:text-xs">
                 <span suppressHydrationWarning>{formattedDate}</span>
                 <span>•</span>
-                <span className="inline-flex items-center gap-0.5 text-slate-600">
+                <span className="inline-flex items-center gap-0.5">
                   <Clock className={`h-3 w-3 ${modeTheme.clockIcon}`} />
                   {durationMin}m
                 </span>
               </div>
             </div>
 
-            {/* Row 2: Grade Shield + Full Session Title Lockup */}
+            {/* Row 2: 3D Grade Shield + Session Title + Crisp Stat Chips */}
             <div className="flex items-center gap-3.5 sm:gap-4">
               <div className="relative shrink-0">
                 <div
-                  className={`flex h-16 w-16 -rotate-2 flex-col items-center justify-center rounded-2xl border-b-[5px] shadow-md transition-transform duration-300 group-hover:rotate-0 sm:h-20 sm:w-20 sm:rounded-3xl sm:border-b-[6px] ${overallGrade.heroEmblem}`}
+                  className={`flex h-16 w-16 -rotate-2 flex-col items-center justify-center rounded-2xl border-b-[5px] shadow-lg transition-transform duration-300 group-hover:rotate-0 sm:h-20 sm:w-20 sm:rounded-3xl sm:border-b-[6px] ${overallGrade.heroEmblem}`}
                 >
                   {review.isReady ? (
                     <>
@@ -215,55 +278,63 @@ export function ReviewSpotlightCard({
                 )}
               </div>
 
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-black leading-snug tracking-tight text-slate-950 sm:text-2xl">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <h2 className="text-lg font-black leading-tight tracking-tight text-slate-950 sm:text-2xl">
                   {review.topic || "Live Conversation Practice"}
                 </h2>
-                <p className="mt-0.5 text-[11px] font-bold text-slate-400 sm:text-xs">
-                  {review.isReady
-                    ? `${overallGrade.tier} • ${review.mistakesCount} Fixes • ${review.vocabUpgradesCount} Upgrades`
-                    : "Baking AI speech report..."}
-                </p>
+
+                {review.isReady ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200/90 bg-white/90 px-2 py-0.5 text-[10px] font-black text-slate-700 shadow-2xs">
+                      <Wrench className="h-2.5 w-2.5 text-rose-500" />
+                      {review.mistakesCount} Fixes
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200/90 bg-white/90 px-2 py-0.5 text-[10px] font-black text-slate-700 shadow-2xs">
+                      <Sparkles className="h-2.5 w-2.5 text-emerald-500" />
+                      {review.vocabUpgradesCount} Upgrades
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs font-bold text-amber-600">
+                    Baking AI speech report...
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Row 3: Full-Text Focus & Upgrade Callout Boxes (Zero truncation) */}
-          {review.isReady && (review.topWeakness || review.topUpgrade) && (
-            <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
-              {review.topWeakness && (
-                <div className="rounded-2xl border-2 border-rose-200/90 bg-rose-50/80 px-3 py-2">
-                  <div className="flex items-center gap-1 text-[9px] font-black tracking-wider text-rose-600 uppercase">
-                    <AlertCircle className="h-3 w-3 shrink-0" />
-                    <span>#1 Focus Pattern</span>
-                  </div>
-                  <p className="mt-0.5 text-xs font-extrabold leading-snug text-rose-950">
-                    {review.topWeakness}
-                  </p>
-                </div>
-              )}
-
-              {review.topUpgrade && (
-                <div className="rounded-2xl border-2 border-emerald-200/90 bg-emerald-50/80 px-3 py-2">
-                  <div className="flex items-center gap-1 text-[9px] font-black tracking-wider text-emerald-700 uppercase">
-                    <BookOpen className="h-3 w-3 shrink-0" />
-                    <span>Top Native Upgrade</span>
-                  </div>
-                  <p className="mt-0.5 text-xs font-extrabold leading-snug text-emerald-950">
-                    {review.topUpgrade.original ? (
-                      <>
-                        <span className="font-bold text-slate-500 line-through">
-                          {review.topUpgrade.original}
-                        </span>{" "}
-                        <span className="text-emerald-600">➜</span>{" "}
-                      </>
-                    ) : null}
-                    <span>{review.topUpgrade.better}</span>
-                  </p>
-                </div>
-              )}
+          {/* Row 3: AI Tutor Character Debrief Card */}
+          <div
+            className={`relative z-10 flex items-center gap-3 rounded-2xl border-2 border-b-4 p-3 shadow-sm backdrop-blur-md ${modeTheme.tutorCardCls}`}
+          >
+            <div className="relative shrink-0">
+              <img
+                src={tutorAvatar}
+                alt={tutor.name}
+                className="h-12 w-12 rounded-2xl border-2 border-white object-cover object-top shadow-md sm:h-14 sm:w-14"
+              />
+              <span className="absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-emerald-400 shadow-2xs" />
             </div>
-          )}
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-black text-slate-950">
+                  {tutor.name}
+                </span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[9px] font-black tracking-wider uppercase ${modeTheme.tutorBadgeCls}`}
+                >
+                  AI Tutor
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-2 text-xs font-bold leading-snug text-slate-700">
+                {review.summary ||
+                  (review.isReady
+                    ? `Great effort in this session! Open your review to see the ${review.mistakesCount} fixes and ${review.vocabUpgradesCount} upgrades I jotted down for you.`
+                    : "Finalizing my notes from our conversation right now...")}
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* =================================================================
@@ -388,6 +459,6 @@ export function ReviewSpotlightCard({
           )}
         </div>
       </div>
-    </div>
+    </Reveal>
   );
 }
