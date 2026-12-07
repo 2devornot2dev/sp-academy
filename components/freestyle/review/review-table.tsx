@@ -32,6 +32,7 @@ import { pusherClient } from "@/lib/pusher-client";
 import {
   ReviewSpotlightCard,
   MODE_LABELS,
+  getModeTheme,
 } from "./review-spotlight-card";
 
 const FILTER_MODE_KEYS = [
@@ -179,6 +180,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
         ),
         cell: ({ row }) => {
           const item = row.original;
+          const theme = getModeTheme(item.mode);
           const dateStr = new Date(item.createdAt).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
@@ -189,7 +191,9 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
                 {item.topic || "Live Conversation Practice"}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-400">
-                <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-black text-indigo-700 uppercase">
+                <span
+                  className={`rounded-md px-2 py-0.5 text-[9px] font-black uppercase ${theme.badge}`}
+                >
                   {MODE_LABELS[item.mode] || item.mode}
                 </span>
                 <span>•</span>
@@ -413,6 +417,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {FILTER_MODE_KEYS.map((modeKey) => {
             const active = modeFilter === modeKey;
+            const theme = getModeTheme(modeKey);
             return (
               <button
                 key={modeKey}
@@ -420,7 +425,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
                 onClick={() => setModeFilter(modeKey)}
                 className={`shrink-0 rounded-xl px-3 py-1 text-[11px] font-black whitespace-nowrap transition ${
                   active
-                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                    ? theme.pillActive
                     : "border border-slate-200 bg-slate-50 text-slate-600"
                 }`}
               >
@@ -480,6 +485,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
           <div className="flex flex-wrap items-center gap-2">
             {FILTER_MODE_KEYS.map((modeKey) => {
               const active = modeFilter === modeKey;
+              const theme = getModeTheme(modeKey);
               return (
                 <button
                   key={modeKey}
@@ -487,7 +493,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
                   onClick={() => setModeFilter(modeKey)}
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
                     active
-                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                      ? theme.pillActive
                       : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >

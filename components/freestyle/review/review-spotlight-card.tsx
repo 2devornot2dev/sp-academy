@@ -25,6 +25,106 @@ export const MODE_LABELS: Record<string, string> = {
   ARGUMENTATIVE: "Debate",
 };
 
+export interface ModeThemeConfig {
+  label: string;
+  pillActive: string;
+  badge: string;
+  cardBorder: string;
+  topRibbon: string;
+  topWash: string;
+  bottomScorecard: string;
+  clockIcon: string;
+}
+
+export const MODE_THEMES: Record<string, ModeThemeConfig> = {
+  ALL: {
+    label: "All Modes",
+    pillActive:
+      "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs",
+    badge:
+      "border-b-2 border-blue-800 bg-gradient-to-r from-sky-500 to-blue-600 text-white",
+    cardBorder: "border-sky-300 border-b-blue-400",
+    topRibbon: "bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-600",
+    topWash: "bg-gradient-to-b from-sky-50/75 via-white to-white",
+    bottomScorecard:
+      "border-t-2 border-blue-950 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950",
+    clockIcon: "text-blue-500",
+  },
+  // 1. Primary Blue / Sky
+  FOCUSED: {
+    label: "Spoon Focus",
+    pillActive:
+      "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs",
+    badge:
+      "border-b-2 border-blue-800 bg-gradient-to-r from-sky-400 to-blue-600 text-white shadow-2xs",
+    cardBorder: "border-sky-300 border-b-blue-500",
+    topRibbon: "bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-600",
+    topWash: "bg-gradient-to-b from-sky-50/80 via-white to-white",
+    bottomScorecard:
+      "border-t-2 border-blue-950 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950",
+    clockIcon: "text-blue-500",
+  },
+  // 2. Accent Purple / Violet
+  BOOK: {
+    label: "Book Talk",
+    pillActive:
+      "border-b-2 border-purple-900 bg-gradient-to-b from-violet-500 to-purple-700 text-white shadow-2xs",
+    badge:
+      "border-b-2 border-purple-900 bg-gradient-to-r from-violet-500 to-purple-700 text-white shadow-2xs",
+    cardBorder: "border-purple-300 border-b-purple-500",
+    topRibbon: "bg-gradient-to-r from-violet-400 via-purple-500 to-fuchsia-600",
+    topWash: "bg-gradient-to-b from-purple-50/80 via-white to-white",
+    bottomScorecard:
+      "border-t-2 border-purple-950 bg-gradient-to-br from-slate-900 via-purple-950 to-indigo-950",
+    clockIcon: "text-purple-500",
+  },
+  // 3. Fiery Amber / Orange
+  SPECIFIC: {
+    label: "Custom",
+    pillActive:
+      "border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
+    badge:
+      "border-b-2 border-orange-700 bg-gradient-to-r from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
+    cardBorder: "border-amber-300 border-b-orange-500",
+    topRibbon: "bg-gradient-to-r from-amber-300 via-orange-500 to-rose-500",
+    topWash: "bg-gradient-to-b from-amber-50/80 via-white to-white",
+    bottomScorecard:
+      "border-t-2 border-orange-950 bg-gradient-to-br from-slate-900 via-stone-900 to-orange-950",
+    clockIcon: "text-orange-500",
+  },
+  RANDOM: {
+    label: "Surprise Me",
+    pillActive:
+      "border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
+    badge:
+      "border-b-2 border-orange-700 bg-gradient-to-r from-amber-300 to-orange-500 text-slate-950 shadow-2xs",
+    cardBorder: "border-amber-300 border-b-orange-500",
+    topRibbon: "bg-gradient-to-r from-amber-300 via-orange-500 to-rose-500",
+    topWash: "bg-gradient-to-b from-amber-50/80 via-white to-white",
+    bottomScorecard:
+      "border-t-2 border-orange-950 bg-gradient-to-br from-slate-900 via-stone-900 to-orange-950",
+    clockIcon: "text-orange-500",
+  },
+  // 4. Secondary Cyan / Teal
+  ARGUMENTATIVE: {
+    label: "Debate",
+    pillActive:
+      "border-b-2 border-teal-800 bg-gradient-to-b from-cyan-400 to-teal-600 text-white shadow-2xs",
+    badge:
+      "border-b-2 border-teal-800 bg-gradient-to-r from-cyan-400 to-teal-600 text-white shadow-2xs",
+    cardBorder: "border-cyan-300 border-b-teal-500",
+    topRibbon: "bg-gradient-to-r from-cyan-400 via-teal-500 to-emerald-600",
+    topWash: "bg-gradient-to-b from-cyan-50/80 via-white to-white",
+    bottomScorecard:
+      "border-t-2 border-teal-950 bg-gradient-to-br from-slate-900 via-teal-950 to-slate-950",
+    clockIcon: "text-teal-500",
+  },
+};
+
+export function getModeTheme(mode?: string | null): ModeThemeConfig {
+  return MODE_THEMES[String(mode || "").toUpperCase()] || MODE_THEMES.FOCUSED;
+}
+
 interface ReviewSpotlightCardProps {
   review: UserReviewListItem;
   exerciseStatus: "BUILDING" | "READY" | "COMPLETED" | "FAILED" | null;
@@ -42,6 +142,7 @@ export function ReviewSpotlightCard({
   workoutError,
   onGenerateWorkout,
 }: ReviewSpotlightCardProps) {
+  const modeTheme = getModeTheme(review.mode);
   const overallGrade = getAlphaGrade(review.overallScore ?? null);
   const gGrade = getAlphaGrade(review.grammarScore ?? null);
   const vGrade = getAlphaGrade(review.vocabScore ?? null);
@@ -56,16 +157,25 @@ export function ReviewSpotlightCard({
   const durationMin = Math.max(1, Math.round(review.duration / 60));
 
   return (
-    <div className="group overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-300 border-b-slate-400 bg-white shadow-xl sm:rounded-[2rem]">
+    <div
+      className={`group overflow-hidden rounded-3xl border-2 border-b-[6px] bg-white shadow-xl sm:rounded-[2rem] ${modeTheme.cardBorder}`}
+    >
+      {/* Mode-Matched Top Gradient Ribbon */}
+      <div className={`h-1.5 w-full ${modeTheme.topRibbon}`} />
+
       <div className="grid grid-cols-1 lg:grid-cols-12">
         {/* =================================================================
-            TOP / LEFT HALF: Structured Mobile-First Summary (ZERO truncation)
+            TOP / LEFT HALF: Mode-Tinted Summary & Callouts
             ================================================================= */}
-        <div className="flex flex-col justify-between gap-3.5 bg-white p-4 sm:p-7 lg:col-span-7">
+        <div
+          className={`flex flex-col justify-between gap-3.5 p-4 sm:p-7 lg:col-span-7 ${modeTheme.topWash}`}
+        >
           <div className="space-y-3">
-            {/* Row 1: Full-Width Meta Strip (Never wraps "• 2m" onto an orphan line) */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-              <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-indigo-700 uppercase">
+            {/* Row 1: Full-Width Meta Strip with Mode-Specific Gradient Pill */}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5">
+              <span
+                className={`rounded-xl px-2.5 py-0.5 text-[10px] font-black tracking-wider uppercase ${modeTheme.badge}`}
+              >
                 {MODE_LABELS[review.mode] || review.mode} • {review.level}
               </span>
 
@@ -73,7 +183,7 @@ export function ReviewSpotlightCard({
                 <span suppressHydrationWarning>{formattedDate}</span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-0.5 text-slate-600">
-                  <Clock className="h-3 w-3 text-indigo-500" />
+                  <Clock className={`h-3 w-3 ${modeTheme.clockIcon}`} />
                   {durationMin}m
                 </span>
               </div>
@@ -116,21 +226,13 @@ export function ReviewSpotlightCard({
                 </p>
               </div>
             </div>
-
-            {/* Row 3: Complete Summary (No line-clamp cutting off mid-phrase) */}
-            {/* <p className="text-xs font-bold leading-relaxed text-slate-700 sm:text-sm">
-              {review.summary ||
-                (review.isReady
-                  ? "Open this session to review your grammar fixes and practice your pronunciation."
-                  : "Your AI report is currently baking in the background.")}
-            </p> */}
           </div>
 
-          {/* Row 4: Full-Text Focus & Upgrade Callout Boxes (Zero truncation) */}
+          {/* Row 3: Full-Text Focus & Upgrade Callout Boxes (Zero truncation) */}
           {review.isReady && (review.topWeakness || review.topUpgrade) && (
-            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
               {review.topWeakness && (
-                <div className="rounded-2xl border-2 border-rose-200/90 bg-rose-50/75 px-3 py-2">
+                <div className="rounded-2xl border-2 border-rose-200/90 bg-rose-50/80 px-3 py-2">
                   <div className="flex items-center gap-1 text-[9px] font-black tracking-wider text-rose-600 uppercase">
                     <AlertCircle className="h-3 w-3 shrink-0" />
                     <span>#1 Focus Pattern</span>
@@ -142,7 +244,7 @@ export function ReviewSpotlightCard({
               )}
 
               {review.topUpgrade && (
-                <div className="rounded-2xl border-2 border-emerald-200/90 bg-emerald-50/75 px-3 py-2">
+                <div className="rounded-2xl border-2 border-emerald-200/90 bg-emerald-50/80 px-3 py-2">
                   <div className="flex items-center gap-1 text-[9px] font-black tracking-wider text-emerald-700 uppercase">
                     <BookOpen className="h-3 w-3 shrink-0" />
                     <span>Top Native Upgrade</span>
@@ -165,9 +267,11 @@ export function ReviewSpotlightCard({
         </div>
 
         {/* =================================================================
-            BOTTOM / RIGHT HALF: Full-Bleed Dark Indigo Scorecard + CTAs
+            BOTTOM / RIGHT HALF: Mode-Tinted Dark Scorecard + Side-by-Side CTAs
             ================================================================= */}
-        <div className="flex flex-col justify-between gap-3.5 border-t-2 border-indigo-950 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 p-4 text-white sm:p-7 lg:col-span-5 lg:border-t-0 lg:border-l-2">
+        <div
+          className={`flex flex-col justify-between gap-3.5 p-4 text-white sm:p-7 lg:col-span-5 lg:border-t-0 lg:border-l-2 ${modeTheme.bottomScorecard}`}
+        >
           <div className="flex items-center justify-between text-[10px] font-black tracking-wider uppercase">
             <span className="flex items-center gap-1.5 text-amber-300">
               <Flame className="h-3.5 w-3.5 text-amber-400" />
