@@ -714,9 +714,6 @@ export function FreestyleReviewHub({
                         ? `Step 2: Fix & Upgrade Deck (${repairCards.length} Cards)`
                         : "Step 3: Speaking Drills"}
                     </span>
-                    <span className="block text-[11px] font-bold text-sky-100">
-                      Inspect your fixes &amp; tap any word to hear its S3 MP3
-                    </span>
                   </div>
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-white/20 sm:h-10 sm:w-10">
                     <ArrowRight className="h-5 w-5" />
