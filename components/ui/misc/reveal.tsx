@@ -1,3 +1,4 @@
+// components/ui/misc/reveal.tsx
 "use client";
 
 import { motion, useReducedMotion, type TargetAndTransition } from "motion/react";
