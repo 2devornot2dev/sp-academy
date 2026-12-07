@@ -98,34 +98,37 @@ export function ConversationReviewWrapper({
     );
   }
 
+// Replace the bottom return in components/freestyle/review/conversation-review-wrapper.tsx:
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-slate-100 p-6">
-      <div className="w-full max-w-md space-y-5 rounded-3xl border-2 border-b-[6px] border-indigo-950/90 bg-slate-950 p-8 text-center text-white shadow-2xl">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-500/20 text-sky-300">
-          <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-black tracking-widest text-sky-300 uppercase">
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            Baking AI Speech Report
-          </span>
-          <h2 className="mt-2 text-2xl font-black text-white">
-            Almost Ready...
-          </h2>
-          <p className="mt-1.5 text-xs sm:text-sm font-medium leading-relaxed text-slate-300">
-            Our language engine is still finalizing your grammar fixes,
-            vocabulary upgrades, and Vox/Vivi voice outro. This page will unlock
-            automatically!
-          </p>
-        </div>
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white text-center shadow-xl">
+        <div className="h-2 w-full bg-gradient-to-r from-sky-400 via-indigo-500 to-purple-600" />
+        <div className="space-y-5 p-8">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md">
+            <Loader2 className="h-8 w-8 animate-spin" />
+          </div>
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[10px] font-black tracking-widest text-indigo-700 uppercase">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+              Baking AI Speech Report
+            </span>
+            <h2 className="mt-2.5 text-2xl font-black text-slate-900">
+              Almost Ready...
+            </h2>
+            <p className="mt-1.5 text-xs font-medium leading-relaxed text-slate-500 sm:text-sm">
+              Our language engine is finalizing your grammar fixes, vocabulary
+              upgrades, and voice outro. This page will unlock automatically!
+            </p>
+          </div>
 
-        <Link
-          href="/conversation/review"
-          className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-5 py-2.5 text-xs font-black text-white transition hover:bg-white/20"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Past Reviews</span>
-        </Link>
+          <Link
+            href="/conversation/review"
+            className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-black text-slate-700 transition hover:bg-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Past Reviews</span>
+          </Link>
+        </div>
       </div>
     </div>
   );
