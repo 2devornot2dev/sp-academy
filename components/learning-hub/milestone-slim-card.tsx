@@ -4,13 +4,13 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
-  Check,
   ChevronRight,
   Crown,
   Flame,
   Lock,
   Map as MapIcon,
   Sparkles,
+  Swords,
   X,
 } from "lucide-react";
 import type {
@@ -43,8 +43,6 @@ export function MilestonesSlimCard({
     isHardView ? item.hardStatus : item.standardStatus;
   const getSpoonsDone = (item: RoadmapMilestoneItem) =>
     isHardView ? item.hardSpoonsDone : item.standardSpoonsDone;
-  const getBossPassed = (item: RoadmapMilestoneItem) =>
-    isHardView ? item.hardBossPassed : item.standardBossPassed;
   const getImageUrl = (item: RoadmapMilestoneItem) =>
     isHardView
       ? item.hardImageUrl || item.standardImageUrl
@@ -52,7 +50,9 @@ export function MilestonesSlimCard({
 
   const previewWindow = useMemo(() => {
     if (!items.length) return [];
-    const activeIdx = items.findIndex((i) => getStatus(i) === "IN_PROGRESS");
+    const activeIdx = items.findIndex(
+      (i) => getStatus(i) === "BOSS_READY" || getStatus(i) === "IN_PROGRESS",
+    );
     const firstUpcomingIdx = items.findIndex((i) => getStatus(i) === "UPCOMING");
     const pivot =
       activeIdx !== -1
@@ -71,12 +71,11 @@ export function MilestonesSlimCard({
   const renderTile = (item: RoadmapMilestoneItem) => {
     const st = getStatus(item);
     const spoons = getSpoonsDone(item);
-    const bossPassed = getBossPassed(item);
     const imgUrl = getImageUrl(item);
-    const isDone = st === "COMPLETED";
+    const isBossReady = st === "BOSS_READY";
     const isActive = st === "IN_PROGRESS";
 
-    if (!isDone && !isActive) {
+    if (st === "UPCOMING") {
       return (
         <div
           key={item.id}
@@ -105,25 +104,29 @@ export function MilestonesSlimCard({
                 : "bg-white text-slate-400 ring-1 ring-slate-200"
             }`}
           >
-            {item.level}
+            Locked
           </span>
         </div>
       );
     }
 
-    const tileBg = isActive
-      ? isHardView
-        ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900"
-        : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700"
-      : isHardView
-        ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900"
-        : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900";
-
-    const scrimGradient = isHardView
-      ? "from-rose-700 via-red-800/70 to-transparent"
+    const tileBg = isBossReady
+      ? "border-purple-400 border-b-purple-900 bg-gradient-to-r from-violet-600 via-purple-700 to-indigo-900"
       : isActive
-        ? "from-sky-500 via-blue-600/65 to-transparent"
-        : "from-blue-600 via-indigo-700/70 to-transparent";
+        ? isHardView
+          ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900"
+          : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700"
+        : isHardView
+          ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900"
+          : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900";
+
+    const scrimGradient = isBossReady
+      ? "from-violet-600 via-purple-700/70 to-transparent"
+      : isHardView
+        ? "from-rose-700 via-red-800/70 to-transparent"
+        : isActive
+          ? "from-sky-500 via-blue-600/65 to-transparent"
+          : "from-blue-600 via-indigo-700/70 to-transparent";
 
     return (
       <div
@@ -150,17 +153,17 @@ export function MilestonesSlimCard({
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-black shadow-2xs ${
-                isActive
+                isBossReady || isActive
                   ? "bg-amber-300 text-slate-950"
                   : "bg-emerald-500 text-white"
               }`}
             >
-              {isActive ? (
+              {isBossReady ? (
+                <Swords className="h-3 w-3" />
+              ) : isActive ? (
                 <Sparkles className="h-3 w-3" />
-              ) : bossPassed ? (
-                <Crown className="h-3 w-3 fill-amber-200 text-amber-200" />
               ) : (
-                <Check className="h-3 w-3 stroke-[3.5]" />
+                <Crown className="h-3 w-3 fill-amber-200 text-amber-200" />
               )}
             </span>
             <span className="truncate font-black drop-shadow-xs">
@@ -170,12 +173,14 @@ export function MilestonesSlimCard({
 
           <span
             className={`shrink-0 rounded-lg px-1.5 py-0.5 text-[9px] font-black uppercase ${
-              isActive
+              isBossReady
                 ? "bg-amber-300 text-slate-950"
-                : "bg-emerald-500/90 text-white"
+                : isActive
+                  ? "bg-white/20 text-white"
+                  : "bg-emerald-500/90 text-white"
             }`}
           >
-            {isActive ? `${spoons}/3` : "Done"}
+            {isBossReady ? "Boss Ready" : isActive ? `${spoons}/3` : "Done"}
           </span>
         </div>
       </div>
@@ -215,7 +220,7 @@ export function MilestonesSlimCard({
                 {isHardView ? "Hard Mode Milestones" : "Course Milestones"}
               </h3>
               <p className="text-[11px] font-bold text-slate-400">
-                {completedCount} of {total} topics completed
+                {completedCount} of {total} milestones crowned
               </p>
             </div>
           </div>
@@ -287,7 +292,7 @@ export function MilestonesSlimCard({
                   {isHardView ? "Hard Mode Roadmap" : "Full Course Milestones"}
                 </h3>
                 <p className="text-xs font-bold text-slate-400">
-                  {completedCount} of {total} milestones completed
+                  {completedCount} of {total} milestones crowned
                 </p>
               </div>
               <button

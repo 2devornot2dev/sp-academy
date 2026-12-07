@@ -5,13 +5,13 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  Check,
   Crown,
   Flame,
   Lock,
   Map as MapIcon,
   Shield,
   Sparkles,
+  Swords,
 } from "lucide-react";
 import type {
   CurriculumRoadmapData,
@@ -21,34 +21,51 @@ import type {
 const RIGHT_ART_MASK =
   "[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_35%,black_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_35%,black_100%)]";
 
+function RomanStepPips({ spoonsDone }: { spoonsDone: number }) {
+  const labels = ["I", "II", "III"] as const;
+  return (
+    <div className="mt-1 flex items-center gap-1">
+      {labels.map((roman, idx) => {
+        const done = idx < spoonsDone;
+        return (
+          <span
+            key={roman}
+            className={`inline-flex h-4 min-w-[20px] items-center justify-center rounded px-1 text-[9px] font-black ${
+              done
+                ? "bg-emerald-400 text-slate-950"
+                : "bg-white/20 text-white/80"
+            }`}
+          >
+            {roman}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function MilestoneVisualTile({
   item,
   track,
-  total,
 }: {
   item: RoadmapMilestoneItem;
   track: "STANDARD" | "HARD";
-  total: number;
 }) {
   const isHard = track === "HARD";
   const st = isHard ? item.hardStatus : item.standardStatus;
   const spoons = isHard ? item.hardSpoonsDone : item.standardSpoonsDone;
-  const bossPassed = isHard ? item.hardBossPassed : item.standardBossPassed;
   const imageUrl = isHard
     ? item.hardImageUrl || item.standardImageUrl
     : item.standardImageUrl;
 
   const isDone = st === "COMPLETED";
+  const isBossReady = st === "BOSS_READY";
   const isActive = st === "IN_PROGRESS";
-  const isHardModeLandmark = !isHard && item.index === 10;
-  const isFinaleLandmark = item.index === total;
 
-  // 1. LOCKED / UPCOMING TILE — Frosted RPG Vault Aesthetic
-  if (!isDone && !isActive) {
+  // 1. UPCOMING / LOCKED TILE
+  if (st === "UPCOMING") {
     return (
-      <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-300/90 bg-gradient-to-r from-slate-100/90 via-slate-50 to-indigo-50/50 px-3 py-2.5 transition hover:border-indigo-300/80">
-        <div className="pointer-events-none absolute -top-6 -right-6 h-16 w-16 rounded-full bg-indigo-200/35 blur-xl" />
-
+      <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-300/90 bg-gradient-to-r from-slate-100/90 via-slate-50 to-indigo-50/40 px-3 py-2.5 transition hover:border-indigo-300/80">
         <div className="relative z-10 flex items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-slate-200 border-b-slate-300 bg-white text-slate-400 shadow-2xs">
@@ -59,23 +76,9 @@ function MilestoneVisualTile({
               <p className="truncate text-xs font-black text-slate-600">
                 {item.topic}
               </p>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-400">
-                <span>M{item.index}</span>
-                <span>•</span>
-                <span className="uppercase">{item.level}</span>
-                {isHardModeLandmark && (
-                  <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.2 text-[9px] font-black text-amber-800 uppercase">
-                    <Flame className="h-2.5 w-2.5 text-orange-500" />
-                    Unlocks Hard
-                  </span>
-                )}
-                {isFinaleLandmark && (
-                  <span className="inline-flex items-center gap-0.5 rounded bg-purple-100 px-1.5 py-0.2 text-[9px] font-black text-purple-800 uppercase">
-                    <Crown className="h-2.5 w-2.5 text-purple-600" />
-                    Finale
-                  </span>
-                )}
-              </div>
+              <span className="text-[10px] font-bold text-slate-400">
+                Milestone {item.index} • 3 Spoons
+              </span>
             </div>
           </div>
 
@@ -87,28 +90,31 @@ function MilestoneVisualTile({
     );
   }
 
-  // 2. COMPLETED OR ACTIVE TILE — Spoon Blue-to-Indigo + 3D Spoon Art (No dark green!)
-  const cardTheme = isActive
-    ? isHard
-      ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900 text-white shadow-md shadow-rose-500/20"
-      : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20"
-    : isHard
-      ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900 text-white shadow-sm"
-      : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900 text-white shadow-sm";
+  // 2. COMPLETED (Crown), BOSS READY (Purple Swords), OR IN PROGRESS (Sky/Blue with I II III pips)
+  const cardTheme = isBossReady
+    ? "border-purple-400 border-b-purple-900 bg-gradient-to-r from-violet-600 via-purple-700 to-indigo-900 text-white shadow-md shadow-purple-500/20"
+    : isActive
+      ? isHard
+        ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900 text-white shadow-md shadow-rose-500/20"
+        : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20"
+      : isHard
+        ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900 text-white shadow-sm"
+        : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900 text-white shadow-sm";
 
-  const scrimGradient = isActive
-    ? isHard
-      ? "from-rose-700 via-red-800/65 to-transparent"
-      : "from-sky-500 via-blue-600/65 to-transparent"
-    : isHard
-      ? "from-rose-700 via-red-800/70 to-transparent"
-      : "from-blue-600 via-indigo-700/70 to-transparent";
+  const scrimGradient = isBossReady
+    ? "from-violet-600 via-purple-700/70 to-transparent"
+    : isActive
+      ? isHard
+        ? "from-rose-700 via-red-800/65 to-transparent"
+        : "from-sky-500 via-blue-600/65 to-transparent"
+      : isHard
+        ? "from-rose-700 via-red-800/70 to-transparent"
+        : "from-blue-600 via-indigo-700/70 to-transparent";
 
   return (
     <div
       className={`group relative overflow-hidden rounded-2xl border-2 border-b-[4px] px-3 py-2.5 transition-all hover:-translate-y-0.5 ${cardTheme}`}
     >
-      {/* Spoon 3D Scene Art fading cleanly on the right */}
       {imageUrl && (
         <div
           className={`pointer-events-none absolute inset-y-0 right-0 w-[62%] overflow-hidden ${RIGHT_ART_MASK}`}
@@ -129,19 +135,19 @@ function MilestoneVisualTile({
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-b-2 text-xs font-black shadow-sm ${
-              isActive
+              isBossReady
                 ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
-                : bossPassed
-                  ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
-                  : "border-sky-800 bg-sky-500 text-white"
+                : isActive
+                  ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
+                  : "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
             }`}
           >
-            {isActive ? (
+            {isBossReady ? (
+              <Swords className="h-4 w-4" />
+            ) : isActive ? (
               <Sparkles className="h-4 w-4" />
-            ) : bossPassed ? (
-              <Crown className="h-4 w-4 fill-amber-300 text-amber-200" />
             ) : (
-              <Check className="h-4 w-4 stroke-[3.5]" />
+              <Crown className="h-4 w-4 fill-amber-300 text-amber-200" />
             )}
           </span>
 
@@ -149,22 +155,31 @@ function MilestoneVisualTile({
             <p className="truncate text-xs font-black leading-snug text-white drop-shadow-xs">
               {item.topic}
             </p>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-extrabold text-white/75">
-              <span>M{item.index}</span>
-              <span>•</span>
-              <span className="uppercase">{item.level}</span>
-            </div>
+            {isActive ? (
+              <RomanStepPips spoonsDone={spoons} />
+            ) : (
+              <span className="mt-0.5 block text-[10px] font-extrabold text-white/75">
+                Milestone {item.index} •{" "}
+                {isBossReady ? "Parts I • II • III Done" : "Boss Crowned"}
+              </span>
+            )}
           </div>
         </div>
 
         <span
           className={`shrink-0 rounded-xl px-2 py-0.5 text-[9px] font-black tracking-wider uppercase shadow-sm backdrop-blur-md ${
-            isActive
-              ? "border border-amber-300/60 bg-amber-300 text-slate-950"
-              : "border border-emerald-400/40 bg-emerald-500/90 text-white"
+            isBossReady
+              ? "border border-amber-300/80 bg-amber-300 text-slate-950"
+              : isActive
+                ? "border border-white/30 bg-white/20 text-white"
+                : "border border-emerald-400/40 bg-emerald-500/90 text-white"
           }`}
         >
-          {isActive ? `${spoons}/3 Active` : "Done ✓"}
+          {isBossReady
+            ? "Boss Ready"
+            : isActive
+              ? `${spoons}/3 Spoons`
+              : "Done ✓"}
         </span>
       </div>
     </div>
@@ -218,7 +233,7 @@ export function CurriculumRoadmapCard({
         <div className="shrink-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-extrabold text-slate-700">
-              {completedCount} of {total} topics done
+              {completedCount} of {total} milestones crowned
             </span>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
@@ -302,12 +317,7 @@ export function CurriculumRoadmapCard({
             </div>
           ) : (
             visibleItems.map((item) => (
-              <MilestoneVisualTile
-                key={item.id}
-                item={item}
-                track={track}
-                total={total}
-              />
+              <MilestoneVisualTile key={item.id} item={item} track={track} />
             ))
           )}
         </div>
@@ -354,12 +364,7 @@ export function CurriculumRoadmapCard({
 
       <div className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
         {visibleItems.map((item) => (
-          <MilestoneVisualTile
-            key={item.id}
-            item={item}
-            track={track}
-            total={total}
-          />
+          <MilestoneVisualTile key={item.id} item={item} track={track} />
         ))}
       </div>
     </section>

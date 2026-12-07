@@ -24,13 +24,16 @@ interface RawBakedModule {
   can_do?: string | string[];
 }
 
-export type MilestoneStatus = "COMPLETED" | "IN_PROGRESS" | "UPCOMING";
+export type MilestoneStatus =
+  | "COMPLETED"
+  | "BOSS_READY"
+  | "IN_PROGRESS"
+  | "UPCOMING";
 
 export interface RoadmapMilestoneItem {
   id: string;
   index: number; // 1..N
   topic: string;
-  level: string;
   phase: number;
   sequence: number;
   canDo: string | null;
@@ -61,7 +64,33 @@ function normTopic(raw?: string | null): string {
   return String(raw || "")
     .trim()
     .toLowerCase()
-    .replace(/\s+/g, " ");
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const STOP_WORDS = new Set([
+  "and",
+  "the",
+  "of",
+  "in",
+  "at",
+  "on",
+  "to",
+  "for",
+  "a",
+  "an",
+  "with",
+  "about",
+  "basic",
+]);
+
+function significantTokens(topic: string): Set<string> {
+  return new Set(
+    normTopic(topic)
+      .split(" ")
+      .filter((w) => w.length > 2 && !STOP_WORDS.has(w)),
+  );
 }
 
 async function safePresign(key?: string | null): Promise<string | null> {
@@ -135,19 +164,17 @@ interface CourseProgressSlice {
   }>;
 }
 
-function computeTopicProgressMap(course?: CourseProgressSlice | null) {
-  const map = new Map<
-    string,
-    {
-      spoonsTotal: number;
-      spoonsCompleted: number;
-      bossPassed: boolean;
-      milestoneNumber: number;
-      hasActiveSpoon: boolean;
-      imageS3Key: string | null;
-    }
-  >();
+interface TopicProgressEntry {
+  rawTopic: string;
+  spoonsTotal: number;
+  spoonsCompleted: number;
+  bossPassed: boolean;
+  milestoneNumber: number;
+  imageS3Key: string | null;
+}
 
+function computeTopicProgressMap(course?: CourseProgressSlice | null) {
+  const map = new Map<string, TopicProgressEntry>();
   if (!course) return map;
 
   const bridgePassedByIdx = new Map(
@@ -160,7 +187,8 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
   for (const l of course.lessons) {
     const lh = (l.lessonHandoff as Record<string, any>) || {};
     const vc = (l.visualContent as Record<string, any>) || {};
-    const topicStr = normTopic(lh.theme || l.title);
+    const rawTopic = String(lh.theme || l.title || "").trim();
+    const topicStr = normTopic(rawTopic);
     if (!topicStr) continue;
 
     const milestoneNum = Math.ceil(l.orderIndex / 3);
@@ -173,18 +201,17 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
       null;
 
     const prev = map.get(topicStr) || {
+      rawTopic,
       spoonsTotal: 0,
       spoonsCompleted: 0,
       bossPassed: false,
       milestoneNumber: milestoneNum,
-      hasActiveSpoon: false,
       imageS3Key: null,
     };
 
     prev.spoonsTotal += 1;
     if (lessonDone) prev.spoonsCompleted += 1;
     if (bossPassed) prev.bossPassed = true;
-    if (!lessonDone || !bossPassed) prev.hasActiveSpoon = true;
     if (!prev.imageS3Key && candidateImageKey) {
       prev.imageS3Key = candidateImageKey;
     }
@@ -194,6 +221,98 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
   }
 
   return map;
+}
+
+/** Matches S3 modules against DB topic progress (exact match first, then fuzzy token overlap for v2.1->v2.2 renames). */
+function resolveModuleMatches(
+  modules: RawBakedModule[],
+  progressMap: Map<string, TopicProgressEntry>,
+): Map<string, TopicProgressEntry> {
+  const matchedByModId = new Map<string, TopicProgressEntry>();
+  const usedKeys = new Set<string>();
+
+  // Pass 1: Exact normalized topic match
+  for (const mod of modules) {
+    const key = normTopic(mod.topic);
+    const hit = progressMap.get(key);
+    if (hit) {
+      matchedByModId.set(mod.id, hit);
+      usedKeys.add(key);
+    }
+  }
+
+  // Pass 2: Fuzzy token overlap for renamed topics across curriculum versions
+  for (const mod of modules) {
+    if (matchedByModId.has(mod.id)) continue;
+    const modTokens = significantTokens(mod.topic);
+    if (modTokens.size === 0) continue;
+
+    let bestKey: string | null = null;
+    let bestScore = 0;
+
+    for (const [k, entry] of progressMap.entries()) {
+      if (usedKeys.has(k)) continue;
+      const entryTokens = significantTokens(entry.rawTopic);
+      let shared = 0;
+      for (const t of modTokens) {
+        if (entryTokens.has(t)) shared++;
+      }
+      const unionSize = new Set([...modTokens, ...entryTokens]).size;
+      const ratio = unionSize > 0 ? shared / unionSize : 0;
+
+      if ((shared >= 2 || ratio >= 0.5) && ratio > bestScore) {
+        bestScore = ratio;
+        bestKey = k;
+      }
+    }
+
+    if (bestKey) {
+      matchedByModId.set(mod.id, progressMap.get(bestKey)!);
+      usedKeys.add(bestKey);
+    }
+  }
+
+  return matchedByModId;
+}
+
+function deriveStatusesForTrack(
+  rawEntries: Array<{
+    modId: string;
+    spoonsTotal: number;
+    spoonsCompleted: number;
+    bossPassed: boolean;
+    milestoneNumber: number | null;
+  }>,
+): Map<string, MilestoneStatus> {
+  const result = new Map<string, MilestoneStatus>();
+
+  // First check if ANY unit is already Boss Ready or has partial progress (1/3 or 2/3)
+  let hasPriorUnfinishedWork = false;
+  for (const e of rawEntries) {
+    const spoons = Math.min(3, e.spoonsCompleted);
+    if (e.bossPassed) {
+      result.set(e.modId, "COMPLETED");
+    } else if (spoons >= 3) {
+      result.set(e.modId, "BOSS_READY");
+      hasPriorUnfinishedWork = true;
+    } else if (spoons > 0) {
+      result.set(e.modId, "IN_PROGRESS");
+      hasPriorUnfinishedWork = true;
+    }
+  }
+
+  // Only mark a 0/3 pre-baked unit as IN_PROGRESS if there's NO Boss Ready or 1-2/3 unit waiting ahead of it
+  for (const e of rawEntries) {
+    if (result.has(e.modId)) continue;
+    if (e.spoonsTotal > 0 && !hasPriorUnfinishedWork) {
+      result.set(e.modId, "IN_PROGRESS");
+      hasPriorUnfinishedWork = true;
+    } else {
+      result.set(e.modId, "UPCOMING");
+    }
+  }
+
+  return result;
 }
 
 export async function getCurriculumRoadmap(
@@ -245,48 +364,51 @@ export async function getCurriculumRoadmap(
   const sourceModules: RawBakedModule[] =
     sortedModules.length > 0
       ? sortedModules
-      : Array.from(stdProgress.entries()).map(([topicKey, info], idx) => ({
+      : Array.from(stdProgress.values()).map((info, idx) => ({
           id: `M${info.milestoneNumber}`,
-          topic:
-            standardCourse?.lessons.find(
-              (l) =>
-                normTopic((l.lessonHandoff as any)?.theme || l.title) ===
-                topicKey,
-            )?.title || topicKey,
-          level: "A1",
+          topic: info.rawTopic,
           phase: 1,
           sequence: idx + 1,
         }));
 
-  // Presign all milestone Spoon images in parallel
+  const stdMatches = resolveModuleMatches(sourceModules, stdProgress);
+  const hardMatches = resolveModuleMatches(sourceModules, hardProgress);
+
+  const stdStatusMap = deriveStatusesForTrack(
+    sourceModules.map((m) => {
+      const e = stdMatches.get(m.id);
+      return {
+        modId: m.id,
+        spoonsTotal: e?.spoonsTotal ?? 0,
+        spoonsCompleted: e?.spoonsCompleted ?? 0,
+        bossPassed: Boolean(e?.bossPassed),
+        milestoneNumber: e?.milestoneNumber ?? null,
+      };
+    }),
+  );
+
+  const hardStatusMap = deriveStatusesForTrack(
+    sourceModules.map((m) => {
+      const e = hardMatches.get(m.id);
+      return {
+        modId: m.id,
+        spoonsTotal: e?.spoonsTotal ?? 0,
+        spoonsCompleted: e?.spoonsCompleted ?? 0,
+        bossPassed: Boolean(e?.bossPassed),
+        milestoneNumber: e?.milestoneNumber ?? null,
+      };
+    }),
+  );
+
   const items: RoadmapMilestoneItem[] = await Promise.all(
     sourceModules.map(async (mod, idx) => {
-      const key = normTopic(mod.topic);
-      const std = stdProgress.get(key);
-      const hrd = hardProgress.get(key);
+      const std = stdMatches.get(mod.id);
+      const hrd = hardMatches.get(mod.id);
 
       const [standardImageUrl, hardImageUrl] = await Promise.all([
         safePresign(std?.imageS3Key),
         safePresign(hrd?.imageS3Key || std?.imageS3Key),
       ]);
-
-      const standardSpoonsDone = Math.min(3, std?.spoonsCompleted ?? 0);
-      const standardBossPassed = Boolean(std?.bossPassed);
-      const standardStatus: MilestoneStatus =
-        standardBossPassed || standardSpoonsDone >= 3
-          ? "COMPLETED"
-          : (std?.spoonsTotal ?? 0) > 0
-            ? "IN_PROGRESS"
-            : "UPCOMING";
-
-      const hardSpoonsDone = Math.min(3, hrd?.spoonsCompleted ?? 0);
-      const hardBossPassed = Boolean(hrd?.bossPassed);
-      const hardStatus: MilestoneStatus =
-        hardBossPassed || hardSpoonsDone >= 3
-          ? "COMPLETED"
-          : (hrd?.spoonsTotal ?? 0) > 0
-            ? "IN_PROGRESS"
-            : "UPCOMING";
 
       const canDo = Array.isArray(mod.can_do)
         ? mod.can_do[0] || null
@@ -298,29 +420,35 @@ export async function getCurriculumRoadmap(
         id: mod.id,
         index: idx + 1,
         topic: mod.topic,
-        level: mod.level || "A1",
         phase: mod.phase ?? 1,
         sequence: mod.sequence ?? idx + 1,
         canDo,
-        standardStatus,
-        standardSpoonsDone,
-        standardBossPassed,
+        standardStatus: stdStatusMap.get(mod.id) ?? "UPCOMING",
+        standardSpoonsDone: Math.min(3, std?.spoonsCompleted ?? 0),
+        standardBossPassed: Boolean(std?.bossPassed),
         standardMilestoneNumber: std?.milestoneNumber ?? null,
         standardImageUrl,
-        hardStatus,
-        hardSpoonsDone,
-        hardBossPassed,
+        hardStatus: hardStatusMap.get(mod.id) ?? "UPCOMING",
+        hardSpoonsDone: Math.min(3, hrd?.spoonsCompleted ?? 0),
+        hardBossPassed: Boolean(hrd?.bossPassed),
         hardMilestoneNumber: hrd?.milestoneNumber ?? null,
         hardImageUrl,
       };
     }),
   );
 
+  const rankStatus = (s: MilestoneStatus) =>
+    s === "COMPLETED"
+      ? 0
+      : s === "BOSS_READY"
+        ? 1
+        : s === "IN_PROGRESS"
+          ? 2
+          : 3;
+
   const orderedItems = [...items].sort((a, b) => {
-    const rank = (s: MilestoneStatus) =>
-      s === "COMPLETED" ? 0 : s === "IN_PROGRESS" ? 1 : 2;
-    const ra = rank(a.standardStatus);
-    const rb = rank(b.standardStatus);
+    const ra = rankStatus(a.standardStatus);
+    const rb = rankStatus(b.standardStatus);
     if (ra !== rb) return ra - rb;
     if (a.standardMilestoneNumber && b.standardMilestoneNumber) {
       return a.standardMilestoneNumber - b.standardMilestoneNumber;
@@ -339,8 +467,13 @@ export async function getCurriculumRoadmap(
     (i) => i.hardStatus === "COMPLETED",
   ).length;
 
-  const activeStd = orderedItems.find((i) => i.standardStatus === "IN_PROGRESS");
-  const activeHard = orderedItems.find((i) => i.hardStatus === "IN_PROGRESS");
+  const activeStd = orderedItems.find(
+    (i) =>
+      i.standardStatus === "BOSS_READY" || i.standardStatus === "IN_PROGRESS",
+  );
+  const activeHard = orderedItems.find(
+    (i) => i.hardStatus === "BOSS_READY" || i.hardStatus === "IN_PROGRESS",
+  );
 
   return {
     targetLanguage: targetLang,
