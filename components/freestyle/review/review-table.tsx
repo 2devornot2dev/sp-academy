@@ -23,26 +23,16 @@ import {
   Loader2,
   Search,
   Sparkles,
-  AlertCircle,
-  BookOpen,
-  Flame,
-  Crown,
   Dumbbell,
-  CheckCircle2,
 } from "lucide-react";
 import type { UserReviewListItem } from "@/app/actions/get-user-reviews";
 import { invokeTutorExercise } from "@/app/actions/invoke-tutor-exercise";
 import { getAlphaGrade } from "@/lib/freestyle/grades";
 import { pusherClient } from "@/lib/pusher-client";
-
-const MODE_LABELS: Record<string, string> = {
-  ALL: "All Modes",
-  FOCUSED: "Spoon Focus",
-  BOOK: "Book Talk",
-  RANDOM: "Surprise Me",
-  SPECIFIC: "Custom",
-  ARGUMENTATIVE: "Debate",
-};
+import {
+  ReviewSpotlightCard,
+  MODE_LABELS,
+} from "./review-spotlight-card";
 
 const FILTER_MODE_KEYS = [
   "ALL",
@@ -100,17 +90,13 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
 
   useEffect(() => {
     if (!activeBuildingSessionId) return;
-
     const channelName = `session-${activeBuildingSessionId}`;
     const channel = pusherClient.subscribe(channelName);
-
     const onCompleted = () => {
       setLocalBuildingSessionId(null);
       router.refresh();
     };
-
     channel.bind("tutor-exercise:completed", onCompleted);
-
     return () => {
       channel.unbind("tutor-exercise:completed", onCompleted);
       pusherClient.unsubscribe(channelName);
@@ -252,43 +238,28 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
       },
       {
         accessorKey: "grammarScore",
-        header: ({ column }) => (
-          <button
-            type="button"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-            className="inline-flex items-center gap-1 text-[11px] font-black tracking-wider text-slate-500 uppercase hover:text-slate-900"
-          >
-            <span>Grammar</span>
-            <ArrowUpDown className="h-3 w-3" />
-          </button>
+        header: () => (
+          <span className="text-[11px] font-black tracking-wider text-slate-500 uppercase">
+            Grammar
+          </span>
         ),
         cell: ({ row }) => <GradeCell value={row.original.grammarScore} />,
       },
       {
         accessorKey: "vocabScore",
-        header: ({ column }) => (
-          <button
-            type="button"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-            className="inline-flex items-center gap-1 text-[11px] font-black tracking-wider text-slate-500 uppercase hover:text-slate-900"
-          >
-            <span>Vocab</span>
-            <ArrowUpDown className="h-3 w-3" />
-          </button>
+        header: () => (
+          <span className="text-[11px] font-black tracking-wider text-slate-500 uppercase">
+            Vocab
+          </span>
         ),
         cell: ({ row }) => <GradeCell value={row.original.vocabScore} />,
       },
       {
         accessorKey: "pronunciationScore",
-        header: ({ column }) => (
-          <button
-            type="button"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-            className="inline-flex items-center gap-1 text-[11px] font-black tracking-wider text-slate-500 uppercase hover:text-slate-900"
-          >
-            <span>Speech</span>
-            <ArrowUpDown className="h-3 w-3" />
-          </button>
+        header: () => (
+          <span className="text-[11px] font-black tracking-wider text-slate-500 uppercase">
+            Speech
+          </span>
         ),
         cell: ({ row }) => (
           <GradeCell value={row.original.pronunciationScore} />
@@ -296,15 +267,10 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
       },
       {
         accessorKey: "fluencyScore",
-        header: ({ column }) => (
-          <button
-            type="button"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-            className="inline-flex items-center gap-1 text-[11px] font-black tracking-wider text-slate-500 uppercase hover:text-slate-900"
-          >
-            <span>Fluency</span>
-            <ArrowUpDown className="h-3 w-3" />
-          </button>
+        header: () => (
+          <span className="text-[11px] font-black tracking-wider text-slate-500 uppercase">
+            Fluency
+          </span>
         ),
         cell: ({ row }) => <GradeCell value={row.original.fluencyScore} />,
       },
@@ -386,10 +352,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
   const table = useReactTable({
     data: filteredByMode,
     columns,
-    state: {
-      sorting,
-      globalFilter,
-    },
+    state: { sorting, globalFilter },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     globalFilterFn: (row, _columnId, filterValue) => {
@@ -405,11 +368,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 8,
-      },
-    },
+    initialState: { pagination: { pageSize: 8 } },
   });
 
   if (reviews.length === 0) {
@@ -436,12 +395,6 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
     );
   }
 
-  const selectedGrade = getAlphaGrade(selectedReview?.overallScore ?? null);
-  const gGrade = getAlphaGrade(selectedReview?.grammarScore ?? null);
-  const vGrade = getAlphaGrade(selectedReview?.vocabScore ?? null);
-  const sGrade = getAlphaGrade(selectedReview?.pronunciationScore ?? null);
-  const fGrade = getAlphaGrade(selectedReview?.fluencyScore ?? null);
-
   const selectedExerciseStatus =
     selectedReview && localBuildingSessionId === selectedReview.id
       ? "BUILDING"
@@ -455,9 +408,7 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* =====================================================================
-          MOBILE SINGLE-SESSION DECK BAR (md:hidden)
-          ===================================================================== */}
+      {/* MOBILE SINGLE-SESSION DECK BAR (md:hidden) */}
       <div className="space-y-2.5 rounded-2xl border-2 border-b-4 border-slate-200/90 border-b-slate-300 bg-white p-3 shadow-sm md:hidden">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {FILTER_MODE_KEYS.map((modeKey) => {
@@ -507,232 +458,23 @@ export function ReviewTable({ reviews }: { reviews: UserReviewListItem[] }) {
         </div>
       </div>
 
-      {/* =====================================================================
-          1. TWO-TONE FULL-BLEED SPOTLIGHT CARD (Zero nested card padding!)
-          - Top / Left Half: Crisp White Summary & Focus
-          - Bottom / Right Half: Bold Dark Indigo Scorecard + Side-by-Side CTAs
-          ===================================================================== */}
+      {/* 1. SPOTLIGHT CARD */}
       {selectedReview ? (
-        <div className="group overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-300 border-b-slate-400 bg-white shadow-xl sm:rounded-[2rem]">
-          <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* TOP / LEFT HALF: Crisp White Session Summary (7 cols on desktop) */}
-            <div className="flex flex-col justify-between gap-3.5 bg-white p-4 sm:p-7 lg:col-span-7">
-              <div className="flex items-center gap-3.5 sm:gap-5">
-                <div className="relative shrink-0">
-                  <div
-                    className={`flex h-16 w-16 -rotate-2 flex-col items-center justify-center rounded-2xl border-b-[5px] shadow-md transition-transform duration-300 group-hover:rotate-0 sm:h-22 sm:w-22 sm:rounded-3xl sm:border-b-[6px] ${selectedGrade.heroEmblem}`}
-                  >
-                    {selectedReview.isReady ? (
-                      <>
-                        <span className="text-2xl font-black leading-none tracking-tight sm:text-4xl">
-                          {selectedGrade.letter}
-                        </span>
-                        <span className="mt-0.5 text-[8px] font-black tracking-wider uppercase opacity-90 sm:mt-1 sm:text-[10px]">
-                          {selectedGrade.tier}
-                        </span>
-                      </>
-                    ) : (
-                      <Loader2 className="h-6 w-6 animate-spin text-amber-500 sm:h-8 sm:w-8" />
-                    )}
-                  </div>
-                  {selectedReview.isReady && (
-                    <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-slate-950 shadow-xs sm:h-6 sm:w-6">
-                      <Crown className="h-2.5 w-2.5 fill-current sm:h-3 sm:w-3" />
-                    </span>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-black tracking-wider text-indigo-700 uppercase">
-                      {MODE_LABELS[selectedReview.mode] || selectedReview.mode} •{" "}
-                      {selectedReview.level}
-                    </span>
-
-                    <span
-                      suppressHydrationWarning
-                      className="text-[11px] font-extrabold text-slate-500 sm:text-xs"
-                    >
-                      {new Date(selectedReview.createdAt).toLocaleDateString(
-                        "en-US",
-                        { month: "short", day: "numeric", year: "numeric" },
-                      )}
-                    </span>
-
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-slate-500">
-                      • <Clock className="h-3 w-3" />
-                      {Math.max(1, Math.round(selectedReview.duration / 60))}m
-                    </span>
-                  </div>
-
-                  <h2 className="line-clamp-2 text-lg font-black tracking-tight text-slate-950 sm:text-2xl md:text-3xl">
-                    {selectedReview.topic || "Live Conversation Practice"}
-                  </h2>
-                </div>
-              </div>
-
-              <p className="line-clamp-3 text-xs font-bold leading-relaxed text-slate-700 sm:text-sm">
-                {selectedReview.summary ||
-                  (selectedReview.isReady
-                    ? "Open this session to review your grammar fixes and practice your pronunciation."
-                    : "Your AI report is currently baking in the background.")}
-              </p>
-
-              {selectedReview.isReady &&
-                (selectedReview.topWeakness || selectedReview.topUpgrade) && (
-                  <div className="flex flex-wrap gap-2">
-                    {selectedReview.topWeakness && (
-                      <div className="inline-flex max-w-full items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-black text-rose-900 sm:text-xs">
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
-                        <span className="truncate">
-                          Focus: {selectedReview.topWeakness}
-                        </span>
-                      </div>
-                    )}
-
-                    {selectedReview.topUpgrade && (
-                      <div className="inline-flex max-w-full items-center gap-1.5 rounded-xl border-2 border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-black text-emerald-900 sm:text-xs">
-                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                        <span className="truncate">
-                          Upgrade: {selectedReview.topUpgrade.better}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-            </div>
-
-            {/* BOTTOM / RIGHT HALF: Full-Bleed Bold Dark Indigo Scorecard + Side-by-Side Buttons (Zero inner card!) */}
-            <div className="flex flex-col justify-between gap-3.5 border-t-2 border-indigo-950 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 p-4 text-white sm:p-7 lg:col-span-5 lg:border-t-0 lg:border-l-2">
-              <div className="flex items-center justify-between text-[10px] font-black tracking-wider uppercase">
-                <span className="flex items-center gap-1.5 text-amber-300">
-                  <Flame className="h-3.5 w-3.5 text-amber-400" />
-                  Skill Scorecard
-                </span>
-                <span className="text-sky-200">
-                  {selectedReview.mistakesCount} Fixes •{" "}
-                  {selectedReview.vocabUpgradesCount} Upgrades
-                </span>
-              </div>
-
-              {/* 4 High-Contrast Grade Tiles (Full width, no extra wrapper padding) */}
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {[
-                  { label: "Grammar", meta: gGrade },
-                  { label: "Vocab", meta: vGrade },
-                  { label: "Speech", meta: sGrade },
-                  { label: "Fluency", meta: fGrade },
-                ].map((m) => (
-                  <div
-                    key={m.label}
-                    className={`rounded-2xl border border-b-[3px] py-2 shadow-sm ${m.meta.tile}`}
-                  >
-                    <span className="block text-[8px] font-black tracking-wider uppercase opacity-85 sm:text-[9px]">
-                      {m.label}
-                    </span>
-                    <span className="mt-0.5 block text-lg font-black leading-tight sm:text-xl">
-                      {m.meta.letter}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Action Buttons (Side-by-Side once Review is unlocked!) */}
-              {!selectedReview.isReady ? (
-                <Link
-                  href={`/conversation/${selectedReview.id}`}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-5 py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:text-sm"
-                >
-                  <span>Check Report Status</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : !selectedReview.hasUserReviewed ? (
-                <div className="space-y-1.5">
-                  <Link
-                    href={`/conversation/${selectedReview.id}`}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-5 py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:text-sm"
-                  >
-                    <span>Open Interactive AI Review</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <p className="text-center text-[10px] font-bold text-slate-400">
-                    Complete your AI Review to unlock the 3-Min Workout
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Link
-                      href={`/conversation/${selectedReview.id}`}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-white/25 bg-white/10 px-3 py-3 text-xs font-black text-white backdrop-blur-md transition hover:bg-white/20 active:translate-y-0.5 active:border-b-2"
-                    >
-                      <span>Revisit Review</span>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                    </Link>
-
-                    {(selectedExerciseStatus === "READY" ||
-                      selectedExerciseStatus === "COMPLETED") &&
-                    selectedReview.tutorExerciseId ? (
-                      <Link
-                        href={`/conversation/exercise/${selectedReview.tutorExerciseId}`}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border-b-4 border-violet-900 bg-gradient-to-b from-violet-400 to-purple-600 px-3 py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:translate-y-0.5 active:border-b-0"
-                      >
-                        {selectedExerciseStatus === "COMPLETED" ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
-                        ) : (
-                          <Dumbbell className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                        )}
-                        <span className="truncate">
-                          {selectedExerciseStatus === "COMPLETED"
-                            ? "Replay Workout"
-                            : "Start Workout"}
-                        </span>
-                      </Link>
-                    ) : selectedExerciseStatus === "BUILDING" ? (
-                      <button
-                        type="button"
-                        disabled
-                        className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-2xl border border-violet-400/30 bg-violet-500/20 px-3 py-3 text-xs font-black text-violet-200"
-                      >
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-300" />
-                        <span className="truncate">Building...</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isPending || isAnotherSessionBuilding}
-                        onClick={() => handleGenerateWorkout(selectedReview.id)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-2xl border-b-4 border-indigo-900 bg-gradient-to-b from-indigo-400 to-violet-600 px-3 py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:translate-y-0.5 active:border-b-0 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Dumbbell className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                        <span className="truncate">
-                          {isAnotherSessionBuilding
-                            ? "Queue Full"
-                            : "3-Min Workout"}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-
-                  {workoutError && (
-                    <p className="text-center text-[11px] font-bold text-rose-300">
-                      {workoutError}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <ReviewSpotlightCard
+          review={selectedReview}
+          exerciseStatus={selectedExerciseStatus}
+          isPending={isPending}
+          isAnotherSessionBuilding={isAnotherSessionBuilding}
+          workoutError={workoutError}
+          onGenerateWorkout={handleGenerateWorkout}
+        />
       ) : (
         <div className="rounded-3xl border-2 border-b-4 border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-500">
           No sessions match this mode filter.
         </div>
       )}
 
-      {/* =====================================================================
-          2. DESKTOP TANSTACK TABLE CARD (hidden on mobile; md:block)
-          ===================================================================== */}
+      {/* 2. DESKTOP TANSTACK TABLE (hidden on mobile; md:block) */}
       <div className="hidden overflow-hidden rounded-[2rem] border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-md md:block">
         <div className="flex flex-col justify-between gap-4 border-b-2 border-slate-100 bg-slate-50/70 px-6 py-4 sm:flex-row sm:items-center">
           <div className="flex flex-wrap items-center gap-2">
