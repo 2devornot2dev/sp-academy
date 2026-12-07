@@ -86,8 +86,8 @@ export function HeroTrophyIllustration({
 
   return (
     <svg
-      viewBox="0 0 260 190"
-      className="h-28 w-36 sm:h-36 sm:w-48 shrink-0 select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.38)]"
+      viewBox="28 4 214 182"
+      className="h-36 w-44 sm:h-48 sm:w-60 md:h-52 md:w-68 shrink-0 select-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.42)]"
       fill="none"
     >
       <defs>

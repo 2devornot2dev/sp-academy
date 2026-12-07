@@ -47,7 +47,6 @@ function MilestoneVisualTile({
   if (!isDone && !isActive) {
     return (
       <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-300/90 bg-gradient-to-r from-slate-100/90 via-slate-50 to-indigo-50/50 px-3 py-2.5 transition hover:border-indigo-300/80">
-        {/* Subtle decorative corner shine */}
         <div className="pointer-events-none absolute -top-6 -right-6 h-16 w-16 rounded-full bg-indigo-200/35 blur-xl" />
 
         <div className="relative z-10 flex items-center justify-between gap-2.5">
@@ -57,11 +56,9 @@ function MilestoneVisualTile({
             </span>
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <p className="truncate text-xs font-black text-slate-600">
-                  {item.topic}
-                </p>
-              </div>
+              <p className="truncate text-xs font-black text-slate-600">
+                {item.topic}
+              </p>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-400">
                 <span>M{item.index}</span>
                 <span>•</span>
@@ -90,22 +87,22 @@ function MilestoneVisualTile({
     );
   }
 
-  // 2. COMPLETED OR ACTIVE TILE — Illustrated 3D Spoon Art + Gradient Overlay
+  // 2. COMPLETED OR ACTIVE TILE — Spoon Blue-to-Indigo + 3D Spoon Art (No dark green!)
   const cardTheme = isActive
     ? isHard
       ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900 text-white shadow-md shadow-rose-500/20"
       : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700 text-white shadow-md shadow-blue-500/20"
     : isHard
-      ? "border-rose-900/60 border-b-slate-950 bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900 text-white shadow-sm"
-      : "border-emerald-700/40 border-b-slate-900 bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-950 text-white shadow-sm";
+      ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900 text-white shadow-sm"
+      : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900 text-white shadow-sm";
 
   const scrimGradient = isActive
     ? isHard
-      ? "from-rose-700 via-red-800/75 to-transparent"
-      : "from-blue-600 via-blue-700/75 to-transparent"
+      ? "from-rose-700 via-red-800/65 to-transparent"
+      : "from-sky-500 via-blue-600/65 to-transparent"
     : isHard
-      ? "from-slate-900 via-rose-950/80 to-transparent"
-      : "from-slate-900 via-emerald-950/80 to-transparent";
+      ? "from-rose-700 via-red-800/70 to-transparent"
+      : "from-blue-600 via-indigo-700/70 to-transparent";
 
   return (
     <div
@@ -136,7 +133,7 @@ function MilestoneVisualTile({
                 ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
                 : bossPassed
                   ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
-                  : "border-teal-800 bg-teal-500 text-white"
+                  : "border-sky-800 bg-sky-500 text-white"
             }`}
           >
             {isActive ? (
@@ -164,7 +161,7 @@ function MilestoneVisualTile({
           className={`shrink-0 rounded-xl px-2 py-0.5 text-[9px] font-black tracking-wider uppercase shadow-sm backdrop-blur-md ${
             isActive
               ? "border border-amber-300/60 bg-amber-300 text-slate-950"
-              : "border border-emerald-400/40 bg-emerald-500/85 text-white"
+              : "border border-emerald-400/40 bg-emerald-500/90 text-white"
           }`}
         >
           {isActive ? `${spoons}/3 Active` : "Done ✓"}
@@ -218,7 +215,6 @@ export function CurriculumRoadmapCard({
   if (variant === "sidebar") {
     return (
       <div id="milestones" className="flex min-h-0 flex-1 flex-col gap-3">
-        {/* Progress Summary + Track/Filter Controls */}
         <div className="shrink-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-extrabold text-slate-700">
@@ -299,7 +295,6 @@ export function CurriculumRoadmapCard({
           </div>
         </div>
 
-        {/* Scrollable Illustrated Milestones List */}
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
           {visibleItems.length === 0 ? (
             <div className="py-10 text-center text-xs font-bold text-slate-400">

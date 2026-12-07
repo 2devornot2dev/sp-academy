@@ -111,18 +111,24 @@ export function MilestonesSlimCard({
       );
     }
 
+    const tileBg = isActive
+      ? isHardView
+        ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900"
+        : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700"
+      : isHardView
+        ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900"
+        : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900";
+
+    const scrimGradient = isHardView
+      ? "from-rose-700 via-red-800/70 to-transparent"
+      : isActive
+        ? "from-sky-500 via-blue-600/65 to-transparent"
+        : "from-blue-600 via-indigo-700/70 to-transparent";
+
     return (
       <div
         key={item.id}
-        className={`relative overflow-hidden rounded-2xl border-2 border-b-[3px] px-2.5 py-2 text-xs text-white shadow-xs ${
-          isActive
-            ? isHardView
-              ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900"
-              : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700"
-            : isHardView
-              ? "border-rose-900/60 border-b-slate-950 bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900"
-              : "border-emerald-700/40 border-b-slate-900 bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-950"
-        }`}
+        className={`relative overflow-hidden rounded-2xl border-2 border-b-[3px] px-2.5 py-2 text-xs text-white shadow-xs ${tileBg}`}
       >
         {imgUrl && (
           <div
@@ -132,7 +138,10 @@ export function MilestonesSlimCard({
               src={imgUrl}
               alt={item.topic}
               loading="lazy"
-              className="h-full w-full object-cover opacity-80"
+              className="h-full w-full object-cover opacity-85"
+            />
+            <div
+              className={`absolute inset-0 bg-gradient-to-r ${scrimGradient}`}
             />
           </div>
         )}

@@ -83,14 +83,13 @@ export function DashboardHeroCard({
         </div>
       </div>
 
-      {/* Right-Anchored Conversational Vectors & Glitter Stars (Never collides with left text on mobile!) */}
+      {/* Right-Anchored Conversational Vectors & Glitter Stars */}
       <svg
         aria-hidden="true"
         viewBox="0 0 320 220"
         className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] sm:w-[55%]"
         fill="none"
       >
-        {/* Conversational Speech Bubble Vector 1 */}
         <g className="animate-pulse" style={{ animationDuration: "3.2s" }}>
           <rect
             x="24"
@@ -152,7 +151,6 @@ export function DashboardHeroCard({
           />
         </g>
 
-        {/* Conversational Speech Bubble Vector 2 */}
         <g
           className="animate-pulse"
           style={{
@@ -177,7 +175,6 @@ export function DashboardHeroCard({
           <circle cx="95" cy="123" r="3" fill="#F472B6" fillOpacity="0.75" />
         </g>
 
-        {/* Phasing Sound Rings behind Trophy */}
         <circle
           cx="225"
           cy="92"
@@ -196,7 +193,6 @@ export function DashboardHeroCard({
           strokeWidth="1.5"
         />
 
-        {/* 4-Point Glitter Stars */}
         <path
           d="M135 20L137 26L143 28L137 30L135 36L133 30L127 28L133 26L135 20Z"
           fill="#FDE047"
@@ -219,80 +215,78 @@ export function DashboardHeroCard({
         />
       </svg>
 
-      <div className="relative z-10 flex flex-col gap-3">
-        {/* Top Row: Left Info + Right 3D Trophy */}
-        <div className="flex items-center justify-between gap-2 sm:gap-5">
-          <div className="min-w-0 flex-1 space-y-2 text-left sm:space-y-2.5">
-            <div>
-              <h2 className="text-2xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(15,23,42,0.25)] sm:text-4xl">
-                Milestone {languageCard.currentMilestone}
-              </h2>
-              <p className="mt-0.5 text-xs font-bold text-sky-100">
-                Next Unlock:{" "}
-                <span className="font-black text-amber-300 drop-shadow-2xs">
-                  🎁 {upcoming.nextBossReward}
-                </span>
-              </p>
-            </div>
-
-            {/* 4-Node Progress Track */}
-            <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center gap-2">
-                {[1, 2, 3].map((stepIdx) => {
-                  const isStepDone =
-                    isBossFocus || languageCard.spoonsInCurrentCycle >= stepIdx;
-                  const isStepCurrent =
-                    !isBossFocus &&
-                    languageCard.spoonsInCurrentCycle + 1 === stepIdx;
-                  return (
-                    <div
-                      key={stepIdx}
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg border-b-2 text-[11px] font-black transition-all ${
-                        isStepDone
-                          ? "border-emerald-700 bg-gradient-to-b from-emerald-300 to-emerald-500 text-slate-950 shadow-sm"
-                          : isStepCurrent
-                            ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-400 text-slate-950 ring-2 ring-white/70"
-                            : "border-white/20 bg-white/15 text-white/70 backdrop-blur-xs"
-                      }`}
-                    >
-                      {isStepDone ? (
-                        <Check className="h-3.5 w-3.5 stroke-[3.5]" />
-                      ) : (
-                        stepIdx
-                      )}
-                    </div>
-                  );
-                })}
-
-                <div
-                  className={`flex h-7 w-7 items-center justify-center rounded-lg border-b-2 ${
-                    isBossFocus && !isConvoGate
-                      ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 animate-bounce shadow-md"
-                      : "border-white/25 bg-white/15 text-amber-300 backdrop-blur-xs"
-                  }`}
-                >
-                  <Crown className="h-3.5 w-3.5 fill-current" />
-                </div>
-              </div>
-
-              <p className="text-[11px] sm:text-xs font-extrabold text-amber-200 drop-shadow-2xs">
-                {isConvoGate
-                  ? `🔒 Complete 1 3-Min AI Chat to Unlock Boss ${languageCard.currentMilestone}`
-                  : isBossFocus
-                    ? `⚡ Boss Stage ${languageCard.currentMilestone} Unlocked!`
-                    : `${languageCard.spoonsInCurrentCycle} / 3 Spoons to Boss ${languageCard.currentMilestone}`}
-              </p>
-            </div>
+      {/* Content Grid: Trophy sits beside title on mobile, spans full 2-row height on sm+ */}
+      <div className="relative z-10 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-3 sm:gap-x-6">
+        {/* Row 1, Col 1: Title + 4-Node Progress Track */}
+        <div className="min-w-0 space-y-2 text-left sm:space-y-2.5">
+          <div>
+            <h2 className="text-2xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(15,23,42,0.25)] sm:text-4xl">
+              Milestone {languageCard.currentMilestone}
+            </h2>
+            <p className="mt-0.5 text-xs font-bold text-sky-100">
+              Next Unlock:{" "}
+              <span className="font-black text-amber-300 drop-shadow-2xs">
+                🎁 {upcoming.nextBossReward}
+              </span>
+            </p>
           </div>
 
-          {/* Dynamic Engraved Milestone Trophy Illustration */}
-          <div className="-mr-2 shrink-0">
-            <HeroTrophyIllustration milestone={languageCard.currentMilestone} />
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center gap-2">
+              {[1, 2, 3].map((stepIdx) => {
+                const isStepDone =
+                  isBossFocus || languageCard.spoonsInCurrentCycle >= stepIdx;
+                const isStepCurrent =
+                  !isBossFocus &&
+                  languageCard.spoonsInCurrentCycle + 1 === stepIdx;
+                return (
+                  <div
+                    key={stepIdx}
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg border-b-2 text-[11px] font-black transition-all ${
+                      isStepDone
+                        ? "border-emerald-700 bg-gradient-to-b from-emerald-300 to-emerald-500 text-slate-950 shadow-sm"
+                        : isStepCurrent
+                          ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-400 text-slate-950 ring-2 ring-white/70"
+                          : "border-white/20 bg-white/15 text-white/70 backdrop-blur-xs"
+                    }`}
+                  >
+                    {isStepDone ? (
+                      <Check className="h-3.5 w-3.5 stroke-[3.5]" />
+                    ) : (
+                      stepIdx
+                    )}
+                  </div>
+                );
+              })}
+
+              <div
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border-b-2 ${
+                  isBossFocus && !isConvoGate
+                    ? "border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 animate-bounce shadow-md"
+                    : "border-white/25 bg-white/15 text-amber-300 backdrop-blur-xs"
+                }`}
+              >
+                <Crown className="h-3.5 w-3.5 fill-current" />
+              </div>
+            </div>
+
+            <p className="text-[11px] sm:text-xs font-extrabold text-amber-200 drop-shadow-2xs">
+              {isConvoGate
+                ? `🔒 Complete 1 3-Min AI Chat to Unlock Boss ${languageCard.currentMilestone}`
+                : isBossFocus
+                  ? `⚡ Boss Stage ${languageCard.currentMilestone} Unlocked!`
+                  : `${languageCard.spoonsInCurrentCycle} / 3 Spoons to Boss ${languageCard.currentMilestone}`}
+            </p>
           </div>
         </div>
 
-        {/* Bottom Action CTA */}
-        <div className="flex items-center justify-start pt-0.5">
+        {/* Col 2: Trophy (Row 1 on mobile, spans Row 1 & Row 2 on sm+) */}
+        <div className="-mr-2 flex shrink-0 items-center justify-center sm:row-span-2 sm:-my-3 sm:-mr-3">
+          <HeroTrophyIllustration milestone={languageCard.currentMilestone} />
+        </div>
+
+        {/* Row 2: Action CTA (Full width on mobile, Col 1 only on sm+) */}
+        <div className="col-span-2 pt-0.5 sm:col-span-1">
           <Link
             href={upcoming.href}
             className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-b-4 px-5 py-3 text-xs sm:px-6 sm:text-sm font-black shadow-xl transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${cta3DStyle}`}
