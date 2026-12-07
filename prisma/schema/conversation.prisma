@@ -61,6 +61,7 @@ enum FreestyleMode {
   RANDOM
   ARGUMENTATIVE
   FOCUSED
+  BOOK
 }
 
 enum SessionStatus {
