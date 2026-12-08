@@ -21,12 +21,27 @@ type SuperlativeWithTop3 = WordSuperlativeItem & {
 function CardWordMarquee({ words }: { words: string[] }) {
   // Repeat enough times so even short words like "je" fill the card width seamlessly
   const baseWords = words.length > 0 ? words : ["word"];
-  const repeated = Array.from({ length: 8 }, (_, i) => baseWords[i % baseWords.length]);
+  const repeated = Array.from(
+    { length: 8 },
+    (_, i) => baseWords[i % baseWords.length],
+  );
 
   const rows = [
-    { duration: "22s", reverse: false, textClass: "text-2xl sm:text-3xl font-black text-white/[0.11]" },
-    { duration: "28s", reverse: true, textClass: "text-xl sm:text-2xl font-black italic text-white/[0.08]" },
-    { duration: "25s", reverse: false, textClass: "text-2xl sm:text-3xl font-black text-white/[0.09]" },
+    {
+      duration: "22s",
+      reverse: false,
+      textClass: "text-2xl sm:text-3xl font-black text-white/[0.11]",
+    },
+    {
+      duration: "28s",
+      reverse: true,
+      textClass: "text-xl sm:text-2xl font-black italic text-white/[0.08]",
+    },
+    {
+      duration: "25s",
+      reverse: false,
+      textClass: "text-2xl sm:text-3xl font-black text-white/[0.09]",
+    },
   ];
 
   return (
@@ -50,7 +65,10 @@ function CardWordMarquee({ words }: { words: string[] }) {
               className={`flex shrink-0 items-center gap-4 pr-4 tracking-tight leading-none ${row.textClass}`}
             >
               {repeated.map((w, wordIdx) => (
-                <span key={`${copyIdx}-${wordIdx}`} className="whitespace-nowrap">
+                <span
+                  key={`${copyIdx}-${wordIdx}`}
+                  className="whitespace-nowrap"
+                >
                   {w}
                 </span>
               ))}
@@ -154,9 +172,7 @@ export function HomeMatrixCard({
                     </div>
 
                     <div className="mt-0.5 truncate text-[11px] sm:text-xs font-bold text-white/90">
-                      {first
-                        ? `“${first.translation}”`
-                        : "Practice to unlock"}
+                      {first ? `“${first.translation}”` : "Practice to unlock"}
                     </div>
                   </div>
 
@@ -185,7 +201,7 @@ export function HomeMatrixCard({
                           >
                             {rank}
                           </span>
-                          <span className="truncate text-[11px] sm:text-xs font-black text-white">
+                          <span className="shrink-0 text-[11px] sm:text-xs font-black text-white">
                             {entry.word}
                           </span>
                           <span className="hidden sm:inline truncate text-[10px] font-semibold text-white/75">
