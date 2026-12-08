@@ -7,8 +7,8 @@ import { getUserGeneration } from "@/lib/upstash";
 import { PronunciationProvider } from "@/context/pronunciation-context";
 import { MatrixProvider } from "@/context/matrix-context";
 import { getLadderOverview } from "@/app/actions/ladder-actions";
+import { getCurriculumRoadmap } from "@/lib/curriculum/get-curriculum-roadmap";
 import { prisma } from "@/lib/prisma";
-import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
 
 export default async function Page({
   searchParams,
@@ -40,7 +40,11 @@ export default async function Page({
     path?.standardTrack?.targetLanguage ||
     userLang?.lang?.targetLanguage ||
     "fr-FR";
-  const ladderOverview = await getLadderOverview(user.id, activeTargetLang);
+
+  const [ladderOverview, roadmap] = await Promise.all([
+    getLadderOverview(user.id, activeTargetLang),
+    getCurriculumRoadmap(user.id, activeTargetLang),
+  ]);
 
   return (
     <PronunciationProvider>
@@ -50,6 +54,7 @@ export default async function Page({
           lang={userLang as any}
           generationData={generationData}
           ladder={ladderOverview}
+          roadmap={roadmap}
           isTrial={entitlements.isTrial}
           skoolVip={{
             isPaid: entitlements.isPaid,
@@ -62,4 +67,4 @@ export default async function Page({
       </MatrixProvider>
     </PronunciationProvider>
   );
-};
+}
