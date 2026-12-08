@@ -4,12 +4,16 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-guard";
 
-export interface WordSuperlative {
+export type WordSuperlativeItem = {
   word: string;
   translation: string;
   count: number;
   subLabel: string;
-}
+};
+
+export type WordSuperlative = WordSuperlativeItem & {
+  top3: WordSuperlativeItem[]; // [1st, 2nd, 3rd]
+};
 export interface UserProfileData {
   id: string;
   email: string;
@@ -289,8 +293,8 @@ const bridgeByIndex = new Map(
   const stepsUntilNextBoss =
     focusType === "BOSS" ? 0 : Math.max(1, 3 - spoonsInCurrentCycle);
 
-  // =========================================================================
-  // WORD MATRIX STATS (Matches getLearningPath exactly!)
+// =========================================================================
+  // WORD MATRIX STATS (Top 3 per category: 1st, 2nd, 3rd)
   // =========================================================================
   const allWords = (wordMatrix?.wordStats ?? []) as any[];
   const totalWordsBanked = allWords.length;
@@ -306,33 +310,72 @@ const bridgeByIndex = new Map(
         )
       : 0;
 
-  const usedWords = new Set<string>();
+  const usedPrimaryWords = new Set<string>();
 
-  const pickTopUnique = (
+  const sortUniqueByMetric = (
+    list: any[],
+    scoreFn: (w: any) => number,
+  ) => {
+    const valid = list.filter((w) => w?.word && scoreFn(w) > 0);
+    const sorted = [...valid].sort((a, b) => scoreFn(b) - scoreFn(a));
+
+    const seen = new Set<string>();
+    const deduped: any[] = [];
+    for (const item of sorted) {
+      const key = String(item.word).trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        deduped.push(item);
+      }
+    }
+    return deduped;
+  };
+
+  const buildCategory = (
     list: any[],
     scoreFn: (w: any) => number,
     subFn: (w: any, val: number) => string,
   ): WordSuperlative | null => {
-    if (list.length === 0) return null;
-    const candidates = list.filter(
-      (w) => w?.word && !usedWords.has(String(w.word).toLowerCase()),
-    );
-    const pool = candidates.length > 0 ? candidates : list;
-    const sorted = [...pool].sort((a, b) => scoreFn(b) - scoreFn(a));
-    const best = sorted[0];
-    const val = best ? scoreFn(best) : 0;
-    if (!best || val <= 0) return null;
+    const deduped = sortUniqueByMetric(list, scoreFn);
+    if (deduped.length === 0) return null;
 
-    usedWords.add(String(best.word).toLowerCase());
+    // Pick unique #1 across the 4 cards first
+    const primary =
+      deduped.find(
+        (w) => !usedPrimaryWords.has(String(w.word).trim().toLowerCase()),
+      ) ?? deduped[0];
+
+    const primaryKey = String(primary.word).trim().toLowerCase();
+    usedPrimaryWords.add(primaryKey);
+
+    // Pick 2nd and 3rd for this card (preferring words not used as #1 elsewhere)
+    const remaining = deduped.filter(
+      (w) => String(w.word).trim().toLowerCase() !== primaryKey,
+    );
+    const unusedRemaining = remaining.filter(
+      (w) => !usedPrimaryWords.has(String(w.word).trim().toLowerCase()),
+    );
+    const runnersUp = (
+      unusedRemaining.length >= 2 ? unusedRemaining : remaining
+    ).slice(0, 2);
+
+    const top3: WordSuperlativeItem[] = [primary, ...runnersUp].map((item) => {
+      const val = scoreFn(item);
+      return {
+        word: item.word,
+        translation: item.translation || "Vocabulary item",
+        count: val,
+        subLabel: subFn(item, val),
+      };
+    });
+
     return {
-      word: best.word,
-      translation: best.translation || "Vocabulary item",
-      count: val,
-      subLabel: subFn(best, val),
+      ...top3[0],
+      top3,
     };
   };
 
-  const mostSpoken = pickTopUnique(
+  const mostSpoken = buildCategory(
     allWords,
     (w) => Number(w.spokenAttempts ?? 0),
     (w, v) =>
@@ -341,19 +384,19 @@ const bridgeByIndex = new Map(
       }`,
   );
 
-  const mostTapped = pickTopUnique(
+  const mostTapped = buildCategory(
     allWords,
     (w) => Number(w.tappedCorrect ?? 0) + Number(w.tappedWrong ?? 0),
     (w, v) => `${v} taps (${w.tappedCorrect ?? v} hit)`,
   );
 
-  const mostHeard = pickTopUnique(
+  const mostHeard = buildCategory(
     allWords,
     (w) => Number(w.heardCount ?? w.seenCount ?? 0),
     (_, v) => `Heard ${v}x`,
   );
 
-  const mostSeen = pickTopUnique(
+  const mostSeen = buildCategory(
     allWords,
     (w) => Number(w.seenCount ?? 0),
     (_, v) => `Seen ${v}x`,

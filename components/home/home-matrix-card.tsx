@@ -3,13 +3,64 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import type { HomeDashboardData } from "@/app/actions/get-home-dashboard";
+import type {
+  HomeDashboardData,
+  WordSuperlativeItem,
+} from "@/app/actions/get-home-dashboard";
 import { getBadges, getSignatures } from "./utils";
 
 type HomeMatrixCardProps = {
   languageCard: HomeDashboardData["languageCard"];
   wordSuperlatives: HomeDashboardData["wordSuperlatives"];
 };
+
+type SuperlativeWithTop3 = WordSuperlativeItem & {
+  top3?: WordSuperlativeItem[];
+};
+
+function CardWordMarquee({ words }: { words: string[] }) {
+  // Repeat enough times so even short words like "je" fill the card width seamlessly
+  const baseWords = words.length > 0 ? words : ["word"];
+  const repeated = Array.from({ length: 8 }, (_, i) => baseWords[i % baseWords.length]);
+
+  const rows = [
+    { duration: "22s", reverse: false, textClass: "text-2xl sm:text-3xl font-black text-white/[0.11]" },
+    { duration: "28s", reverse: true, textClass: "text-xl sm:text-2xl font-black italic text-white/[0.08]" },
+    { duration: "25s", reverse: false, textClass: "text-2xl sm:text-3xl font-black text-white/[0.09]" },
+  ];
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute -inset-4 z-0 flex select-none flex-col justify-center gap-1.5 overflow-hidden -rotate-6 transition-opacity duration-300 group-hover:opacity-100 opacity-90"
+    >
+      {rows.map((row, rowIdx) => (
+        <div
+          key={rowIdx}
+          className="matrix-marquee-track flex w-max items-center"
+          style={{
+            animation: `${
+              row.reverse ? "matrixScrollRight" : "matrixScrollLeft"
+            } ${row.duration} linear infinite`,
+          }}
+        >
+          {[0, 1].map((copyIdx) => (
+            <div
+              key={copyIdx}
+              className={`flex shrink-0 items-center gap-4 pr-4 tracking-tight leading-none ${row.textClass}`}
+            >
+              {repeated.map((w, wordIdx) => (
+                <span key={`${copyIdx}-${wordIdx}`} className="whitespace-nowrap">
+                  {w}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function HomeMatrixCard({
   languageCard,
@@ -20,6 +71,22 @@ export function HomeMatrixCard({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-between gap-3.5 rounded-2xl sm:rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-4 sm:p-5 shadow-sm lg:overflow-y-auto">
+      <style>{`
+        @keyframes matrixScrollLeft {
+          0% { transform: translate3d(0, 0, 0); }
+          100% { transform: translate3d(-50%, 0, 0); }
+        }
+        @keyframes matrixScrollRight {
+          0% { transform: translate3d(-50%, 0, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .matrix-marquee-track {
+            animation: none !important;
+          }
+        }
+      `}</style>
+
       <div className="flex flex-col">
         <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
@@ -41,35 +108,101 @@ export function HomeMatrixCard({
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          {signatures.map(
-            ({ id, label, Icon, item, fallback, cardClass }) => (
+          {signatures.map(({ id, label, Icon, item, fallback, cardClass }) => {
+            const typedItem = item as SuperlativeWithTop3 | null | undefined;
+            const top3 = typedItem?.top3?.length
+              ? typedItem.top3
+              : typedItem
+                ? [typedItem]
+                : [];
+
+            const first = top3[0];
+            const runnersUp = top3.slice(1, 3);
+            const bgWords =
+              top3.length > 0 ? top3.map((entry) => entry.word) : [fallback];
+
+            return (
               <Link
                 key={id}
                 href="/matrix"
-                className={`group relative flex min-h-[96px] sm:min-h-[104px] items-center justify-between overflow-hidden rounded-2xl border-b-[5px] border-black/20 p-3 sm:p-3.5 text-white shadow-[0_6px_16px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.3)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${cardClass}`}
+                className={`group relative flex min-h-[126px] sm:min-h-[136px] flex-col justify-between gap-2.5 overflow-hidden rounded-2xl border-b-[5px] border-black/20 p-3 sm:p-3.5 text-white shadow-[0_6px_16px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.3)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${cardClass}`}
               >
-                <Icon className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 sm:-bottom-4 sm:h-24 sm:w-24 text-white/10 transition-transform duration-300 group-hover:scale-110" />
+                {/* Animated word scroll background */}
+                <CardWordMarquee words={bgWords} />
 
-                <div className="relative z-10 min-w-0 flex-1 sm:pr-3">
-                  <span className="inline-block max-w-full truncate rounded-full border border-white/25 bg-white/20 px-2 py-0.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black tracking-wider uppercase shadow-2xs">
-                    {label}
-                  </span>
+                {/* Watermark icon */}
+                <Icon className="pointer-events-none absolute -right-3 -bottom-3 z-[1] h-20 w-20 sm:-bottom-4 sm:h-24 sm:w-24 text-white/10 transition-transform duration-300 group-hover:scale-110" />
 
-                  <div className="mt-1 sm:mt-1.5 truncate text-lg sm:text-2xl font-black tracking-tight leading-none drop-shadow-2xs">
-                    {item?.word || fallback}
+                {/* Top row: 1st place hero + right icon */}
+                <div className="relative z-10 flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-block max-w-full truncate rounded-full border border-white/25 bg-white/20 px-2 py-0.5 sm:px-2.5 text-[9px] sm:text-[10px] font-black tracking-wider uppercase shadow-2xs">
+                        {label}
+                      </span>
+                      {first && (
+                        <span className="inline-flex items-center rounded-full bg-amber-300 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-950 shadow-2xs">
+                          1st
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-1.5 flex items-baseline gap-2 min-w-0">
+                      <span className="truncate text-lg sm:text-2xl font-black tracking-tight leading-none drop-shadow-2xs">
+                        {first?.word || fallback}
+                      </span>
+                    </div>
+
+                    <div className="mt-0.5 truncate text-[11px] sm:text-xs font-bold text-white/90">
+                      {first
+                        ? `“${first.translation}”`
+                        : "Practice to unlock"}
+                    </div>
                   </div>
 
-                  <div className="mt-0.5 truncate text-xs font-bold text-white/90">
-                    {item ? `“${item.translation}”` : "Practice to unlock"}
+                  <div className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-b-[3px] border-white/30 bg-white/20 shadow-inner transition-transform duration-300 group-hover:rotate-6 lg:h-12 lg:w-12">
+                    <Icon className="h-5 w-5 drop-shadow lg:h-6 lg:w-6" />
                   </div>
                 </div>
 
-                <div className="relative z-10 hidden sm:flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-b-[3px] border-white/30 bg-white/20 shadow-inner transition-transform duration-300 group-hover:rotate-6 lg:h-14 lg:w-14">
-                  <Icon className="h-6 w-6 drop-shadow lg:h-7 lg:w-7" />
+                {/* Bottom row: 2nd & 3rd place podium pills */}
+                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {runnersUp.length > 0 ? (
+                    runnersUp.map((entry, idx) => {
+                      const rank = idx === 0 ? "2nd" : "3rd";
+                      const badgeStyle =
+                        idx === 0
+                          ? "bg-slate-100 text-slate-800"
+                          : "bg-amber-200 text-amber-950";
+
+                      return (
+                        <div
+                          key={`${entry.word}-${rank}`}
+                          className="flex min-w-0 items-center gap-1.5 rounded-xl border border-white/15 bg-black/15 px-2 py-1 backdrop-blur-[2px]"
+                        >
+                          <span
+                            className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-black leading-none ${badgeStyle}`}
+                          >
+                            {rank}
+                          </span>
+                          <span className="truncate text-[11px] sm:text-xs font-black text-white">
+                            {entry.word}
+                          </span>
+                          <span className="hidden sm:inline truncate text-[10px] font-semibold text-white/75">
+                            · {entry.translation}
+                          </span>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="col-span-full rounded-xl border border-white/15 bg-black/10 px-2.5 py-1 text-[10px] font-bold text-white/75">
+                      Keep practicing to rank 2nd &amp; 3rd
+                    </div>
+                  )}
                 </div>
               </Link>
-            ),
-          )}
+            );
+          })}
         </div>
       </div>
 
