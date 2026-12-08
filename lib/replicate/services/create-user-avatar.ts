@@ -10,13 +10,25 @@ export interface UserAvatarData {
 }
 
 const TYPE_PROMPTS: Record<string, string> = {
-  digital_illustration: `
-    Premium stylized 3D animated character design.
-    Expressive eyes, distinctive facial features, beautifully
-    sculpted hair, detailed clothing, rich materials,
-    appealing proportions, and polished character rendering.
-    High-end animated game character aesthetic.
-  `,
+  
+digital_illustration: `
+  Highly stylized premium 3D video game character design.
+
+  Create a visually distinctive character with exaggerated
+  but appealing facial features, expressive eyes, unique
+  hairstyles, strong personality, and an instantly recognizable
+  silhouette.
+
+  Beautifully sculpted 3D forms, rich materials, detailed
+  clothing, creative accessories, sophisticated textures,
+  vibrant colors, and polished high-end game artwork.
+
+  Strong artistic direction. The character should look
+  intentionally designed by a professional character artist,
+  not like a photograph of an ordinary person.
+
+  Visually bold, charismatic, playful, and memorable.
+`,
 
   realistic_image: `
     High-end photorealistic portrait photography.
