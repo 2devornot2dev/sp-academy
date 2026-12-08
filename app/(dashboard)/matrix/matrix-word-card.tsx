@@ -2,7 +2,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { formatDistanceToNow } from "date-fns";
 import {
   Eye,
   Ear,
@@ -12,15 +11,8 @@ import {
   Turtle,
   ArrowUpRight,
   AlertCircle,
-  Square,
-  Loader2,
   ChevronDown,
   ChevronUp,
-  BookOpen,
-  Tag,
-  GitCommitHorizontal,
-  Clock,
-  Info,
 } from "lucide-react";
 import { EnrichedWordStat, SessionScore, WordStat } from "./matrix-types";
 import { VoiceMicButton } from "@/components/ui/misc/voice-mic-button";
@@ -41,14 +33,23 @@ interface MatrixWordCardProps {
   onOpenDetail?: (wordStat: EnrichedWordStat) => void;
 }
 
-const STATUS_STYLE: Record<string, string> = {
-  MASTERED:
-    "border-b-2 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white",
-  FAMILIAR:
-    "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white",
-  LEARNING:
-    "border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950",
-  NEW: "border-b-2 border-slate-300 bg-slate-100 text-slate-600",
+const STATUS_BADGE: Record<string, { pill: string; dot: string }> = {
+  MASTERED: {
+    pill: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+    dot: "bg-emerald-500",
+  },
+  FAMILIAR: {
+    pill: "bg-sky-50 text-blue-700 ring-1 ring-sky-200",
+    dot: "bg-blue-500",
+  },
+  LEARNING: {
+    pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+    dot: "bg-amber-500",
+  },
+  NEW: {
+    pill: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
+    dot: "bg-slate-400",
+  },
 };
 
 export function MatrixWordCard({
@@ -90,193 +91,104 @@ export function MatrixWordCard({
     (item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx
   );
 
-  let lastSeenLabel = "Recently";
-  try {
-    if (wordStat.lastSeenAt) {
-      lastSeenLabel = formatDistanceToNow(new Date(wordStat.lastSeenAt), {
-        addSuffix: true,
-      });
-    }
-  } catch {
-    lastSeenLabel = "Recently";
-  }
+  const statusMeta = STATUS_BADGE[wordStat.status] || STATUS_BADGE.NEW;
 
   return (
     <div
-      className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] bg-white transition-all duration-150 ${
+      className={`group relative flex flex-col justify-between rounded-3xl border bg-white p-5 transition-all duration-200 ${
         isListening
-          ? "border-rose-500 ring-4 ring-rose-500/15 shadow-lg"
+          ? "border-rose-400 ring-4 ring-rose-500/15 shadow-lg"
           : isAnalyzing
-            ? "border-indigo-500 ring-4 ring-indigo-500/15 shadow-lg"
-            : "border-slate-200/90 border-b-slate-300 shadow-xs hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md"
+            ? "border-indigo-400 ring-4 ring-indigo-500/15 shadow-lg"
+            : "border-slate-200/80 shadow-2xs hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md"
       }`}
     >
-      {/* ====================================================================
-          1. TOP HEADER ROW (Clean Light 3D Header + 3D Action Buttons)
-      ==================================================================== */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-3">
+      {/* 1. TOP META BAR: Part of Speech + Gender + Status Pill */}
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black tracking-wider uppercase">
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-500">
+              {wordStat.partOfSpeech || wordStat.structuralType}
+            </span>
+
+            {wordStat.grammaticalGender === "M" && (
+              <span className="rounded-md bg-sky-50 px-2 py-0.5 text-blue-600">
+                ♂ Masc
+              </span>
+            )}
+            {wordStat.grammaticalGender === "F" && (
+              <span className="rounded-md bg-rose-50 px-2 py-0.5 text-rose-600">
+                ♀ Fem
+              </span>
+            )}
+          </div>
+
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${statusMeta.pill}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
+            {wordStat.status}
+          </span>
+        </div>
+
+        {/* 2. FULL-WIDTH TARGET WORD / PHRASE (Never truncated at 12 chars!) */}
         <button
           type="button"
           onClick={() => onOpenDetail?.(wordStat)}
-          className="group/title flex min-w-0 flex-1 items-center gap-2 text-left"
-          title="Click for full word details"
+          className="w-full text-left focus:outline-none"
+          title="Click for full word X-Ray details"
         >
-          <h3 className="truncate text-lg font-black tracking-tight text-slate-900 transition group-hover/title:text-blue-600">
+          <h3 className="text-xl font-black tracking-tight text-slate-900 transition-colors group-hover:text-blue-600 sm:text-2xl leading-snug">
             {wordStat.cleanWord}
           </h3>
-          <span
-            className={`shrink-0 rounded-lg px-2 py-0.5 text-[9px] font-black tracking-wider uppercase ${
-              STATUS_STYLE[wordStat.status] || STATUS_STYLE.NEW
-            }`}
-          >
-            {wordStat.status}
-          </span>
-        </button>
 
-        {/* 3D Action Buttons: Listen + Slow + Try/Score */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onListen(wordStat, 0.9, "f")}
-            disabled={status !== "idle"}
-            title="Listen"
-            className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-b-[3px] px-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
-              isPlayingNormal
-                ? "animate-pulse border-blue-800 bg-blue-600 text-white"
-                : "border-slate-200 border-b-slate-300 bg-white text-blue-600 hover:border-sky-300 hover:bg-sky-50"
-            }`}
-          >
-            <Volume2 className="h-3.5 w-3.5" />
-            <span>Listen</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onListen(wordStat, 0.6)}
-            disabled={status !== "idle"}
-            title="Listen Slow (0.6x)"
-            className={`flex h-8 w-8 items-center justify-center rounded-xl border-2 border-b-[3px] transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
-              isPlayingSlow
-                ? "animate-pulse border-orange-700 bg-amber-400 text-slate-950"
-                : "border-slate-200 border-b-slate-300 bg-white text-amber-600 hover:border-amber-300 hover:bg-amber-50"
-            }`}
-          >
-            <Turtle className="h-3.5 w-3.5" />
-          </button>
-
-         <VoiceMicButton
-  size="sm"
-  isListening={isListening}
-  isAnalyzing={isAnalyzing}
-  disabled={isOtherCardBusy}
-  score={displayScore}
-  idleLabel="Try"
-  onClick={() => onPronunciationTest(wordStat)}
-/>
-          
-        </div>
-      </div>
-
-      {/* ====================================================================
-          2. MIDDLE BODY (Definition + Gender + POS + Root + Last Seen)
-      ==================================================================== */}
-      <div
-        onClick={() => onOpenDetail?.(wordStat)}
-        className="flex-1 cursor-pointer space-y-2.5 px-4 py-3.5"
-      >
-        <div className="flex items-start gap-2">
-          <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
-          <p className="text-sm font-black leading-snug text-slate-800">
-            {wordStat.translation || "—"}
+          <p className="mt-1.5 line-clamp-2 text-xs sm:text-sm font-semibold leading-relaxed text-slate-500">
+            {wordStat.translation || "Tap to view details and usage."}
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-slate-700">
-            <Tag className="h-3 w-3 text-indigo-500" />
-            {wordStat.partOfSpeech || wordStat.structuralType}
-          </span>
-
-          {wordStat.grammaticalGender === "M" ? (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-blue-700">
-              ♂ Masc
-            </span>
-          ) : wordStat.grammaticalGender === "F" ? (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-pink-200 bg-pink-50 px-2 py-0.5 text-rose-700">
-              ♀ Fem
-            </span>
-          ) : null}
-
-          {wordStat.lemma &&
-            wordStat.lemma.toLowerCase() !==
-              wordStat.cleanWord.toLowerCase() && (
-              <span className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2 py-0.5 text-purple-700">
-                <GitCommitHorizontal className="h-3 w-3" />
-                {wordStat.lemma}
-              </span>
-            )}
-
-          <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">
-            <Clock className="h-3 w-3 text-slate-400" />
-            {lastSeenLabel}
-          </span>
-        </div>
+        </button>
       </div>
 
-      {/* ====================================================================
-          3. BOTTOM FOOTER (Telemetry Hits + Related & Details)
-      ==================================================================== */}
-      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-3">
+      {/* 3. SINGLE CLEAN BOTTOM BAR: Compact Telemetry Left + Audio/Mic Controls Right */}
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
+        {/* Compact Telemetry Strip */}
+        <div className="flex items-center gap-2.5 text-[11px] font-extrabold text-slate-400">
           <span
-            title="Times Seen"
-            className={`inline-flex items-center gap-1 font-black ${
-              wordStat.seenCount > 0 ? "text-blue-600" : "text-slate-400"
+            title={`Seen ${wordStat.seenCount}x`}
+            className={`inline-flex items-center gap-1 ${
+              wordStat.seenCount > 0 ? "text-slate-600" : ""
             }`}
           >
-            <Eye className="h-3.5 w-3.5" />
+            <Eye className="h-3.5 w-3.5 text-sky-500" />
             {wordStat.seenCount}
           </span>
 
           <span
-            title="Times Heard"
-            className={`inline-flex items-center gap-1 font-black ${
-              wordStat.heardCount > 0 ? "text-indigo-600" : "text-slate-400"
+            title={`Heard ${wordStat.heardCount}x`}
+            className={`inline-flex items-center gap-1 ${
+              wordStat.heardCount > 0 ? "text-slate-600" : ""
             }`}
           >
-            <Ear className="h-3.5 w-3.5" />
+            <Ear className="h-3.5 w-3.5 text-indigo-500" />
             {wordStat.heardCount}
           </span>
 
           <span
-            title="Correct Taps"
-            className={`inline-flex items-center gap-1 font-black ${
-              wordStat.tappedCorrect > 0 ? "text-amber-600" : "text-slate-400"
+            title={`Correct Taps: ${wordStat.tappedCorrect}`}
+            className={`inline-flex items-center gap-1 ${
+              wordStat.tappedCorrect > 0 ? "text-slate-600" : ""
             }`}
           >
-            <MousePointerClick className="h-3.5 w-3.5" />
+            <MousePointerClick className="h-3.5 w-3.5 text-amber-500" />
             {wordStat.tappedCorrect}
           </span>
 
-          <span
-            title="Times Spoken"
-            className={`inline-flex items-center gap-1 font-black ${
-              wordStat.spokenAttempts > 0 ? "text-emerald-600" : "text-slate-400"
-            }`}
-          >
-            <Mic className="h-3.5 w-3.5" />
-            {wordStat.spokenAttempts}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
           {linkedItems.length > 0 && (
             <button
               type="button"
               onClick={() => setShowLinks((prev) => !prev)}
-              className="inline-flex items-center gap-0.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-black text-indigo-700 transition hover:bg-indigo-100"
+              className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-black text-indigo-600 transition hover:bg-indigo-100"
             >
-              <span>{linkedItems.length} related</span>
+              <span>+{linkedItems.length}</span>
               {showLinks ? (
                 <ChevronUp className="h-3 w-3" />
               ) : (
@@ -284,21 +196,54 @@ export function MatrixWordCard({
               )}
             </button>
           )}
+        </div>
+
+        {/* Action Controls: Listen + Slow + VoiceMicButton */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onListen(wordStat, 0.9, "f")}
+            disabled={status !== "idle"}
+            title="Listen"
+            className={`inline-flex h-8 items-center gap-1 rounded-xl border px-2.5 text-xs font-black transition-all active:scale-95 disabled:opacity-40 ${
+              isPlayingNormal
+                ? "border-blue-600 bg-blue-600 text-white shadow-xs"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-600"
+            }`}
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Listen</span>
+          </button>
 
           <button
             type="button"
-            onClick={() => onOpenDetail?.(wordStat)}
-            title="Open Full Word Details"
-            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+            onClick={() => onListen(wordStat, 0.6)}
+            disabled={status !== "idle"}
+            title="Slow Audio (0.6x)"
+            className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all active:scale-95 disabled:opacity-40 ${
+              isPlayingSlow
+                ? "border-amber-500 bg-amber-400 text-slate-950"
+                : "border-slate-200 bg-slate-50 text-amber-600 hover:border-amber-300 hover:bg-amber-50"
+            }`}
           >
-            <Info className="h-3.5 w-3.5" />
+            <Turtle className="h-3.5 w-3.5" />
           </button>
+
+          <VoiceMicButton
+            size="sm"
+            isListening={isListening}
+            isAnalyzing={isAnalyzing}
+            disabled={isOtherCardBusy}
+            score={displayScore}
+            idleLabel="Speak"
+            onClick={() => onPronunciationTest(wordStat)}
+          />
         </div>
       </div>
 
       {/* Error Notice */}
       {isThisCardActive && error && status === "idle" && (
-        <div className="flex items-center gap-1.5 border-t border-rose-200 bg-rose-50 px-4 py-2 text-[11px] font-bold text-rose-600">
+        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-600">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{error}</span>
         </div>
@@ -306,13 +251,13 @@ export function MatrixWordCard({
 
       {/* Collapsible Related Drawer */}
       {showLinks && linkedItems.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t border-dashed border-slate-200 bg-white px-4 py-2.5 animate-in fade-in duration-150">
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-dashed border-slate-200 pt-2.5 animate-in fade-in duration-150">
           {linkedItems.map((rel) => (
             <button
               key={rel.id}
               type="button"
               onClick={() => onSelectRelatedWord(rel.id)}
-              className="inline-flex items-center gap-1 rounded-xl border-2 border-b-[3px] border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-black text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-700"
             >
               <span>{rel.word}</span>
               <ArrowUpRight className="h-3 w-3 opacity-60" />

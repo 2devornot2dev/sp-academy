@@ -11,13 +11,9 @@ import {
   Turtle,
   Trophy,
   Play,
-  HelpCircle,
-  CheckCircle2,
   XCircle,
   RefreshCw,
   Flame,
-  Square,
-  Loader2,
   Check,
 } from "lucide-react";
 import { EnrichedWordStat, SessionScore, WordStat } from "./matrix-types";
@@ -201,69 +197,70 @@ export function MatrixStudioTab({
   };
 
   // ============================================================================
-  // HELPER TO RENDER EACH OF THE 4 3D PODIUM CARDS
+  // CLEAN, DE-BOXED PODIUM CARD RENDERER
   // ============================================================================
   const renderPodiumCard = (config: {
     title: string;
     subtitle: string;
     icon: React.ReactNode;
     items: EnrichedWordStat[];
-    headerGradient: string;
+    iconBg: string;
     badgeColor: string;
-    micBtn3D: string;
+    topAccentBar: string;
     formatMetric: (w: EnrichedWordStat) => string;
   }) => {
     const champion = config.items[0];
     const runnersUp = config.items.slice(1, 3);
 
     return (
-      <div className="flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-sm transition-transform hover:-translate-y-0.5">
-        {/* Top Colored 3D Banner */}
-        <div
-          className={`border-b-4 border-black/15 px-5 py-4 text-white shadow-[inset_0_2px_0_rgba(255,255,255,0.3)] ${config.headerGradient}`}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-black tracking-wider text-white/80 uppercase">
-                {config.subtitle}
-              </span>
-              <h3 className="text-lg font-black tracking-tight drop-shadow-2xs">
-                {config.title}
-              </h3>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border-b-2 border-white/30 bg-white/20 shadow-inner backdrop-blur-xs">
-              {config.icon}
-            </div>
+      <div className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-md">
+        {/* Top Accent Strip */}
+        <div className={`absolute inset-x-0 top-0 h-1.5 ${config.topAccentBar}`} />
+
+        {/* Header Row */}
+        <div className="mb-4 flex items-center justify-between pt-1">
+          <div>
+            <span className="text-[10px] font-black tracking-wider text-slate-400 uppercase">
+              {config.subtitle}
+            </span>
+            <h3 className="text-lg font-black tracking-tight text-slate-900">
+              {config.title}
+            </h3>
+          </div>
+          <div
+            className={`flex h-10 w-10 items-center justify-center rounded-2xl text-white shadow-xs ${config.iconBg}`}
+          >
+            {config.icon}
           </div>
         </div>
 
-        {/* Body: #1 Champion + #2 & #3 Runner-Ups */}
-        <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+        {/* Body: #1 Champion Spotlight + Clean Divider List for #2 & #3 */}
+        <div className="flex flex-1 flex-col justify-between">
           {!champion ? (
-            <div className="flex h-40 flex-col items-center justify-center text-center text-xs font-bold text-slate-400">
+            <div className="flex h-36 flex-col items-center justify-center text-center text-xs font-bold text-slate-400">
               No stats recorded yet. Practice to crown a #1 word!
             </div>
           ) : (
             <>
-              {/* #1 Champion 3D Box */}
-              <div className="rounded-2xl border-2 border-b-4 border-slate-200/90 border-b-slate-300 bg-slate-50/70 p-3.5">
+              {/* #1 Champion Spotlight */}
+              <div className="rounded-2xl bg-slate-50/90 p-3.5 ring-1 ring-slate-200/70">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-lg border-b-2 border-orange-600/40 bg-amber-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-900 uppercase">
-                    <Trophy className="h-3 w-3 text-amber-600" /> #1 Champion
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-amber-600 uppercase">
+                    <Trophy className="h-3.5 w-3.5 text-amber-500" /> #1 Champion
                   </span>
                   <span
-                    className={`rounded-lg px-2.5 py-0.5 text-[11px] font-black ${config.badgeColor}`}
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${config.badgeColor}`}
                   >
                     {config.formatMetric(champion)}
                   </span>
                 </div>
 
-                <div className="mt-2.5 flex items-center justify-between gap-2">
+                <div className="mt-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-xl font-black text-slate-900">
                       {champion.cleanWord}
                     </p>
-                    <p className="truncate text-xs font-bold text-slate-400">
+                    <p className="line-clamp-1 text-xs font-semibold text-slate-400">
                       {champion.translation || champion.categoryLabel}
                     </p>
                   </div>
@@ -274,7 +271,7 @@ export function MatrixStudioTab({
                       onClick={() => onListen(champion, 0.9)}
                       disabled={status !== "idle"}
                       title="Listen"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[3px] border-slate-200 border-b-slate-300 bg-white text-indigo-600 transition-all hover:border-sky-300 hover:bg-sky-50 active:translate-y-0.5 active:border-b-0"
+                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-blue-600 transition hover:border-sky-300 hover:bg-sky-50"
                     >
                       <Volume2 className="h-4 w-4" />
                     </button>
@@ -294,31 +291,31 @@ export function MatrixStudioTab({
                 </div>
               </div>
 
-              {/* #2 and #3 3D Runner-Ups */}
-              <div className="mt-3 space-y-2">
+              {/* #2 and #3 Runner-Ups (Clean minimal list instead of heavy boxes) */}
+              <div className="mt-3 divide-y divide-slate-100">
                 {runnersUp.map((item, idx) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border-2 border-b-[3px] border-slate-200/80 border-b-slate-300/80 bg-white px-3 py-2 text-xs transition hover:border-sky-300"
+                    className="flex items-center justify-between gap-2 py-2 text-xs"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-black text-slate-600">
+                      <span className="text-[11px] font-black text-slate-400">
                         #{idx + 2}
                       </span>
-                      <span className="truncate font-black text-slate-800">
+                      <span className="truncate font-extrabold text-slate-800">
                         {item.cleanWord}
                       </span>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="font-bold text-slate-400">
+                      <span className="text-[11px] font-bold text-slate-400">
                         {config.formatMetric(item)}
                       </span>
                       <button
                         type="button"
                         onClick={() => onListen(item, 0.9)}
                         disabled={status !== "idle"}
-                        className="rounded-lg bg-slate-100 p-1 text-slate-500 transition hover:bg-sky-100 hover:text-blue-600"
+                        className="rounded-lg p-1 text-slate-400 transition hover:bg-sky-50 hover:text-blue-600"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
                       </button>
@@ -334,32 +331,30 @@ export function MatrixStudioTab({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* ====================================================================
-          ROW 1: THE 4 3D HALL OF FAME PODIUM CARDS
+          ROW 1: THE 4 HALL OF FAME PODIUM CARDS
       ==================================================================== */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {renderPodiumCard({
           title: "Most Seen",
           subtitle: "Visual Exposure",
-          icon: <Eye className="h-5 w-5 text-white" />,
+          icon: <Eye className="h-5 w-5" />,
           items: mostSeenTop3,
-          headerGradient: "bg-gradient-to-b from-sky-400 to-blue-600",
+          topAccentBar: "bg-gradient-to-r from-sky-400 to-blue-600",
+          iconBg: "bg-gradient-to-b from-sky-400 to-blue-600",
           badgeColor: "bg-sky-100 text-blue-800",
-          micBtn3D:
-            "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 hover:brightness-105",
           formatMetric: (w) => `${w.seenCount}x seen`,
         })}
 
         {renderPodiumCard({
           title: "Most Heard",
           subtitle: "Ear Training",
-          icon: <Ear className="h-5 w-5 text-white" />,
+          icon: <Ear className="h-5 w-5" />,
           items: mostHeardTop3,
-          headerGradient: "bg-gradient-to-b from-indigo-500 to-purple-700",
+          topAccentBar: "bg-gradient-to-r from-indigo-500 to-purple-600",
+          iconBg: "bg-gradient-to-b from-indigo-500 to-purple-700",
           badgeColor: "bg-purple-100 text-purple-800",
-          micBtn3D:
-            "border-purple-950 bg-gradient-to-b from-violet-500 to-purple-700 hover:brightness-105",
           formatMetric: (w) => `${w.heardCount}x heard`,
         })}
 
@@ -368,11 +363,9 @@ export function MatrixStudioTab({
           subtitle: "Exercise Accuracy",
           icon: <MousePointerClick className="h-5 w-5 text-slate-950" />,
           items: mostTappedTop3,
-          headerGradient:
-            "bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950!",
+          topAccentBar: "bg-gradient-to-r from-amber-400 to-orange-500",
+          iconBg: "bg-gradient-to-b from-amber-300 to-orange-500",
           badgeColor: "bg-amber-100 text-amber-900",
-          micBtn3D:
-            "border-orange-700 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950! hover:brightness-105",
           formatMetric: (w) =>
             `${w.tappedCorrect}/${w.tappedCorrect + w.tappedWrong} taps`,
         })}
@@ -380,12 +373,11 @@ export function MatrixStudioTab({
         {renderPodiumCard({
           title: "Most Spoken",
           subtitle: "Voice Mastery",
-          icon: <Mic className="h-5 w-5 text-white" />,
+          icon: <Mic className="h-5 w-5" />,
           items: mostSpokenTop3,
-          headerGradient: "bg-gradient-to-b from-emerald-400 to-teal-600",
+          topAccentBar: "bg-gradient-to-r from-emerald-400 to-teal-600",
+          iconBg: "bg-gradient-to-b from-emerald-400 to-teal-600",
           badgeColor: "bg-emerald-100 text-emerald-800",
-          micBtn3D:
-            "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 hover:brightness-105",
           formatMetric: (w) => {
             const sc = sessionScores[w.id]?.overall ?? w.avgSpokenScore;
             return sc !== null
@@ -396,11 +388,11 @@ export function MatrixStudioTab({
       </div>
 
       {/* ====================================================================
-          ROW 2: 3D INTERACTIVE LEARNING BOOSTERS
+          ROW 2: INTERACTIVE LEARNING BOOSTERS
       ==================================================================== */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* LEFT 7 COLS: "0 Spoken" & "Low Listen" 3D Action Deck */}
-        <div className="flex flex-col justify-between rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-6 shadow-sm lg:col-span-7">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* LEFT 7 COLS: "0 Spoken" & "Low Listen" Action Deck */}
+        <div className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs lg:col-span-7">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
@@ -408,18 +400,18 @@ export function MatrixStudioTab({
                   Smart Blind-Spot Detector
                 </span>
                 <h3 className="text-xl font-black text-slate-900">
-                  Level Up Your Unspoken &amp; Unheard Words
+                  Level Up Unspoken &amp; Unheard Words
                 </h3>
               </div>
 
-              {/* 3D Sub-toggle: 0 Spoken vs Low Listen */}
-              <div className="flex items-center gap-1.5 rounded-2xl bg-slate-100 p-1.5 text-xs font-black">
+              {/* Sub-toggle: 0 Spoken vs Low Listen */}
+              <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-black">
                 <button
                   type="button"
                   onClick={() => setGapTab("ZERO_SPOKEN")}
                   className={`rounded-xl px-3 py-1.5 transition-all ${
                     gapTab === "ZERO_SPOKEN"
-                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                      ? "bg-blue-600 text-white shadow-2xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -430,7 +422,7 @@ export function MatrixStudioTab({
                   onClick={() => setGapTab("LOW_LISTEN")}
                   className={`rounded-xl px-3 py-1.5 transition-all ${
                     gapTab === "LOW_LISTEN"
-                      ? "border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs"
+                      ? "bg-amber-500 text-slate-950 shadow-2xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -441,12 +433,12 @@ export function MatrixStudioTab({
 
             <p className="mt-3 text-xs font-semibold text-slate-500">
               {gapTab === "ZERO_SPOKEN"
-                ? "You've seen and tapped these words in lessons, but you haven't spoken them out loud yet. Say them once to boost your mastery!"
-                : "These words have low audio exposure. Tap Normal or Slow (0.6x) to lock their sound into your ear!"}
+                ? "You've seen and tapped these words in lessons, but haven't spoken them out loud yet. Say them once to boost your mastery!"
+                : "These words have low audio exposure. Tap Listen or Slow (0.6x) to lock their sound into your ear!"}
             </p>
 
-            {/* Grid of 6 3D Action Pills */}
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Grid of 6 Clean Action Rows */}
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {activeGapList.map((item) => {
                 const isListening =
                   activeMicWordId === item.id && status === "listening";
@@ -462,32 +454,41 @@ export function MatrixStudioTab({
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border-2 border-b-4 border-slate-200/90 border-b-slate-300 bg-slate-50/60 px-4 py-3 transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:bg-white"
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 transition-all hover:border-sky-300 hover:bg-white"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-black text-slate-900">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm sm:text-base font-black text-slate-900">
                         {item.cleanWord}
                       </p>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] font-bold text-slate-400">
-                        <span>👁️ {item.seenCount}</span>
-                        <span>👂 {item.heardCount}</span>
-                        <span>👆 {item.tappedCorrect}</span>
+                      <div className="mt-0.5 flex items-center gap-2.5 text-[11px] font-bold text-slate-400">
+                        <span className="inline-flex items-center gap-0.5">
+                          <Eye className="h-3 w-3 text-sky-500" />{" "}
+                          {item.seenCount}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Ear className="h-3 w-3 text-indigo-500" />{" "}
+                          {item.heardCount}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <MousePointerClick className="h-3 w-3 text-amber-500" />{" "}
+                          {item.tappedCorrect}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => onListen(item, 0.9)}
                         disabled={status !== "idle"}
                         title="Listen (1.0x)"
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl border-2 border-b-[3px] transition-all active:translate-y-0.5 active:border-b-0 ${
+                        className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all active:scale-95 ${
                           isPlayingNormal
-                            ? "animate-pulse border-blue-800 bg-blue-600 text-white"
-                            : "border-slate-200 border-b-slate-300 bg-white text-blue-600 hover:border-sky-300 hover:bg-sky-50"
+                            ? "border-blue-600 bg-blue-600 text-white"
+                            : "border-slate-200 bg-white text-blue-600 hover:border-sky-300 hover:bg-sky-50"
                         }`}
                       >
-                        <Volume2 className="h-4 w-4" />
+                        <Volume2 className="h-3.5 w-3.5" />
                       </button>
 
                       <button
@@ -495,10 +496,10 @@ export function MatrixStudioTab({
                         onClick={() => onListen(item, 0.6)}
                         disabled={status !== "idle"}
                         title="Slow (0.6x)"
-                        className={`flex h-8 w-8 items-center justify-center rounded-xl border-2 border-b-[3px] transition-all active:translate-y-0.5 active:border-b-0 ${
+                        className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all active:scale-95 ${
                           isPlayingSlow
-                            ? "animate-pulse border-orange-700 bg-amber-400 text-slate-950"
-                            : "border-slate-200 border-b-slate-300 bg-white text-slate-500 hover:border-amber-300 hover:text-amber-600"
+                            ? "border-amber-500 bg-amber-400 text-slate-950"
+                            : "border-slate-200 bg-white text-amber-600 hover:border-amber-300 hover:bg-amber-50"
                         }`}
                       >
                         <Turtle className="h-3.5 w-3.5" />
@@ -521,22 +522,22 @@ export function MatrixStudioTab({
           {activeGapList.length > 0 && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
               <span className="text-xs font-bold text-slate-400">
-                Want to clear all {activeGapList.length} in a guided session?
+                Clear all {activeGapList.length} in a guided Dojo run:
               </span>
               <button
                 type="button"
                 onClick={() => onStartDojo(activeGapList)}
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-indigo-800 bg-gradient-to-b from-indigo-500 to-indigo-700 px-5 py-2.5 text-xs font-black text-white shadow-md shadow-indigo-500/20 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-indigo-800 bg-gradient-to-b from-indigo-500 to-indigo-700 px-5 py-2.5 text-xs font-black text-white shadow-sm transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Practice {activeGapList.length} Words in Dojo</span>
+                <span>Practice {activeGapList.length} in Dojo</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* RIGHT 5 COLS: 3D INTERACTIVE MINI AUDIO QUIZ ("EAR & TAP BOOSTER") */}
-        <div className="flex flex-col justify-between rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-6 shadow-sm lg:col-span-5">
+        {/* RIGHT 5 COLS: INTERACTIVE MINI AUDIO QUIZ ("EAR & TAP BOOSTER") */}
+        <div className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs lg:col-span-5">
           <div>
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
@@ -548,8 +549,8 @@ export function MatrixStudioTab({
                 </h3>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 rounded-xl border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-3 py-1 text-xs font-black text-slate-950 shadow-2xs">
-                <Flame className="h-3.5 w-3.5 fill-current" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900 ring-1 ring-amber-300">
+                <Flame className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
                 <span>Streak: {quizStreak}</span>
               </div>
             </div>
@@ -559,17 +560,17 @@ export function MatrixStudioTab({
                 Unlock at least 3 words to play the Ear &amp; Tap Booster!
               </div>
             ) : (
-              <div className="mt-5">
-                {/* 3D Mystery Speaker Box */}
-                <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-sky-200 bg-sky-50/40 p-5 text-center">
-                  <div className="flex items-center gap-3">
+              <div className="mt-4">
+                {/* Mystery Speaker Box */}
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-sky-200 bg-sky-50/40 p-4 text-center">
+                  <div className="flex items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => onListen(quizTarget, 0.9)}
                       disabled={status !== "idle"}
-                      className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-3 text-sm font-black text-white shadow-md shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                      className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-2.5 text-sm font-black text-white shadow-sm transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
                     >
-                      <Volume2 className="h-5 w-5" />
+                      <Volume2 className="h-4 w-4" />
                       <span>Play Mystery Audio</span>
                     </button>
 
@@ -578,34 +579,34 @@ export function MatrixStudioTab({
                       onClick={() => onListen(quizTarget, 0.6)}
                       disabled={status !== "idle"}
                       title="Play Slow (0.6x)"
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-b-4 border-amber-300 border-b-orange-500 bg-amber-50 text-amber-700 transition-all hover:-translate-y-0.5 hover:bg-amber-100 active:translate-y-0.5 active:border-b-2"
+                      className="flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-300 bg-amber-50 text-amber-700 transition hover:bg-amber-100"
                     >
-                      <Turtle className="h-5 w-5" />
+                      <Turtle className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <p className="mt-2.5 text-xs font-bold text-slate-500">
+                  <p className="mt-2 text-[11px] font-bold text-slate-500">
                     Listen closely and tap the word you heard (+1 Heard &amp; +1
                     Tap)
                   </p>
                 </div>
 
-                {/* 3 Multiple-Choice 3D Word Pills */}
-                <div className="mt-4 space-y-2.5">
+                {/* 3 Multiple-Choice Word Pills (Capped translation length so buttons never blow out) */}
+                <div className="mt-3.5 space-y-2">
                   {quizOptions.map((option, idx) => {
                     const isPicked = selectedOptionId === option.id;
                     const isCorrectTarget = option.id === quizTarget.id;
                     const showResult = selectedOptionId !== null;
 
                     let btnStyle =
-                      "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2";
+                      "border-slate-200 bg-white text-slate-800 hover:border-sky-400 hover:bg-sky-50/40";
 
                     if (showResult) {
                       if (isCorrectTarget) {
                         btnStyle =
-                          "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-500/20";
+                          "border-emerald-600 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-sm";
                       } else if (isPicked && !isCorrectTarget) {
-                        btnStyle = "border-rose-400 bg-rose-50 text-rose-800";
+                        btnStyle = "border-rose-300 bg-rose-50 text-rose-800";
                       } else {
                         btnStyle =
                           "border-slate-200 bg-slate-50 text-slate-400 opacity-60";
@@ -618,25 +619,27 @@ export function MatrixStudioTab({
                         type="button"
                         disabled={showResult}
                         onClick={() => handleQuizSelect(option)}
-                        className={`flex w-full items-center justify-between rounded-2xl border-2 border-b-4 px-4 py-3 text-left font-black transition-all duration-150 ${btnStyle}`}
+                        className={`flex w-full items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-left font-black transition-all duration-150 ${btnStyle}`}
                       >
-                        <div>
-                          <span className="text-base">{option.cleanWord}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm sm:text-base">
+                            {option.cleanWord}
+                          </p>
                           {showResult && option.translation && (
-                            <span className="ml-2 text-xs font-bold opacity-85">
-                              ({option.translation})
-                            </span>
+                            <p className="line-clamp-1 text-[11px] font-semibold opacity-85">
+                              {option.translation}
+                            </p>
                           )}
                         </div>
 
                         {showResult && isCorrectTarget ? (
-                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/25 text-white">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/25 text-white">
                             <Check className="h-3.5 w-3.5 stroke-[3.5]" />
                           </span>
                         ) : showResult && isPicked && !isCorrectTarget ? (
-                          <XCircle className="h-5 w-5 text-rose-600" />
+                          <XCircle className="h-5 w-5 shrink-0 text-rose-600" />
                         ) : (
-                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-black text-slate-400">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-black text-slate-400">
                             {String.fromCharCode(65 + idx)}
                           </span>
                         )}
