@@ -224,32 +224,40 @@ export function VocabMomentStep({
   };
 
   return (
-    <div className="flex h-full flex-1 flex-col justify-between p-4 sm:p-8 animate-in fade-in duration-500">
+    <div className="flex h-full flex-1 flex-col justify-between p-3 sm:p-8 animate-in fade-in duration-500">
       {/* =====================================================================
-          1. CLEAN HEADER + PICTURE/AUDIO CONNECTION BANNER
+          1. HEADER + STICKY HIGH-VISIBILITY DIRECTION BANNER
           ===================================================================== */}
-      <div className="space-y-3 sm:space-y-4 text-center">
+      <div className="space-y-2.5 sm:space-y-4 text-center">
         <div>
-          <h2 className="text-xl font-black tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="text-lg font-black tracking-tight text-slate-900 sm:text-3xl">
             {allMatched
               ? "Vocabulary Locked In! 🎉"
               : allHeard
                 ? "Picture & Word Match"
                 : "New Scene Vocabulary"}
           </h2>
-          <p className="mt-1 text-xs font-semibold text-slate-500 sm:text-sm">
+          <p className="hidden sm:block mt-1 text-sm font-semibold text-slate-500 md:text-base">
             {allMatched
               ? "You've unlocked and connected every word. Tap any card to listen again or start your drills."
               : allHeard
-                ? "Connect the visual & English meaning below to the matching target word card."
-                : "Tap each card to hear its native pronunciation, gender article, and visual."}
+                ? "Match the highlighted English meaning below to the right target word card."
+                : "Tap each card below to hear its native pronunciation, gender article, and visual."}
           </p>
         </div>
 
-        {/* Live Step / Target Prompt Banner */}
-        <div className="mx-auto flex max-w-xl items-center justify-center gap-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-slate-50/90 px-4 py-2.5 sm:px-5 sm:py-3 shadow-2xs">
+        {/* Sticky Direction Banner: Pinned on mobile scroll + Large & prominent on desktop */}
+        <div
+          className={`sticky top-0 z-20 mx-auto flex w-full max-w-2xl items-center justify-center gap-3 sm:gap-4 rounded-2xl border-2 border-b-4 px-3.5 py-2.5 sm:px-6 sm:py-4 shadow-md backdrop-blur-md transition-colors ${
+            allMatched
+              ? "border-emerald-300 border-b-emerald-400 bg-emerald-50/95"
+              : allHeard
+                ? "border-amber-300 border-b-amber-400 bg-amber-50/95"
+                : "border-sky-200 border-b-sky-300 bg-sky-50/95"
+          }`}
+        >
           {allHeard && !allMatched && activeQuizImageUrl ? (
-            <div className="h-12 w-14 sm:h-14 sm:w-16 shrink-0 overflow-hidden rounded-xl border-2 border-amber-300 bg-white shadow-xs">
+            <div className="h-12 w-14 sm:h-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border-2 border-amber-400 bg-white shadow-xs">
               <img
                 src={activeQuizImageUrl}
                 alt={activeQuizItem?.gloss || "Target"}
@@ -258,7 +266,7 @@ export function VocabMomentStep({
             </div>
           ) : (
             <div
-              className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-b-[3px] text-white shadow-2xs ${
+              className={`flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border-b-[3px] text-white shadow-2xs ${
                 allMatched
                   ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600"
                   : allHeard
@@ -267,46 +275,46 @@ export function VocabMomentStep({
               }`}
             >
               {allMatched ? (
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="h-5 w-5 sm:h-6 sm:w-6" />
               ) : allHeard ? (
-                <Zap className="h-4 w-4 fill-current" />
+                <Zap className="h-5 w-5 sm:h-6 sm:w-6 fill-current" />
               ) : (
-                <Headphones className="h-4 w-4" />
+                <Headphones className="h-5 w-5 sm:h-6 sm:w-6" />
               )}
             </div>
           )}
 
-          <div className="min-w-0 text-left">
+          <div className="min-w-0 flex-1 text-left">
             {!allHeard ? (
               <>
-                <p className="text-[10px] font-black tracking-wider text-blue-600 uppercase">
+                <p className="text-[11px] sm:text-xs font-black tracking-wider text-blue-700 uppercase">
                   Step 1 of 2 • Audio Discovery ({heardIndices.size}/
                   {totalWords})
                 </p>
-                <p className="text-xs font-extrabold text-slate-800 sm:text-sm">
+                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug">
                   Tap all {totalWords} cards below to hear their pronunciation
                 </p>
               </>
             ) : !allMatched && activeQuizItem ? (
               <>
-                <p className="text-[10px] font-black tracking-wider text-amber-700 uppercase">
-                  Step 2 of 2 • Visual Connection ({matchedIndices.size + 1} of{" "}
+                <p className="text-[11px] sm:text-xs font-black tracking-wider text-amber-800 uppercase">
+                  Step 2 of 2 • Match Meaning ({matchedIndices.size + 1} of{" "}
                   {totalWords})
                 </p>
-                <p className="text-xs font-extrabold text-slate-900 sm:text-sm">
+                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug">
                   Tap the card that means:{" "}
-                  <span className="rounded-lg bg-amber-200/90 px-2 py-0.5 font-black text-slate-950">
+                  <span className="inline-block rounded-xl bg-amber-300/90 px-2.5 py-0.5 font-black text-slate-950 ring-1 ring-amber-400">
                     &ldquo;{activeQuizItem.gloss}&rdquo;
                   </span>
                 </p>
               </>
             ) : (
               <>
-                <p className="text-[10px] font-black tracking-wider text-emerald-600 uppercase">
+                <p className="text-[11px] sm:text-xs font-black tracking-wider text-emerald-700 uppercase">
                   Step 2 of 2 Complete • {totalWords}/{totalWords} Mastered
                 </p>
-                <p className="text-xs font-extrabold text-slate-800 sm:text-sm">
-                  All words locked in! Click below to begin your Cooldown Drills.
+                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug">
+                  All words locked in! Begin your Cooldown Drills below.
                 </p>
               </>
             )}
@@ -315,10 +323,11 @@ export function VocabMomentStep({
       </div>
 
       {/* =====================================================================
-          2. VERTICALLY CENTERED 3D PICTURE + LINGUISTIC CARDS GRID
+          2. RESPONSIVE CARDS GRID (Compact Horizontal Rows on Mobile so all 3
+             fit on 1 screen without scrolling; Vertical Showcase Cards on Desktop)
           ===================================================================== */}
-      <div className="my-auto py-3 sm:py-4">
-        <div className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-3">
+      <div className="my-auto py-2.5 sm:py-4">
+        <div className="grid grid-cols-1 gap-2.5 sm:gap-4 md:grid-cols-3">
           {data.map((item, idx) => {
             const isSpeakingThis = isPlaying && activeWord === item.word;
             const isHeard = heardIndices.has(idx);
@@ -334,20 +343,20 @@ export function VocabMomentStep({
                 key={idx}
                 type="button"
                 onClick={() => handleCardTap(idx, item)}
-                className={`group relative flex min-w-0 flex-col items-center justify-between overflow-hidden rounded-3xl p-4 text-center transition-all duration-200 focus:outline-none sm:p-5 ${
+                className={`group relative flex min-w-0 flex-row items-center gap-3 overflow-hidden rounded-2xl p-3 text-left transition-all duration-200 focus:outline-none md:flex-col md:justify-between md:rounded-3xl md:p-5 md:text-center ${
                   isWrongShake
-                    ? "translate-x-1 border-2 border-b-[6px] border-rose-400 bg-rose-50/70"
+                    ? "translate-x-1 border-2 border-b-[5px] md:border-b-[6px] border-rose-400 bg-rose-50/70"
                     : isMatched
-                      ? "border-2 border-b-[6px] border-emerald-500 bg-gradient-to-b from-emerald-50/80 via-white to-white shadow-lg shadow-emerald-500/10"
+                      ? "border-2 border-b-[5px] md:border-b-[6px] border-emerald-500 bg-gradient-to-b from-emerald-50/80 via-white to-white shadow-md shadow-emerald-500/10"
                       : isSpeakingThis
-                        ? "-translate-y-1 border-2 border-b-[6px] border-blue-600 bg-gradient-to-b from-sky-50 via-white to-white shadow-xl shadow-blue-500/15"
+                        ? "-translate-y-0.5 border-2 border-b-[5px] md:border-b-[6px] border-blue-600 bg-gradient-to-b from-sky-50 via-white to-white shadow-lg shadow-blue-500/15"
                         : isHeard && !allHeard
-                          ? "border-2 border-b-[6px] border-sky-400 bg-gradient-to-b from-sky-50/60 via-white to-white shadow-md"
-                          : "border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm hover:-translate-y-1 hover:border-sky-400 hover:shadow-lg active:translate-y-0.5 active:border-b-2"
+                          ? "border-2 border-b-[5px] md:border-b-[6px] border-sky-400 bg-gradient-to-b from-sky-50/60 via-white to-white shadow-sm"
+                          : "border-2 border-b-[5px] md:border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-xs hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md active:translate-y-0.5 active:border-b-2"
                 }`}
               >
-                {/* Top Row: Gender Icon Badge + Status Pill */}
-                <div className="mb-3 flex w-full items-center justify-between gap-2">
+                {/* DESKTOP TOP ROW: Gender Icon Badge + Status Pill */}
+                <div className="hidden md:mb-3 md:flex md:w-full md:items-center md:justify-between md:gap-2">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wide uppercase ring-1 ${ling.badgeClass}`}
                   >
@@ -372,9 +381,9 @@ export function VocabMomentStep({
                   )}
                 </div>
 
-                {/* Visual Scene Thumbnail OR 3D Speaker Tile Fallback */}
+                {/* VISUAL THUMBNAIL (Compact square on mobile left; full banner on desktop) */}
                 {imageUrl ? (
-                  <div className="relative mb-3.5 h-40 w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100 shadow-inner sm:h-36">
+                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 shadow-inner md:mb-3.5 md:h-36 md:w-full md:rounded-2xl">
                     <img
                       src={imageUrl}
                       alt={item.word}
@@ -383,7 +392,7 @@ export function VocabMomentStep({
                       }`}
                     />
                     <div
-                      className={`absolute right-2.5 bottom-2.5 flex h-9 w-9 items-center justify-center rounded-xl border-b-[3px] shadow-md transition-all ${
+                      className={`absolute right-1.5 bottom-1.5 md:right-2.5 md:bottom-2.5 flex h-7 w-7 md:h-9 md:w-9 items-center justify-center rounded-lg md:rounded-xl border-b-2 md:border-b-[3px] shadow-md transition-all ${
                         isMatched
                           ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
                           : isSpeakingThis
@@ -392,15 +401,15 @@ export function VocabMomentStep({
                       }`}
                     >
                       <Volume2
-                        size={16}
+                        size={14}
                         className={isSpeakingThis ? "animate-bounce" : ""}
                       />
                     </div>
                   </div>
                 ) : (
-                  <div className="my-3 flex flex-col items-center">
+                  <div className="flex shrink-0 flex-col items-center md:my-3">
                     <div
-                      className={`flex h-14 w-14 items-center justify-center rounded-2xl border-b-4 transition-all duration-200 ${
+                      className={`flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-2xl border-b-4 transition-all duration-200 ${
                         isMatched
                           ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-md"
                           : isSpeakingThis
@@ -411,49 +420,80 @@ export function VocabMomentStep({
                       }`}
                     >
                       <Volume2
-                        size={24}
+                        size={20}
                         className={isSpeakingThis ? "animate-bounce" : ""}
                       />
                     </div>
                   </div>
                 )}
 
-                {/* Color-Split Article Pill + Root Noun */}
-                <div className="mb-3 flex flex-wrap items-baseline justify-center gap-1.5">
-                  {ling.article && (
+                {/* RIGHT COLUMN ON MOBILE / BOTTOM STACK ON DESKTOP */}
+                <div className="flex min-w-0 flex-1 flex-col md:w-full md:items-center">
+                  {/* MOBILE TOP ROW: Gender Badge + Status Pill */}
+                  <div className="mb-1 flex w-full items-center justify-between gap-1.5 md:hidden">
                     <span
-                      className={`rounded-lg border px-2 py-0.5 text-base font-black sm:text-lg ${ling.articleClass}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black tracking-wide uppercase ring-1 ${ling.badgeClass}`}
                     >
-                      {ling.article}
+                      <span>{ling.symbol}</span>
+                      <span>{ling.label}</span>
                     </span>
-                  )}
-                  <h3 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
-                    {ling.noun}
-                  </h3>
-                </div>
 
-                {/* Bottom Meaning & Memory Hook Slot (cleanly wraps, never clips) */}
-                <div className="w-full space-y-1.5 rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
-                  {hideGlossForQuiz ? (
-                    <span className="inline-flex items-center gap-1.5 py-1 text-xs font-extrabold text-blue-600">
-                      <HelpCircle className="h-3.5 w-3.5" />
-                      Tap to match picture
-                    </span>
-                  ) : (
-                    <>
-                      <p className="text-sm font-black text-slate-800 sm:text-base">
-                        &ldquo;{item.gloss}&rdquo;
-                      </p>
-                      {item.labelHint &&
-                        item.labelHint.toLowerCase() !==
-                          item.gloss?.toLowerCase() && (
-                          <div className="flex w-full items-start justify-center gap-1 text-center text-[11px] leading-snug font-bold text-slate-500">
-                            <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" />
-                            <span className="break-words">{item.labelHint}</span>
-                          </div>
-                        )}
-                    </>
-                  )}
+                    {isMatched ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500 px-2 py-0.5 text-[9px] font-black text-white">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        Matched
+                      </span>
+                    ) : isHeard ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[9px] font-extrabold text-blue-700">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        Heard
+                      </span>
+                    ) : (
+                      <span className="animate-pulse rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold text-amber-800">
+                        Tap to Hear
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Color-Split Article Pill + Root Noun */}
+                  <div className="mb-1.5 md:mb-3 flex flex-wrap items-baseline gap-1.5 md:justify-center">
+                    {ling.article && (
+                      <span
+                        className={`rounded-lg border px-1.5 py-0.5 text-sm font-black sm:text-base md:px-2 md:text-lg ${ling.articleClass}`}
+                      >
+                        {ling.article}
+                      </span>
+                    )}
+                    <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl md:text-2xl">
+                      {ling.noun}
+                    </h3>
+                  </div>
+
+                  {/* Meaning & Memory Hook Slot */}
+                  <div className="w-full rounded-xl md:rounded-2xl bg-slate-50 px-2.5 py-1.5 md:px-3 md:py-2.5 ring-1 ring-slate-200/70">
+                    {hideGlossForQuiz ? (
+                      <span className="inline-flex items-center gap-1.5 py-0.5 text-xs font-extrabold text-blue-600">
+                        <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+                        Tap to match meaning
+                      </span>
+                    ) : (
+                      <div className="space-y-0.5 md:space-y-1">
+                        <p className="text-xs font-black text-slate-800 sm:text-sm md:text-base">
+                          &ldquo;{item.gloss}&rdquo;
+                        </p>
+                        {item.labelHint &&
+                          item.labelHint.toLowerCase() !==
+                            item.gloss?.toLowerCase() && (
+                            <div className="flex w-full items-start md:justify-center gap-1 text-[10px] md:text-[11px] leading-snug font-bold text-slate-500">
+                              <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" />
+                              <span className="line-clamp-1 md:line-clamp-none break-words">
+                                {item.labelHint}
+                              </span>
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </button>
             );
@@ -464,7 +504,7 @@ export function VocabMomentStep({
       {/* =====================================================================
           3. CLEAN FOOTER CTA
           ===================================================================== */}
-      <div className="flex justify-center border-t border-slate-100 pt-4 sm:pt-5">
+      <div className="flex justify-center border-t border-slate-100 pt-3 sm:pt-5">
         <button
           type="button"
           disabled={!allMatched}

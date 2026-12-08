@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Mic,
   ArrowRight,
@@ -19,25 +19,77 @@ import { useWordAudio } from "@/context/word-audio-context";
 import { useMatrix } from "@/context/matrix-context";
 import { playSfx } from "@/lib/sfx";
 
-const foldAccents = (s: string) =>
+// Strips accents, apostrophes, hyphens, and punctuation so STT matches phrases effortlessly
+const foldForSpeechMatch = (s: string) =>
   (s || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/['’\-.,!?;:«»"()]/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
+
+/**
+ * Frontend safety net for existing DB lessons:
+ * If a verbal_cloze item only blanked 1 word (e.g. "Elle ___ pas la porte." + "n'ouvre"),
+ * automatically expands the blank to the First Half (for Question 1) or Second Half (for Question 4)
+ * so the user speaks a natural half-sentence and STT catches it immediately.
+ */
+function upgradeClozeToHalfSentence(item: any, questionIndex: number) {
+  const rawAnswer = (item?.acceptableAnswers?.[0] || "").trim();
+  const prompt = (item?.prompt || "").trim();
+  if (!rawAnswer || !prompt.includes("___")) return item;
+
+  // If the answer is already a multi-word half-sentence (2+ words), keep as-is
+  const answerWords = rawAnswer.split(/\s+/).filter(Boolean);
+  if (answerWords.length >= 2) return item;
+
+  // Reconstruct the full sentence from prompt + rawAnswer
+  const fullSentence = prompt.replace("___", rawAnswer).trim();
+  const trailingPunctMatch = fullSentence.match(/([.!?]+)$/);
+  const trailingPunct = trailingPunctMatch ? trailingPunctMatch[1] : ".";
+  const cleanFull = fullSentence.replace(/[.!?]+$/, "").trim();
+  const tokens = cleanFull.split(/\s+/).filter(Boolean);
+
+  if (tokens.length <= 3) return item;
+
+  const mid = Math.ceil(tokens.length / 2);
+  const firstHalf = tokens.slice(0, mid).join(" ");
+  const secondHalf = tokens.slice(mid).join(" ");
+
+  // Question 1 (index 0) blanks First Half; Question 4 (index 3) blanks Second Half
+  const useFirstHalf = questionIndex === 0;
+  const targetHalf = useFirstHalf ? firstHalf : secondHalf;
+  const newPrompt = useFirstHalf
+    ? `___ ${secondHalf}${trailingPunct}`
+    : `${firstHalf} ___${trailingPunct}`;
+
+  return {
+    ...item,
+    prompt: newPrompt,
+    acceptableAnswers: [targetHalf, fullSentence],
+  };
+}
 
 // --------------------------------------------------------
 // 1. VERBAL CLOZE COMPONENT (3D Stage Card + 3D Mic Dock)
 // --------------------------------------------------------
 function VerbalClozeQuestion({
   item,
+  questionIndex,
   targetLang,
   onResolve,
 }: {
   item: any;
+  questionIndex: number;
   targetLang: string;
   onResolve: (status: "idle" | "correct" | "incorrect", msg: string) => void;
 }) {
+  const effectiveItem = useMemo(
+    () => upgradeClozeToHalfSentence(item, questionIndex),
+    [item, questionIndex]
+  );
+
   const {
     startRecording,
     stopRecording,
@@ -52,29 +104,32 @@ function VerbalClozeQuestion({
 
   const { trackInteraction } = useMatrix();
   const hasTrackedSeen = useRef(false);
-  const targetWord = item.acceptableAnswers[0];
+  const targetChunk = effectiveItem.acceptableAnswers[0];
 
   useEffect(() => {
-    if (!hasTrackedSeen.current && targetWord) {
-      trackInteraction(targetWord, { seen: 1 });
+    if (!hasTrackedSeen.current && targetChunk) {
+      trackInteraction(targetChunk, { seen: 1 });
       hasTrackedSeen.current = true;
     }
-  }, [targetWord, trackInteraction]);
+  }, [targetChunk, trackInteraction]);
 
   useEffect(() => {
     if (!isRecording || !transcript) return;
 
-    const spokenFolded = foldAccents(transcript);
-    const isMatch = item.acceptableAnswers.some((ans: string) =>
-      spokenFolded.includes(foldAccents(ans))
-    );
+    const spokenFolded = foldForSpeechMatch(transcript);
+    if (!spokenFolded) return;
+
+    const isMatch = effectiveItem.acceptableAnswers.some((ans: string) => {
+      const targetFolded = foldForSpeechMatch(ans);
+      return targetFolded && spokenFolded.includes(targetFolded);
+    });
 
     if (isMatch) {
       stopRecording();
       playSfx("correct");
       setLocalStatus("correct");
 
-      trackInteraction(targetWord, {
+      trackInteraction(targetChunk, {
         tappedCorrect: 1,
         spokenAttempt: true,
         spokenScore: 100,
@@ -82,16 +137,16 @@ function VerbalClozeQuestion({
 
       onResolve(
         "correct",
-        "Excellent pronunciation! You nailed the missing chunk."
+        "Excellent pronunciation! You nailed the missing half."
       );
     }
   }, [
     transcript,
     isRecording,
-    item,
+    effectiveItem,
     stopRecording,
     onResolve,
-    targetWord,
+    targetChunk,
     trackInteraction,
   ]);
 
@@ -106,14 +161,14 @@ function VerbalClozeQuestion({
         setLocalStatus("correct");
         onResolve(
           "correct",
-          `Target word: "${targetWord}". Unlocked to continue!`
+          `Target phrase: "${targetChunk}". Unlocked to continue!`
         );
         return;
       }
 
       playSfx("wrong");
       setLocalStatus("incorrect");
-      trackInteraction(targetWord, {
+      trackInteraction(targetChunk, {
         tappedWrong: 1,
         spokenAttempt: true,
         spokenScore: 0,
@@ -123,7 +178,7 @@ function VerbalClozeQuestion({
         "incorrect",
         `Heard: "${
           transcript || "Nothing detected"
-        }". Try saying "${targetWord}" once more!`
+        }". Try saying "${targetChunk}" once more!`
       );
     } else {
       playSfx("tap");
@@ -134,7 +189,7 @@ function VerbalClozeQuestion({
     }
   };
 
-  const promptParts = (item.prompt || "").split("___");
+  const promptParts = (effectiveItem.prompt || "").split("___");
   const hasBlank = promptParts.length > 1;
 
   return (
@@ -156,7 +211,7 @@ function VerbalClozeQuestion({
         </div>
 
         <p className="relative z-10 mb-2.5 sm:mb-3 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase">
-          Speak the Missing Word Out Loud
+          Speak the Highlighted Half Out Loud
         </p>
 
         <div className="relative z-10 mb-4 sm:mb-6 text-xl sm:text-4xl font-black tracking-tight leading-snug text-slate-900">
@@ -170,21 +225,25 @@ function VerbalClozeQuestion({
                     : "border-slate-300 bg-slate-100 text-slate-400"
                 }`}
               >
-                <span className={localStatus === "correct" ? "" : "opacity-55 select-none"}>
-                  {targetWord}
+                <span
+                  className={
+                    localStatus === "correct" ? "" : "opacity-55 select-none"
+                  }
+                >
+                  {targetChunk}
                 </span>
               </span>
               {promptParts.slice(1).join("___")}
             </>
           ) : (
-            <span>{item.prompt}</span>
+            <span>{effectiveItem.prompt}</span>
           )}
         </div>
 
-        {item.hint && (
+        {effectiveItem.hint && (
           <div className="relative z-10 inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-sm font-black text-amber-900">
             <AlertCircle size={15} className="shrink-0 text-amber-600" />
-            <span>Hint: {item.hint}</span>
+            <span>Hint: {effectiveItem.hint}</span>
           </div>
         )}
       </div>
@@ -239,7 +298,7 @@ function VerbalClozeQuestion({
             <p className="text-[11px] sm:text-xs font-semibold text-slate-400">
               {localStatus === "correct"
                 ? "Click Next Question below to continue"
-                : "Say the highlighted word clearly — matches automatically"}
+                : "Say the highlighted phrase clearly — matches automatically"}
             </p>
           )}
         </div>
@@ -660,6 +719,7 @@ export function QuizStep({
           <VerbalClozeQuestion
             key={`cloze-${currentIndex}`}
             item={currentItem}
+            questionIndex={currentIndex}
             targetLang={targetLang}
             onResolve={handleResolve}
           />

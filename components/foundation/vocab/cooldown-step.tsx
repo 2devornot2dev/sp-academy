@@ -59,7 +59,7 @@ const HIGHLIGHT_STYLES: Record<
     replacedPill:
       "rounded-lg bg-violet-50 px-1.5 py-0.5 text-violet-800 line-through decoration-violet-500 decoration-2 ring-1 ring-violet-200",
     bankTile:
-      "border-violet-400 border-b-amber-500 border-b-violet-500 bg-violet-50 text-violet-950 shadow-2xs hover:-translate-y-0.5 hover:border-violet-500 hover:bg-violet-100/80 active:translate-y-0.5 active:border-b-2",
+      "border-violet-400 border-b-violet-500 bg-violet-50 text-violet-950 shadow-2xs hover:-translate-y-0.5 hover:border-violet-500 hover:bg-violet-100/80 active:translate-y-0.5 active:border-b-2",
     placedTile:
       "border-violet-700 bg-gradient-to-b from-violet-400 to-violet-600 text-white shadow-sm",
     badge: "bg-violet-100 text-violet-900 ring-violet-300",
@@ -95,7 +95,7 @@ const getColorStyle = (color?: string) =>
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const normalize = (s: string) =>
-  s
+  (s || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -103,12 +103,19 @@ const normalize = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+const capFirst = (s: string) => {
+  const trimmed = (s || "").trim();
+  return trimmed ? trimmed[0].toUpperCase() + trimmed.slice(1) : trimmed;
+};
+
+const stripEdgePunct = (s: string) =>
+  (s || "").trim().replace(/^[.,!?;:¡¿]+|[.,!?;:¡¿]+$/g, "").trim();
+
 const tokenize = (s: string) =>
-  s
+  (s || "")
     .split(/\s+/)
     .map((t) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
-    .filter(Boolean)
-    .map((t, i) => (i === 0 ? t.toLowerCase() : t));
+    .filter(Boolean);
 
 const shuffle = (arr: string[], seed: number) =>
   arr
@@ -120,6 +127,136 @@ const shuffle = (arr: string[], seed: number) =>
     .map((x) => x.w);
 
 const hasLetters = (s: string) => /[\p{L}\p{N}]/u.test(s);
+
+/**
+ * Automatically finds what changed between baseSentence and expectedSentence
+ * when `highlights` is missing or incomplete in older DB records.
+ */
+function inferDiffHighlight(
+  baseSentence: string,
+  expectedSentence: string
+): HighlightLink | null {
+  const baseWords = (baseSentence || "")
+    .trim()
+    .replace(/[.!?¡¿]+$/, "")
+    .split(/\s+/)
+    .filter(Boolean);
+  const expWords = (expectedSentence || "")
+    .trim()
+    .replace(/[.!?¡¿]+$/, "")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (!baseWords.length || !expWords.length) return null;
+
+  let prefixLen = 0;
+  while (
+    prefixLen < baseWords.length &&
+    prefixLen < expWords.length &&
+    normalize(baseWords[prefixLen]) === normalize(expWords[prefixLen])
+  ) {
+    prefixLen++;
+  }
+
+  let baseEnd = baseWords.length - 1;
+  let expEnd = expWords.length - 1;
+  while (
+    baseEnd >= prefixLen &&
+    expEnd >= prefixLen &&
+    normalize(baseWords[baseEnd]) === normalize(expWords[expEnd])
+  ) {
+    baseEnd--;
+    expEnd--;
+  }
+
+  const replacedTerm = baseWords.slice(prefixLen, baseEnd + 1).join(" ");
+  let targetTerm = expWords.slice(prefixLen, expEnd + 1).join(" ");
+  if (prefixLen === 0 && targetTerm) {
+    targetTerm = capFirst(targetTerm);
+  }
+
+  if (!targetTerm) return null;
+
+  return {
+    promptTerm: targetTerm,
+    targetTerm,
+    replacedTerm: replacedTerm || null,
+    color: "amber",
+  };
+}
+
+/**
+ * Coalesces word-by-word expectedChunks (e.g. ["la", "clé", "n'ouvre", "pas", "la", "porte"])
+ * into 2 to 3 natural phrase chunks (e.g. ["La clé", "n'ouvre pas", "la porte"]),
+ * keeping the swapped `targetTerm` intact as a single tile!
+ */
+function buildCoalescedPhraseChunks(
+  rawExpectedChunks: string[] | undefined,
+  expectedSentence: string,
+  highlights: HighlightLink[]
+): string[] {
+  const cleanSentence = capFirst(stripEdgePunct(expectedSentence));
+  const words = cleanSentence.split(/\s+/).filter(Boolean);
+
+  // If LLM already sent 2-3 phrase chunks that include multi-word phrases, just ensure first chunk is capitalized
+  if (
+    Array.isArray(rawExpectedChunks) &&
+    rawExpectedChunks.length >= 2 &&
+    rawExpectedChunks.length <= 3 &&
+    rawExpectedChunks.some((c) => c.trim().includes(" "))
+  ) {
+    const cleaned = rawExpectedChunks.map((c) => stripEdgePunct(c));
+    cleaned[0] = capFirst(cleaned[0]);
+    return cleaned;
+  }
+
+  if (words.length <= 3) {
+    return words;
+  }
+
+  const atomicTargets = highlights
+    .map((h) => stripEdgePunct(h.targetTerm))
+    .filter(Boolean);
+
+  let segments: string[] = [cleanSentence];
+  if (atomicTargets.length > 0) {
+    const pattern = new RegExp(
+      `(${atomicTargets
+        .sort((a, b) => b.length - a.length)
+        .map(escapeRegex)
+        .join("|")})`,
+      "gi"
+    );
+    segments = cleanSentence
+      .split(pattern)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  const chunks: string[] = [];
+  for (const seg of segments) {
+    const isTarget = atomicTargets.some(
+      (t) => normalize(t) === normalize(seg)
+    );
+    if (isTarget) {
+      chunks.push(seg);
+      continue;
+    }
+    const segWords = seg.split(/\s+/).filter(Boolean);
+    if (segWords.length <= 3) {
+      chunks.push(segWords.join(" "));
+    } else {
+      const mid = Math.ceil(segWords.length / 2);
+      chunks.push(segWords.slice(0, mid).join(" "));
+      chunks.push(segWords.slice(mid).join(" "));
+    }
+  }
+
+  if (chunks.length > 0) {
+    chunks[0] = capFirst(chunks[0]);
+  }
+  return chunks;
+}
 
 function renderHighlightedPrompt(
   text: string | undefined,
@@ -186,25 +323,55 @@ export function CooldownStep({
   const isBuilder = item.mechanic === "variable_shift";
   const isMultipleChoice = !isBuilder;
 
-  const highlights: HighlightLink[] = useMemo(
-    () => (Array.isArray(item.highlights) ? item.highlights : []),
-    [item]
-  );
+  // Normalize highlights (supports both camelCase & snake_case, and auto-infers diff if missing!)
+  const highlights: HighlightLink[] = useMemo(() => {
+    const raw = Array.isArray(item.highlights) ? item.highlights : [];
+    const mapped: HighlightLink[] = raw
+      .map((h: any) => ({
+        promptTerm: h.promptTerm || h.prompt_term || "",
+        targetTerm: h.targetTerm || h.target_term || "",
+        replacedTerm: h.replacedTerm ?? h.replaced_term ?? null,
+        color: (h.color as HighlightColor) || "amber",
+      }))
+      .filter((h: HighlightLink) => h.targetTerm);
 
-  const expectedChunks = useMemo(() => {
-    if (Array.isArray(item.expectedChunks) && item.expectedChunks.length > 0) {
-      return item.expectedChunks as string[];
+    const inferred = inferDiffHighlight(
+      item.baseSentence || item.base_sentence || "",
+      item.expected?.[0] || ""
+    );
+
+    if (mapped.length === 0 && inferred) {
+      return [inferred];
     }
-    return tokenize(item.expected?.[0] ?? "");
+
+    // Backfill replacedTerm if LLM omitted it
+    if (mapped.length > 0 && !mapped[0].replacedTerm && inferred?.replacedTerm) {
+      mapped[0] = {
+        ...mapped[0],
+        replacedTerm: inferred.replacedTerm,
+        targetTerm:
+          inferred.targetTerm.length > mapped[0].targetTerm.length
+            ? inferred.targetTerm
+            : mapped[0].targetTerm,
+      };
+    }
+
+    return mapped;
   }, [item]);
+
+  // Always produce 2-3 clean phrase chunks (even on older 6-word lessons in DB)
+  const expectedChunks = useMemo(() => {
+    if (!isBuilder) return [] as string[];
+    const rawChunks = item.expectedChunks || item.expected_chunks;
+    return buildCoalescedPhraseChunks(
+      rawChunks,
+      item.expected?.[0] ?? "",
+      highlights
+    );
+  }, [item, isBuilder, highlights]);
 
   const expectedChunksNorm = useMemo(
     () => expectedChunks.map(normalize),
-    [expectedChunks]
-  );
-
-  const isChunkMode = useMemo(
-    () => expectedChunks.some((c) => c.trim().includes(" ")),
     [expectedChunks]
   );
 
@@ -220,32 +387,41 @@ export function CooldownStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIndex]);
 
+  // Build a clean 3-to-5 tile phrase bank (expected phrase chunks + replacedTerm distractor)
   const bank = useMemo(() => {
     if (!isBuilder) return [] as string[];
-    if (Array.isArray(item.chunkBank) && item.chunkBank.length > 0) {
-      return item.chunkBank as string[];
-    }
-    if (Array.isArray(item.wordBank) && item.wordBank.length > 0) {
-      return shuffle(item.wordBank, currentIndex + 1);
-    }
 
     const answer = expectedChunks;
     const seen = new Set(answer.map(normalize));
-    const extras: string[] = [];
+    const distractors: string[] = [];
 
-    const candidates = [
-      ...tokenize(item.baseSentence ?? ""),
-      ...Object.keys(item.rejectFeedback ?? {}).flatMap(tokenize),
-    ];
-    for (const word of candidates) {
-      const n = normalize(word);
-      if (n && !seen.has(n)) {
-        seen.add(n);
-        extras.push(word);
+    // 1. Always include the replacedTerm from the baseSentence as the main contrast distractor
+    for (const h of highlights) {
+      if (h.replacedTerm) {
+        const cleanRep = stripEdgePunct(h.replacedTerm);
+        const n = normalize(cleanRep);
+        if (n && !seen.has(n)) {
+          seen.add(n);
+          distractors.push(cleanRep);
+        }
       }
     }
-    return shuffle([...answer, ...extras], currentIndex + 1);
-  }, [item, currentIndex, isBuilder, expectedChunks]);
+
+    // 2. Pull any extra distractors from item.chunkBank that aren't sub-fragments of expectedChunks
+    const rawBank: string[] = item.chunkBank || item.chunk_bank || [];
+    const expectedFullNorm = normalize(answer.join(" "));
+    for (const cand of rawBank) {
+      if (distractors.length >= 2) break;
+      const cleanCand = stripEdgePunct(cand);
+      const n = normalize(cleanCand);
+      if (n && !seen.has(n) && !expectedFullNorm.includes(n)) {
+        seen.add(n);
+        distractors.push(cleanCand);
+      }
+    }
+
+    return shuffle([...answer, ...distractors.slice(0, 2)], currentIndex + 1);
+  }, [item, currentIndex, isBuilder, expectedChunks, highlights]);
 
   const placedWords = selected.map((i) => bank[i]);
 
@@ -343,6 +519,7 @@ export function CooldownStep({
     const accepted = [
       ...(item.expected ?? []),
       ...(item.expectedFolds ?? []),
+      expectedChunks.join(" "),
     ].map(normalize);
 
     if (accepted.includes(guess)) {
@@ -371,6 +548,7 @@ export function CooldownStep({
     const accepted = [
       ...(item.expected ?? []),
       ...(item.expectedFolds ?? []),
+      expectedChunks.join(" "),
     ].map(normalize);
     const answerSet = new Set(expectedChunksNorm);
 
@@ -530,6 +708,11 @@ export function CooldownStep({
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-2.5 sm:pt-3">
                   {highlights.map((h, i) => {
                     const style = getColorStyle(h.color);
+                    const cueLabel =
+                      h.promptTerm &&
+                      normalize(h.promptTerm) !== normalize(h.targetTerm)
+                        ? `${h.targetTerm} (${h.promptTerm})`
+                        : h.targetTerm;
                     return (
                       <span
                         key={i}
@@ -538,12 +721,12 @@ export function CooldownStep({
                         <Lightbulb size={12} className="shrink-0" />
                         {h.replacedTerm ? (
                           <span>
-                            Swap <strong>{h.replacedTerm}</strong> for{" "}
-                            <strong>{h.promptTerm}</strong>
+                            Swap <strong>{h.replacedTerm}</strong> →{" "}
+                            <strong>{cueLabel}</strong>
                           </span>
                         ) : (
                           <span>
-                            Include phrase for <strong>{h.promptTerm}</strong>
+                            Include <strong>{cueLabel}</strong>
                           </span>
                         )}
                       </span>
@@ -554,7 +737,7 @@ export function CooldownStep({
             </div>
 
             <div
-              className={`mb-4 sm:mb-5 flex min-h-[68px] sm:min-h-[84px] flex-wrap items-center gap-2 sm:gap-2.5 rounded-2xl sm:rounded-3xl border-2 border-dashed p-3 sm:p-4 transition-colors ${
+              className={`mb-4 sm:mb-5 flex min-h-[68px] sm:min-h-[84px] flex-wrap items-center justify-center gap-2 sm:gap-2.5 rounded-2xl sm:rounded-3xl border-2 border-dashed p-3 sm:p-4 transition-colors ${
                 status === "correct"
                   ? "border-emerald-400 bg-emerald-50/60"
                   : status === "incorrect"
@@ -564,9 +747,7 @@ export function CooldownStep({
             >
               {placedWords.length === 0 && (
                 <span className="w-full text-center text-xs sm:text-sm font-bold text-slate-400">
-                  {isChunkMode
-                    ? "Tap the phrase chunks below to build your sentence..."
-                    : "Tap the 3D word tiles below to build your sentence..."}
+                  Tap the phrase tiles below in order to build the adapted sentence...
                 </span>
               )}
 
