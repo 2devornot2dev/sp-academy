@@ -1,4 +1,4 @@
-// lib/replicate/services/create-user-avatar.ts 
+// lib/replicate/services/create-user-avatar.ts
 import { replicate } from "../config/client";
 
 export interface UserAvatarData {
@@ -9,16 +9,20 @@ export interface UserAvatarData {
 
 const TYPE_PROMPTS: Record<string, string> = {
   digital_illustration:
-    "3D Pixar-style stylized character portrait illustration, expressive friendly features, studio lighting, clean vibrant background",
+    "Rendered as a high-craft stylized 3D animated character illustration with expressive eyes, rich tactile textures on hair, skin, and clothing, and soft sculptural shading.",
   realistic_image:
-    "Photorealistic close-up portrait headshot, natural lighting, shallow depth of field, crisp focus",
+    "Photographed on an 85mm f/1.8 lens on Kodak Portra 400 film with authentic skin texture, fine hair detail, crisp catchlights in the eyes, and a natural shallow depth of field.",
 };
 
 const STYLE_PROMPTS: Record<string, string> = {
-  default: "warm inviting color palette, high detail, polished avatar frame",
-  neon: "vibrant neon rim lighting, glowing synthwave color accents",
-  cyberpunk: "futuristic cyberpunk aesthetic, cinematic neon reflections",
-  "low-poly": "stylized geometric 3D render, playful toy-like finish",
+  default:
+    "Lit by warm golden key light from the side and cool ambient fill, set against a softly out-of-focus atmospheric backdrop with rich color depth.",
+  neon:
+    "Illuminated by crisp electric cyan and magenta neon rim light catching the edges of the hair and shoulders against a dark moody backdrop with glowing bokeh.",
+  cyberpunk:
+    "Set on a rainy futuristic night street where glowing holographic signs and neon reflections cast dramatic colored light across the face and collar, with blurred city lights behind.",
+  "low-poly":
+    "Sculpted in bold faceted low-poly geometric planes with crisp edges, tactile matte shading, and dramatic colored studio rim lighting against a smooth dark gradient backdrop.",
 };
 
 function extractOutputUrl(output: unknown): string | null {
@@ -43,15 +47,15 @@ function extractOutputUrl(output: unknown): string | null {
 export const createUserAvatar = async (
   data: UserAvatarData,
 ): Promise<string> => {
+  const subject = data.description.trim().replace(/[.]+$/, "");
   const typeClause =
     TYPE_PROMPTS[data.type] || TYPE_PROMPTS.digital_illustration;
   const styleClause = STYLE_PROMPTS[data.style] || STYLE_PROMPTS.default;
 
   const finalPrompt = [
-    `Centered profile avatar headshot portrait: ${data.description.trim()}.`,
+    `A close-up chest-up portrait of ${subject}, turned slightly at a three-quarter angle and looking toward the camera with an expressive, charismatic face.`,
     typeClause,
     styleClause,
-    "Centered composition suitable for a circular/rounded square profile icon, no text, no watermarks.",
   ].join(" ");
 
   console.log("Running createUserAvatar (flux-2-klein-4b) with:", {
