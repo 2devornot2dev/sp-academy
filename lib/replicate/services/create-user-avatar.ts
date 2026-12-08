@@ -9,85 +9,61 @@ export interface UserAvatarData {
   type: string;
 }
 
+// -----------------------------------------------------------------------------
+// RENDERING TYPES
+// -----------------------------------------------------------------------------
+
 const TYPE_PROMPTS: Record<string, string> = {
-  
-digital_illustration: `
-  Highly stylized premium 3D video game character design.
-
-  Create a visually distinctive character with exaggerated
-  but appealing facial features, expressive eyes, unique
-  hairstyles, strong personality, and an instantly recognizable
-  silhouette.
-
-  Beautifully sculpted 3D forms, rich materials, detailed
-  clothing, creative accessories, sophisticated textures,
-  vibrant colors, and polished high-end game artwork.
-
-  Strong artistic direction. The character should look
-  intentionally designed by a professional character artist,
-  not like a photograph of an ordinary person.
-
-  Visually bold, charismatic, playful, and memorable.
-`,
+  digital_illustration: `
+    Premium stylized 3D video game artwork.
+    Beautifully sculpted forms, rich materials, expressive
+    character design, bold colors, detailed textures,
+    polished surfaces, and professional game art direction.
+  `,
 
   realistic_image: `
-    High-end photorealistic portrait photography.
-    Natural facial anatomy, authentic skin texture,
-    detailed hair, realistic eyes, subtle imperfections,
-    beautifully styled clothing, professional portrait lighting,
-    and natural photographic depth.
+    High-quality cinematic 3D rendering with realistic materials,
+    detailed textures, dramatic lighting, dimensional forms,
+    beautiful reflections, and professional visual effects.
   `,
 };
+
+// -----------------------------------------------------------------------------
+// ARTISTIC AESTHETICS
+// -----------------------------------------------------------------------------
 
 const STYLE_PROMPTS: Record<string, string> = {
   default: `
-    Vibrant sophisticated colors, warm cinematic lighting,
-    soft shadows, subtle background depth, and beautiful
-    balanced color grading.
+    Vibrant colors, rich visual depth, sophisticated gradients,
+    dramatic lighting, beautiful material contrast,
+    and premium collectible game artwork.
   `,
 
   neon: `
-    Electric cyan and magenta lighting, vibrant neon reflections,
-    futuristic fashion, glowing accents, and dark atmospheric
-    backgrounds with colorful bokeh.
+    Electric cyan, ultraviolet, and magenta.
+    Glowing neon accents, luminous outlines,
+    vibrant energy effects, futuristic materials,
+    dramatic colored lighting, and beautiful reflections.
   `,
 
   cyberpunk: `
-    Futuristic streetwear, metallic accessories,
-    subtle technological details, dramatic neon lighting,
-    holographic reflections, and atmospheric futuristic city colors.
+    Futuristic cyberpunk aesthetic.
+    Metallic surfaces, holographic elements,
+    futuristic technology, electric colors,
+    atmospheric lighting, and sophisticated sci-fi detailing.
   `,
 
   "low-poly": `
-    Premium low-poly 3D character design, bold geometric shapes,
-    clean faceted surfaces, angular forms, sophisticated
-    color combinations, and polished matte shading.
-  `,
-
-  toon: `
-    Expressive animated cartoon character, appealing proportions,
-    vibrant colors, smooth 3D forms, playful personality,
-    and polished feature-film animation aesthetics.
-  `,
-
-  anime: `
-    Premium anime character illustration, expressive eyes,
-    distinctive hairstyles, beautiful color palettes,
-    detailed outfits, and polished anime-game aesthetics.
-  `,
-
-  collectible: `
-    Premium designer collectible figure aesthetic,
-    distinctive sculptural proportions, polished vinyl materials,
-    charming character details, and sophisticated studio lighting.
-  `,
-
-  comic: `
-    Bold comic-book character illustration, expressive features,
-    strong outlines, dramatic cel shading, rich colors,
-    and polished graphic novel aesthetics.
+    Stylized geometric 3D artwork.
+    Bold faceted shapes, angular forms,
+    clean polygonal surfaces, vibrant colors,
+    and beautifully constructed geometric details.
   `,
 };
+
+// -----------------------------------------------------------------------------
+// OUTPUT EXTRACTION
+// -----------------------------------------------------------------------------
 
 function extractOutputUrl(output: unknown): string | null {
   if (!output) return null;
@@ -115,6 +91,10 @@ function extractOutputUrl(output: unknown): string | null {
   return String(output);
 }
 
+// -----------------------------------------------------------------------------
+// CREATE USER AVATAR / GAME EMBLEM
+// -----------------------------------------------------------------------------
+
 export const createUserAvatar = async (
   data: UserAvatarData,
 ): Promise<string> => {
@@ -127,27 +107,78 @@ export const createUserAvatar = async (
     STYLE_PROMPTS[data.style] || STYLE_PROMPTS.default;
 
   const finalPrompt = `
-    Create a premium-quality character avatar of ${subject}.
+    Create an incredible, visually striking video game player emblem
+    inspired by this concept:
 
-    The character should have a distinctive appearance,
-    memorable facial features, expressive eyes, an interesting
-    hairstyle, and a thoughtfully designed outfit with personality.
+    ${subject}
 
-    Chest-up portrait, square composition, facing the camera
-    at a slight three-quarter angle. Face prominently featured,
-    centered in frame, with head and shoulders fully visible.
+    ART DIRECTION:
+
+    Interpret the concept creatively and turn it into an original,
+    premium-quality collectible game badge.
+
+    Think high-end multiplayer game profile emblems,
+    character insignias, collectible player badges,
+    esports team emblems, and premium video game icons.
+
+    Be creative with the interpretation. The design can incorporate
+    characters, mascots, creatures, objects, symbols, environments,
+    dynamic poses, and imaginative visual elements that communicate
+    the user's description.
+
+    Do not simply illustrate an ordinary person.
+    Create something with personality, identity, and visual impact.
+
+    EMBLEM DESIGN:
+
+    The entire composition must be built around one large,
+    perfectly circular emblem.
+
+    Create a beautifully designed circular badge with distinctive
+    layered borders, dimensional framing, decorative elements,
+    interesting shapes, and a strong recognizable silhouette.
+
+    The artwork inside the circle should be dynamic, detailed,
+    visually interesting, and creatively composed.
+
+    The circular emblem should feel like an actual collectible
+    item from a premium video game.
+
+    Allow the subject and decorative elements to interact
+    naturally with the circular frame.
+
+    RENDERING:
 
     ${typeClause}
 
+    VISUAL STYLE:
+
     ${styleClause}
 
-    Beautifully balanced lighting, rich colors, detailed textures,
-    polished professional rendering, and an attractive subtle background.
+    QUALITY:
 
-    Make the character visually striking, charismatic, and memorable.
+    Exceptional character and object design.
+    Rich colors, beautiful materials, dimensional rendering,
+    sophisticated lighting, intricate details,
+    strong visual contrast, and polished professional artwork.
 
-    Avoid generic faces, lifeless expressions, distorted anatomy,
-    poorly rendered eyes, blurry details, text, and watermarks.
+    The result should look like a premium unlockable
+    multiplayer game emblem.
+
+    STRICT REQUIREMENTS:
+
+    - One clearly defined circular emblem.
+    - Centered on a square canvas.
+    - Entire circular design visible.
+    - No text, letters, words, numbers, or typography.
+    - No watermarks or logos.
+    - No additional badges or separate compositions.
+    - No rectangular card or profile-picture frame.
+
+    Do not restrict the artwork to a headshot or portrait.
+    Do not force a particular camera angle, pose, or character position.
+
+    Let the artwork be as imaginative and expressive as possible.
   `;
 
   console.log("Running createUserAvatar (flux-2-klein-4b):", {
@@ -187,7 +218,7 @@ export const createUserAvatar = async (
       throw new Error("No valid image URL received from Replicate");
     }
 
-    console.log("Replicate avatar image URL:", replicateImageUrl);
+    console.log("Replicate game emblem URL:", replicateImageUrl);
 
     return replicateImageUrl;
   } catch (error) {
