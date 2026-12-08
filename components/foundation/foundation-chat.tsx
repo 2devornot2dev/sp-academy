@@ -483,17 +483,19 @@ function LiveKitChatInner({
         setStreamingUserTurn(null);
         checkAndMarkChunks(spokenText);
 
-        if (pron?.words?.length) {
-          pron.words.forEach((w: any) => {
-            if (!w.word) return;
-            trackInteraction(w.word, {
+        // ONLY track pronunciation stats for the lesson's presented requiredChunks
+        // (Never pollute the Word Matrix with random ad-libbed chat words like "zéro, trois")
+        const overallScore = pron?.pronScore ?? pron?.accuracyScore ?? 85;
+        requiredChunks.forEach((chunk) => {
+          if (doesSpeechMatchChunk(spokenText, chunk)) {
+            trackInteraction(chunk, {
               spokenAttempt: true,
-              spokenScore: w.accuracyScore,
-              tappedCorrect: w.accuracyScore >= 70 ? 1 : 0,
-              tappedWrong: w.accuracyScore < 70 ? 1 : 0,
+              spokenScore: overallScore,
+              tappedCorrect: overallScore >= 70 ? 1 : 0,
+              tappedWrong: overallScore < 70 ? 1 : 0,
             });
-          });
-        }
+          }
+        });
 
         setMessages((prev) => [
           ...prev,

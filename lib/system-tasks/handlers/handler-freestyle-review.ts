@@ -13,14 +13,7 @@ import { invalidateDossierCache } from "@/lib/sprites/get-cached-dossier";
 
 export async function handleFreestyleReview(task: SystemTask, body: unknown) {
   try {
-    // 🔍 1. LOG RAW INCOMING BODY
-    console.log("====================================================");
-    console.log("📥 [FREESTYLE REVIEW WEBHOOK] Raw Body Received:");
-    console.log(JSON.stringify(body, null, 2));
-    console.log("====================================================");
-
     const parsedResult = FreestyleReviewWebhookSchema.safeParse(body);
-    console.log("🔍 Schema Validation Success:", parsedResult.success);
 
     if (!parsedResult.success) {
       console.error(
@@ -42,7 +35,6 @@ export async function handleFreestyleReview(task: SystemTask, body: unknown) {
 
     const { sessionId, status, review, error } = parsedResult.data;
 
-    // 🚨 2. HANDLE FAILURE
     if (status === "FAILED") {
       console.error(
         `❌ [FREESTYLE REVIEW] Lambda failed for session ${sessionId}:`,
@@ -71,34 +63,9 @@ export async function handleFreestyleReview(task: SystemTask, body: unknown) {
       return NextResponse.json({ message: "Handled failure" }, { status: 200 });
     }
 
-    // 🚨 3. HANDLE SUCCESS
     if (!review) {
       throw new Error("SUCCESS status but no review data");
     }
-
-    // 📊 4. DETAILED BREAKDOWN LOGGING
-    console.log("====================================================");
-    console.log(`✅ [FREESTYLE REVIEW] Session ${sessionId} Succeeded!`);
-    console.log("📈 METRICS:", JSON.stringify(review.metrics, null, 2));
-    console.log("⚠️ MISTAKES COUNT:", review.mistakes?.length ?? 0);
-    console.log("⚠️ MISTAKES LIST:", JSON.stringify(review.mistakes, null, 2));
-    console.log(
-      "🧠 GRAMMAR ANALYSIS:",
-      JSON.stringify(review.grammarAnalysis, null, 2),
-    );
-    console.log(
-      "💡 VOCAB UPGRADES:",
-      JSON.stringify(review.vocabUpgrades, null, 2),
-    );
-    console.log(
-      "💬 OVERALL FEEDBACK:",
-      JSON.stringify(review.overallFeedback, null, 2),
-    );
-    console.log(
-      "🤖 SPRITE OUTRO:",
-      JSON.stringify(review.spriteOutro, null, 2),
-    );
-    console.log("====================================================");
 
     const {
       mistakes,
@@ -150,9 +117,8 @@ export async function handleFreestyleReview(task: SystemTask, body: unknown) {
       return sess;
     });
 
-    // 5. ENRICH USER'S WORD MATRIX (`WordStat`) & INVALIDATE VOX DOSSIER CACHE
+    // 5. UPDATE EXISTING TAUGHT WORDS ONLY (Never insert ad-hoc chat phrases or overwrite translations with coaching paragraphs!)
     try {
-      const meta = (task.metadata as Record<string, any>) || {};
       const userId = updatedSession?.userId || meta.userId;
       const rawLang =
         updatedSession?.targetLanguage || meta.targetLanguage || "fr-FR";
@@ -160,95 +126,40 @@ export async function handleFreestyleReview(task: SystemTask, body: unknown) {
         rawLang === "fr" ? "fr-FR" : rawLang === "es" ? "es-ES" : rawLang;
 
       if (userId) {
-        const profile = await prisma.languageProfile.upsert({
+        const profile = await prisma.languageProfile.findUnique({
           where: {
             userId_languageCode: { userId, languageCode: targetLang },
           },
-          update: {},
-          create: { userId, languageCode: targetLang },
         });
 
-        // 5a. Add/update vocabulary upgrades in WordStat
-        for (const item of vocabUpgrades ?? []) {
-          const cleanWord = item.better
-            .trim()
-            .toLowerCase()
-            .replace(/[.,!?;:"]+$/g, "")
-            .trim();
-          if (!cleanWord) continue;
+        if (profile && Array.isArray(mistakes) && mistakes.length > 0) {
+          for (const m of mistakes) {
+            const cleanCorrection = (m.correction || "")
+              .trim()
+              .toLowerCase()
+              .replace(/[.,!?;:"]+$/g, "")
+              .trim();
+            if (!cleanCorrection) continue;
 
-          const wordType =
-            cleanWord.includes(" ") || cleanWord.includes("'")
-              ? "PHRASE"
-              : "WORD";
-
-          await prisma.wordStat.upsert({
-            where: {
-              languageProfileId_word: {
-                languageProfileId: profile.id,
-                word: cleanWord,
-              },
-            },
-            update: {
-              translation: item.explanation,
-            },
-            create: {
-              languageProfileId: profile.id,
-              word: cleanWord,
-              wordType,
-              partOfSpeech: wordType === "PHRASE" ? "EXPRESSION" : "NOUN",
-              translation: item.explanation,
-              seenCount: 1,
-              status: "NEW",
-            },
-          });
-        }
-
-        // 5b. Log corrected mistakes into WordStat so Vox prioritizes them for practice
-        for (const m of mistakes ?? []) {
-          const cleanCorrection = m.correction
-            .trim()
-            .toLowerCase()
-            .replace(/[.,!?;:"]+$/g, "")
-            .trim();
-          if (!cleanCorrection || cleanCorrection.split(/\s+/).length > 6) {
-            continue;
-          }
-
-          const wordType =
-            cleanCorrection.includes(" ") || cleanCorrection.includes("'")
-              ? "PHRASE"
-              : "WORD";
-
-          await prisma.wordStat.upsert({
-            where: {
-              languageProfileId_word: {
+            // Only increment tappedWrong if this word/phrase ALREADY exists as a taught lesson item in WordStat.
+            // Never overwrite `translation` with `m.explanation` and never create new ad-hoc chat rows!
+            await prisma.wordStat.updateMany({
+              where: {
                 languageProfileId: profile.id,
                 word: cleanCorrection,
               },
-            },
-            update: {
-              translation: m.explanation,
-              tappedWrong: { increment: 1 },
-            },
-            create: {
-              languageProfileId: profile.id,
-              word: cleanCorrection,
-              wordType,
-              partOfSpeech: wordType === "PHRASE" ? "EXPRESSION" : "NOUN",
-              translation: m.explanation,
-              seenCount: 1,
-              tappedWrong: 1,
-              status: "LEARNING",
-            },
-          });
+              data: {
+                tappedWrong: { increment: 1 },
+              },
+            });
+          }
         }
 
         await invalidateDossierCache(userId);
       }
     } catch (matrixErr) {
       console.error(
-        "[handleFreestyleReview] WordStat/Dossier enrichment error:",
+        "[handleFreestyleReview] WordStat/Dossier update error:",
         matrixErr,
       );
     }
@@ -272,22 +183,6 @@ export async function handleFreestyleReview(task: SystemTask, body: unknown) {
         data: { status: "FAILED" },
       })
       .catch(console.error);
-
-    try {
-      const parsedBody = body as any;
-      if (parsedBody?.sessionId) {
-        await pusherServer.trigger(
-          `session-${parsedBody.sessionId}`,
-          "review:completed",
-          {
-            sessionId: parsedBody.sessionId,
-            status: "FAILED",
-          },
-        );
-      }
-    } catch (pusherErr) {
-      console.error("Failed to send fallback pusher event", pusherErr);
-    }
 
     return NextResponse.json(
       { message: "Internal Server Error" },
