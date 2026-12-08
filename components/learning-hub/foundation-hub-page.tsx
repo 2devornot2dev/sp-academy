@@ -31,11 +31,12 @@ import { PrimaryHeroCard } from "./primary-hero-card";
 import { GenerationCycleCard } from "./generation-cycle-card";
 import { LearningPathMiniCards } from "./learning-mini-path-cards";
 import { PastActivitySlimList } from "./past-activity-slim-list";
-import { WordMatrixCard } from "./word-matrix-card";
 import { SpriteChat } from "@/components/sprite/sprite-chat";
 import { VocabLadderHubCard } from "@/components/learning-hub/ladder/vocab-ladder-hub-card";
 import { SkoolVipBanner } from "@/components/skool/banner";
 import type { LadderOverviewData } from "@/app/actions/ladder-actions";
+import { MilestonesSlimCard } from "./milestone-slim-card";
+import type { CurriculumRoadmapData } from "@/lib/curriculum/get-curriculum-roadmap";
 
 type Props = {
   path: LearningPathData | null;
@@ -43,6 +44,7 @@ type Props = {
   generationData?: UserGenerationData | null;
   ladder?: LadderOverviewData | null;
   isTrial?: boolean;
+  roadmap?: CurriculumRoadmapData | null;
   skoolVip?: {
     isPaid: boolean;
     userId: string;
@@ -56,6 +58,7 @@ export default function FoundationHubPage({
   path,
   lang,
   generationData,
+  roadmap = null,
   ladder = null,
   isTrial = false,
   skoolVip,
@@ -478,7 +481,7 @@ export default function FoundationHubPage({
               </>
             )}
 
-            {/* MOBILE-ONLY TAB BAR so Path, Ladder/Matrix, & History stay super organized (< lg) */}
+            {/* MOBILE-ONLY TAB BAR so Path, Skills, & History stay super organized (< lg) */}
             <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-1.5 shadow-xs lg:hidden">
               <button
                 type="button"
@@ -534,8 +537,14 @@ export default function FoundationHubPage({
             )}
           </div>
 
-          {/* RIGHT PANEL (Desktop shows all; Mobile shows active tab) */}
+          {/* RIGHT PANEL (Desktop: Milestones -> Vocab Ladder -> Past Activity) */}
           <div className="flex flex-col gap-5 sm:gap-6 lg:col-span-4">
+            {/* Milestones Roadmap: Top of Right Column on Desktop; under Unit Path tab on Mobile */}
+            <div className={mobileTab === "path" ? "block" : "hidden lg:block"}>
+              <MilestonesSlimCard roadmap={roadmap} isHardView={isHardView} />
+            </div>
+
+            {/* Skills: Vocab Ladder */}
             <div
               className={
                 mobileTab === "skills"
@@ -544,15 +553,9 @@ export default function FoundationHubPage({
               }
             >
               <VocabLadderHubCard ladder={ladder} />
-
-              <WordMatrixCard
-                totalWordsLearned={totalWordsLearned}
-                matrixStats={path?.matrixStats}
-                fallbackWords={recentBridgeWords}
-                isLocked={completedLessonsCount === 0}
-              />
             </div>
 
+            {/* History: Past Activity */}
             <div
               className={mobileTab === "history" ? "block" : "hidden lg:block"}
             >
