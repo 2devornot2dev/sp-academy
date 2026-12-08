@@ -19,16 +19,25 @@ import {
   Loader2,
   RotateCcw,
   Sparkles,
-  Lock,
   X,
+  Zap,
+  SkipForward,
 } from "lucide-react";
 
 type WordResult = { score: number; omitted: boolean };
 type VoicePhase = "waiting" | "speaking" | "wrapping_up";
 
+type PracticeChunk = {
+  text: string;
+  phonetic?: string | null;
+  hint?: string | null;
+  isFullSentence?: boolean;
+};
+
 const PASSING_SCORE = 60;
+const WEAK_WORD_THRESHOLD = 65;
 const MAX_REQUIRED_ATTEMPTS = 2;
-const AUTO_ADVANCE_DELAY_MS = 1400;
+const AUTO_ADVANCE_DELAY_MS = 850;
 
 const tone = (score: number, omitted: boolean) => {
   if (omitted || score < 60)
@@ -37,6 +46,115 @@ const tone = (score: number, omitted: boolean) => {
     return "text-amber-800 bg-amber-100/90 ring-1 ring-amber-300";
   return "text-emerald-800 bg-emerald-100/90 ring-1 ring-emerald-300";
 };
+
+/**
+ * Ensures the Pronunciation Lab is at most 3 steps:
+ * - Short sentences (<= 3 words): 1 step (Full Sentence only).
+ * - Normal/Long sentences: 2 natural breath-group halves + 1 Full Sentence.
+ *   (Also auto-merges older lessons in the DB that still have 3+ single-word chunks).
+ */
+function buildPracticeSteps(
+  rawBreakdown: PracticeChunk[],
+  referenceText: string
+): PracticeChunk[] {
+  const refWords = (referenceText || "").trim().split(/\s+/).filter(Boolean);
+
+  if (refWords.length <= 3 || !rawBreakdown || rawBreakdown.length === 0) {
+    const combinedPhonetic = rawBreakdown
+      ?.map((b) => b.phonetic?.trim())
+      .filter(Boolean)
+      .join(" ");
+    const firstHint = rawBreakdown?.find((b) => b.hint)?.hint || null;
+    return [
+      {
+        text: referenceText,
+        phonetic: combinedPhonetic || null,
+        hint: firstHint,
+        isFullSentence: true,
+      },
+    ];
+  }
+
+  let halves: PracticeChunk[] = rawBreakdown;
+
+  // If only 1 breakdown item matches the whole sentence, don't repeat it twice
+  if (
+    rawBreakdown.length === 1 &&
+    rawBreakdown[0].text.trim().toLowerCase() ===
+      referenceText.trim().replace(/[.,!?;:]+$/, "").toLowerCase()
+  ) {
+    return [
+      {
+        text: referenceText,
+        phonetic: rawBreakdown[0].phonetic || null,
+        hint: rawBreakdown[0].hint || null,
+        isFullSentence: true,
+      },
+    ];
+  }
+
+  // Coalesce 3+ chunks from older DB lessons into 2 balanced halves
+  if (rawBreakdown.length > 2) {
+    const mid = Math.ceil(rawBreakdown.length / 2);
+    const firstGroup = rawBreakdown.slice(0, mid);
+    const secondGroup = rawBreakdown.slice(mid);
+
+    const mergeGroup = (group: PracticeChunk[]): PracticeChunk => ({
+      text: group.map((g) => g.text.trim()).join(" "),
+      phonetic:
+        group
+          .map((g) => g.phonetic?.trim())
+          .filter(Boolean)
+          .join(" ") || null,
+      hint: group.find((g) => g.hint)?.hint || null,
+    });
+
+    halves = [mergeGroup(firstGroup), mergeGroup(secondGroup)];
+  }
+
+  return [
+    ...halves.map((h) => ({ ...h, isFullSentence: false })),
+    {
+      text: referenceText,
+      phonetic: null,
+      hint: "Put both halves together smoothly!",
+      isFullSentence: true,
+    },
+  ];
+}
+
+function ScoreBar({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-2xl bg-white p-2.5 sm:p-3 ring-1 ring-slate-200/70">
+      <div className="flex items-center justify-between text-[10px] sm:text-xs font-black tracking-wider uppercase">
+        <span className="text-slate-500">{label}</span>
+        <span
+          className={
+            value >= 80
+              ? "text-emerald-600"
+              : value >= 60
+                ? "text-amber-600"
+                : "text-rose-600"
+          }
+        >
+          {Math.round(value)}%
+        </span>
+      </div>
+      <div className="h-1.5 sm:h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ease-out ${
+            value >= 80
+              ? "bg-emerald-500"
+              : value >= 60
+                ? "bg-amber-400"
+                : "bg-rose-500"
+          }`}
+          style={{ width: `${value}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 function LiveWaveform({
   onPhaseChange,
@@ -206,6 +324,7 @@ export function PronunciationStep({
   const trackedHeard = useRef<Set<string>>(new Set());
   const lastTrackedScore = useRef<unknown>(null);
   const autoAdvanceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const autoMicTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [assessedText, setAssessedText] = useState<string | null>(null);
@@ -213,36 +332,46 @@ export function PronunciationStep({
   const [stepAttempts, setStepAttempts] = useState<number>(0);
   const [isAutoAdvancing, setIsAutoAdvancing] = useState(false);
 
+  // Hands-free mode: auto-opens mic right after initial audio playback finishes
+  const [autoMicEnabled, setAutoMicEnabled] = useState(true);
+  const [awaitingAutoMic, setAwaitingAutoMic] = useState(false);
+
+  // Optional single-word retry drill after finishing the Full Sentence
+  const [retryWord, setRetryWord] = useState<string | null>(null);
+  const [weakWordsFromSentence, setWeakWordsFromSentence] = useState<string[]>(
+    []
+  );
+
   const isListening = status === "listening";
   const isAnalyzing = status === "analyzing";
   const isBusy = isListening || isAnalyzing || isRecording;
 
   const targetLang = contextLang || data.targetLang || "fr-FR";
 
-  const breakdown = data.breakdown || [];
-  const totalSteps = breakdown.length + 1;
-  const isFullSentenceStep = currentIndex === breakdown.length;
+  const steps = useMemo(
+    () => buildPracticeSteps(data.breakdown || [], data.referenceText || ""),
+    [data.breakdown, data.referenceText]
+  );
 
-  const currentText = isFullSentenceStep
-    ? data.referenceText
-    : breakdown[currentIndex]?.text || "";
-  const currentPhonetic = isFullSentenceStep
-    ? null
-    : breakdown[currentIndex]?.phonetic;
-  const currentHint = isFullSentenceStep
-    ? "Put it all together!"
-    : breakdown[currentIndex]?.hint;
+  const totalSteps = steps.length;
+  const activeStep = steps[currentIndex] || steps[0];
+  const isFullSentenceStep = !!activeStep?.isFullSentence;
+
+  const currentText = retryWord || activeStep?.text || "";
+  const currentPhonetic = retryWord ? null : activeStep?.phonetic;
+  const currentHint = retryWord
+    ? "Quick word retry — or click Continue below whenever you're ready!"
+    : activeStep?.hint;
 
   const activeFocusSound = useMemo(() => {
     const list = data.focusSounds || [];
     if (!list.length) return null;
-    if (isFullSentenceStep) return list[0];
+    if (isFullSentenceStep || retryWord) return list[0];
 
     const refText = (data.referenceText || "").toLowerCase();
     const chunkText = (currentText || "").toLowerCase();
     const chunkStart = chunkText ? refText.indexOf(chunkText) : -1;
-    const chunkEnd =
-      chunkStart !== -1 ? chunkStart + chunkText.length : -1;
+    const chunkEnd = chunkStart !== -1 ? chunkStart + chunkText.length : -1;
 
     return (
       list.find(
@@ -252,27 +381,32 @@ export function PronunciationStep({
             fs.positions?.some(
               (pos: number) => pos >= chunkStart && pos < chunkEnd
             ))
-      ) || null
+      ) || list[0]
     );
   }, [
     data.focusSounds,
     data.referenceText,
     isFullSentenceStep,
+    retryWord,
     currentText,
     currentIndex,
   ]);
 
-  const isAudioActive = isFullSentenceStep ? isPlayingTTS : isPlayingWord;
-
+  const isAudioActive = isPlayingTTS || isPlayingWord;
   const tokens: string[] = (currentText ?? "").split(/\s+/).filter(Boolean);
   const scoreIsForThisStep = !!score && assessedText === currentText;
 
-  const clearAutoAdvance = useCallback(() => {
+  const clearTimers = useCallback(() => {
     if (autoAdvanceTimerRef.current) {
       clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
     }
+    if (autoMicTimerRef.current) {
+      clearTimeout(autoMicTimerRef.current);
+      autoMicTimerRef.current = null;
+    }
     setIsAutoAdvancing(false);
+    setAwaitingAutoMic(false);
   }, []);
 
   const stopAllAudio = useCallback(() => {
@@ -284,16 +418,29 @@ export function PronunciationStep({
     }
   }, [stopTTS, stopWordAudio]);
 
+  const playTargetAudio = useCallback(
+    async (textToPlay: string, isSentence: boolean) => {
+      if (!textToPlay) return;
+      if (isSentence) {
+        await speak(textToPlay, targetLang);
+      } else {
+        await playWord(textToPlay, "m");
+      }
+    },
+    [speak, playWord, targetLang]
+  );
+
   const handleNextWord = useCallback(() => {
-    clearAutoAdvance();
+    clearTimers();
     stopAllAudio();
+    setRetryWord(null);
     if (currentIndex < totalSteps - 1) {
       playSfx("tap");
       setCurrentIndex((prev) => prev + 1);
     } else {
       onNext();
     }
-  }, [clearAutoAdvance, stopAllAudio, currentIndex, totalSteps, onNext]);
+  }, [clearTimers, stopAllAudio, currentIndex, totalSteps, onNext]);
 
   useEffect(() => {
     if (!isListening) setVoicePhase("waiting");
@@ -323,6 +470,7 @@ export function PronunciationStep({
     );
   };
 
+  // Track seen tokens
   useEffect(() => {
     tokens.forEach((t) => {
       const key = cleanWord(t);
@@ -334,17 +482,21 @@ export function PronunciationStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentText]);
 
+  // Step load: play audio automatically, then queue Auto-Mic
   useEffect(() => {
-    clearAutoAdvance();
+    clearTimers();
     reset();
     setAssessedText(null);
     setVoicePhase("waiting");
     setStepAttempts(0);
+    setRetryWord(null);
     stopAllAudio();
 
-    if (!currentText) return;
+    const stepText = steps[currentIndex]?.text;
+    const isSentence = !!steps[currentIndex]?.isFullSentence;
+    if (!stepText) return;
 
-    const playTimer = setTimeout(() => {
+    const playTimer = setTimeout(async () => {
       tokens.forEach((t) => {
         const key = cleanWord(t);
         if (key && !trackedHeard.current.has(key)) {
@@ -353,17 +505,46 @@ export function PronunciationStep({
         }
       });
 
-      if (isFullSentenceStep) {
-        void speak(currentText, targetLang);
-      } else {
-        void playWord(currentText, "m");
+      await playTargetAudio(stepText, isSentence);
+      if (autoMicEnabled) {
+        setAwaitingAutoMic(true);
       }
-    }, 320);
+    }, 240);
 
     return () => clearTimeout(playTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIndex]);
 
+  // Hands-Free Auto-Mic trigger: wait until audio finishes playing, then open mic
+  useEffect(() => {
+    if (!awaitingAutoMic || !autoMicEnabled) return;
+    if (isAudioActive || isBusy || scoreIsForThisStep) return;
+
+    autoMicTimerRef.current = setTimeout(() => {
+      setAwaitingAutoMic(false);
+      if (!isBusy && currentText && targetLang) {
+        setAssessedText(currentText);
+        void assessSpeech(currentText, targetLang);
+      }
+    }, 260);
+
+    return () => {
+      if (autoMicTimerRef.current) {
+        clearTimeout(autoMicTimerRef.current);
+      }
+    };
+  }, [
+    awaitingAutoMic,
+    autoMicEnabled,
+    isAudioActive,
+    isBusy,
+    scoreIsForThisStep,
+    currentText,
+    targetLang,
+    assessSpeech,
+  ]);
+
+  // Handle incoming pronunciation score
   useEffect(() => {
     if (!score || score === lastTrackedScore.current) return;
     if (assessedText !== currentText) return;
@@ -391,8 +572,27 @@ export function PronunciationStep({
       playSfx("wrong");
     }
 
+    // On Full Sentence step, capture any weak words (< 65%) for optional 1-tap retry
+    if (isFullSentenceStep && !retryWord) {
+      const weak: string[] = [];
+      tokens.forEach((tok) => {
+        const key = cleanWord(tok);
+        const res = key ? wordResults.get(key) : null;
+        if (res && (res.omitted || res.score < WEAK_WORD_THRESHOLD)) {
+          const cleanDisplay = tok.replace(/[.,!?;:«»"']/g, "");
+          if (cleanDisplay && !weak.includes(cleanDisplay)) {
+            weak.push(cleanDisplay);
+          }
+        }
+      });
+      setWeakWordsFromSentence(weak);
+    } else if (retryWord && passed) {
+      setWeakWordsFromSentence((prev) => prev.filter((w) => w !== retryWord));
+    }
+
+    // Auto-advance on passing a half-sentence chunk
     if (passed && !isFullSentenceStep) {
-      clearAutoAdvance();
+      clearTimers();
       setIsAutoAdvancing(true);
       autoAdvanceTimerRef.current = setTimeout(() => {
         setIsAutoAdvancing(false);
@@ -404,29 +604,28 @@ export function PronunciationStep({
 
   useEffect(() => {
     return () => {
-      clearAutoAdvance();
+      clearTimers();
       stopAllAudio();
     };
-  }, [clearAutoAdvance, stopAllAudio]);
+  }, [clearTimers, stopAllAudio]);
 
-  const handleStartRecording = async () => {
+  const handleStartRecording = async (overrideText?: string) => {
     if (isBusy) return;
     playSfx("tap");
-    clearAutoAdvance();
+    clearTimers();
     stopAllAudio();
 
-    if (!currentText || !targetLang) {
-      return;
-    }
+    const textToAssess = overrideText || currentText;
+    if (!textToAssess || !targetLang) return;
 
-    setAssessedText(currentText);
-    await assessSpeech(currentText, targetLang);
+    setAssessedText(textToAssess);
+    await assessSpeech(textToAssess, targetLang);
   };
 
   const handlePlayAudio = async () => {
     if (isBusy) return;
     playSfx("tap");
-    clearAutoAdvance();
+    clearTimers();
 
     if (isAudioActive) {
       stopAllAudio();
@@ -443,10 +642,20 @@ export function PronunciationStep({
       }
     });
 
-    if (isFullSentenceStep) {
-      await speak(currentText, targetLang);
-    } else {
-      await playWord(currentText, "m");
+    await playTargetAudio(currentText, isFullSentenceStep && !retryWord);
+  };
+
+  const handleSelectWeakWordRetry = async (word: string) => {
+    if (isBusy) return;
+    playSfx("tap");
+    clearTimers();
+    stopAllAudio();
+    reset();
+    setRetryWord(word);
+    setAssessedText(null);
+    await playWord(word, "m");
+    if (autoMicEnabled) {
+      setAwaitingAutoMic(true);
     }
   };
 
@@ -455,90 +664,87 @@ export function PronunciationStep({
   const hasPassedStep =
     overallScore !== null && overallScore >= PASSING_SCORE;
   const canContinue =
-    hasPassedStep || stepAttempts >= MAX_REQUIRED_ATTEMPTS;
-
-  const ScoreBar = ({ label, value }: { label: string; value: number }) => (
-    <div className="flex flex-col gap-1 rounded-2xl bg-white p-2.5 sm:p-3 ring-1 ring-slate-200/70">
-      <div className="flex items-center justify-between text-[10px] sm:text-xs font-black tracking-wider uppercase">
-        <span className="text-slate-500">{label}</span>
-        <span
-          className={
-            value >= 80
-              ? "text-emerald-600"
-              : value >= 60
-                ? "text-amber-600"
-                : "text-rose-600"
-          }
-        >
-          {Math.round(value)}%
-        </span>
-      </div>
-      <div className="h-1.5 sm:h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
-        <div
-          className={`h-full rounded-full transition-all duration-700 ease-out ${
-            value >= 80
-              ? "bg-emerald-500"
-              : value >= 60
-                ? "bg-amber-400"
-                : "bg-rose-500"
-          }`}
-          style={{ width: `${value}%` }}
-        />
-      </div>
-    </div>
-  );
+    hasPassedStep ||
+    stepAttempts >= MAX_REQUIRED_ATTEMPTS ||
+    (isFullSentenceStep && stepAttempts >= 1);
 
   return (
     <div className="flex h-full flex-col justify-between overflow-y-auto p-4 sm:p-10 animate-in fade-in duration-500">
-      {/* 1. Header & Clickable Segmented Progress */}
+      {/* 1. Header, Auto-Mic Toggle & Progress */}
       <div className="mb-4 sm:mb-6 flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between shrink-0">
         <div>
           <span className="text-[11px] font-black tracking-wider text-blue-600 uppercase">
-            {isFullSentenceStep
-              ? "Final Step • Full Sentence"
-              : `Chunk ${currentIndex + 1} of ${totalSteps - 1} • Auto-Flows on Pass`}
+            {retryWord
+              ? `Bonus Word Fix • "${retryWord}"`
+              : isFullSentenceStep
+                ? totalSteps === 1
+                  ? "Full Phrase • Auto-Mic Active"
+                  : "Final Step • Full Sentence"
+                : `Half ${currentIndex + 1} of ${totalSteps - 1} • Auto-Flows on Pass`}
           </span>
           <h2 className="mt-0.5 text-xl sm:text-3xl font-black tracking-tight text-slate-900">
             Pronunciation Lab
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
-          {Array.from({ length: totalSteps }).map((_, idx) => {
-            const isSelectable = idx <= currentIndex && !isBusy;
-            return (
-              <button
-                key={idx}
-                type="button"
-                disabled={!isSelectable}
-                onClick={() => {
-                  if (isSelectable) {
-                    playSfx("tap");
-                    clearAutoAdvance();
-                    setCurrentIndex(idx);
-                  }
-                }}
-                title={
-                  idx === breakdown.length
-                    ? "Full Sentence"
-                    : breakdown[idx]?.text
-                }
-                className={`h-2.5 rounded-full transition-all duration-300 ${
-                  idx === currentIndex
-                    ? "w-8 sm:w-9 bg-gradient-to-r from-sky-400 to-blue-600"
-                    : idx < currentIndex
-                      ? "w-4 sm:w-5 cursor-pointer bg-emerald-500 hover:bg-emerald-600"
-                      : "w-4 sm:w-5 cursor-not-allowed bg-slate-200"
-                }`}
-              />
-            );
-          })}
+        <div className="flex items-center justify-between sm:justify-end gap-3">
+          {/* Hands-Free Auto-Mic Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              playSfx("tap");
+              setAutoMicEnabled((prev) => !prev);
+              setAwaitingAutoMic(false);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition-all ${
+              autoMicEnabled
+                ? "bg-indigo-100 text-indigo-700 ring-1 ring-indigo-300"
+                : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+            }`}
+            title="Automatically opens the microphone right after the audio finishes playing"
+          >
+            <Zap
+              size={13}
+              className={autoMicEnabled ? "fill-indigo-600 text-indigo-600" : ""}
+            />
+            Auto-Mic: {autoMicEnabled ? "ON" : "OFF"}
+          </button>
+
+          {/* Step Dots */}
+          <div className="flex items-center gap-2">
+            {steps.map((step, idx) => {
+              const isSelectable = idx <= currentIndex && !isBusy;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={!isSelectable}
+                  onClick={() => {
+                    if (isSelectable) {
+                      playSfx("tap");
+                      clearTimers();
+                      setRetryWord(null);
+                      setCurrentIndex(idx);
+                    }
+                  }}
+                  title={step.isFullSentence ? "Full Sentence" : step.text}
+                  className={`h-2.5 rounded-full transition-all duration-300 ${
+                    idx === currentIndex
+                      ? "w-8 sm:w-9 bg-gradient-to-r from-sky-400 to-blue-600"
+                      : idx < currentIndex
+                        ? "w-4 sm:w-5 cursor-pointer bg-emerald-500 hover:bg-emerald-600"
+                        : "w-4 sm:w-5 cursor-not-allowed bg-slate-200"
+                  }`}
+                />
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* 2. 3D Target Flashcard Stage */}
       <div
-        key={currentIndex}
+        key={`${currentIndex}-${retryWord || "main"}`}
         className={`relative mb-4 sm:mb-5 overflow-hidden rounded-3xl border-2 border-b-[6px] bg-white p-5 sm:p-10 text-center transition-all duration-300 animate-in fade-in slide-in-from-right-3 ${
           isListening
             ? "border-indigo-500 ring-4 ring-indigo-500/10"
@@ -555,6 +761,21 @@ export function PronunciationStep({
           <Mic size={130} />
         </div>
 
+        {retryWord && (
+          <div className="relative z-10 mb-3 flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setRetryWord(null);
+                reset();
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-200"
+            >
+              ← Back to Full Sentence
+            </button>
+          </div>
+        )}
+
         <p className="relative z-10 mb-2.5 flex flex-wrap justify-center gap-x-2 gap-y-1.5 text-2xl sm:text-5xl font-black leading-snug tracking-tight text-slate-900">
           {tokens.map((token, i) => {
             const r = scoreIsForThisStep ? resultFor(token) : null;
@@ -563,7 +784,7 @@ export function PronunciationStep({
                 key={i}
                 onClick={() => {
                   if (!isBusy) {
-                    clearAutoAdvance();
+                    clearTimers();
                     playWord(token, "m");
                   }
                 }}
@@ -608,7 +829,7 @@ export function PronunciationStep({
         </div>
       </div>
 
-      {/* 3. Compact 3-Column Voice Telemetry Strip (Right under card so no scrolling needed!) */}
+      {/* 3. Voice Telemetry + Optional Weak-Word Retry Pills on Full Sentence */}
       {scoreIsForThisStep && score && !isBusy && (
         <div className="mb-4 sm:mb-5 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-slate-50/90 p-3 sm:p-4 animate-in slide-in-from-bottom-2">
           <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -621,7 +842,7 @@ export function PronunciationStep({
             {hasPassedStep ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
                 <CheckCircle2 size={12} />{" "}
-                {isAutoAdvancing ? "Passed! Next chunk..." : "Great job!"}
+                {isAutoAdvancing ? "Passed! Next part..." : "Great job!"}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-900">
@@ -635,17 +856,39 @@ export function PronunciationStep({
             <ScoreBar label="Accuracy" value={score.accuracyScore} />
             <ScoreBar label="Fluency" value={score.fluencyScore} />
           </div>
+
+          {/* Optional Weak-Word Drill when on Full Sentence */}
+          {isFullSentenceStep && weakWordsFromSentence.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5">
+              <span className="text-xs font-extrabold text-amber-900">
+                Want a quick retry on a tricky word, or skip ahead?
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {weakWordsFromSentence.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => handleSelectWeakWordRetry(w)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-xs font-black text-amber-900 shadow-sm hover:bg-amber-100"
+                  >
+                    <Mic size={12} className="text-amber-600" />
+                    Try &ldquo;{w}&rdquo;
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* 4. Interactive 3D Recorder & Replay Controls (Side-by-side on mobile too!) */}
+      {/* 4. Interactive 3D Recorder & Replay Controls */}
       <div className="mb-4 sm:mb-6 flex flex-col items-center">
         {!isListening && !isAnalyzing && (
           <div className="flex w-full max-w-2xl flex-col items-center gap-2">
             <div className="flex w-full flex-row gap-2.5 sm:gap-3.5">
               <button
                 type="button"
-                onClick={handleStartRecording}
+                onClick={() => handleStartRecording()}
                 className={`flex-[1.4] inline-flex items-center justify-center gap-2 rounded-2xl border-b-4 px-4 py-3.5 sm:px-6 sm:py-4 text-sm sm:text-base font-black text-white shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 ${
                   scoreIsForThisStep && !hasPassedStep
                     ? "border-orange-700 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 shadow-amber-500/25"
@@ -658,17 +901,17 @@ export function PronunciationStep({
                   <>
                     <RotateCcw size={18} />
                     <span>
-                      {isAutoAdvancing
-                        ? "Practice Again"
-                        : hasPassedStep
-                          ? "Practice Again"
-                          : "Try Again"}
+                      {hasPassedStep ? "Practice Again" : "Try Again"}
                     </span>
                   </>
                 ) : (
                   <>
                     <Mic size={20} />
-                    <span>Tap to Speak</span>
+                    <span>
+                      {isAudioActive && autoMicEnabled
+                        ? "Listening after audio..."
+                        : "Tap to Speak"}
+                    </span>
                   </>
                 )}
               </button>
@@ -694,8 +937,10 @@ export function PronunciationStep({
 
             <p className="text-center text-[11px] sm:text-xs font-semibold text-slate-400">
               {isAutoAdvancing
-                ? "Great pronunciation! Moving to next chunk automatically..."
-                : "Audio plays automatically • Tap to Speak and pause when finished"}
+                ? "Nice! Moving to the next part automatically..."
+                : autoMicEnabled
+                  ? "Hands-Free: Mic opens automatically right after the audio plays"
+                  : "Tap to Speak and pause when finished"}
             </p>
           </div>
         )}
@@ -710,9 +955,11 @@ export function PronunciationStep({
                 <>
                   <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-indigo-500" />
                   <span className="text-indigo-900">
-                    {isFullSentenceStep
-                      ? "Speak the sentence clearly now..."
-                      : "Say the chunk clearly now..."}
+                    {retryWord
+                      ? `Say "${retryWord}" now...`
+                      : isFullSentenceStep
+                        ? "Speak the full sentence now..."
+                        : "Say this half clearly now..."}
                   </span>
                 </>
               )}
@@ -757,7 +1004,7 @@ export function PronunciationStep({
               Analyzing your pronunciation...
             </p>
             <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Grading accuracy, fluency, and syllable stress
+              Grading accuracy and fluency
             </p>
           </div>
         )}
@@ -772,7 +1019,7 @@ export function PronunciationStep({
           </div>
           <button
             type="button"
-            onClick={handleStartRecording}
+            onClick={() => handleStartRecording()}
             className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-black text-white hover:bg-rose-700"
           >
             Retry Mic
@@ -780,8 +1027,22 @@ export function PronunciationStep({
         </div>
       )}
 
-      {/* 5. Sticky Floating Bottom CTA on Mobile */}
-      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-auto flex justify-end border-t border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:mb-0 sm:bg-transparent sm:px-0 sm:pt-5 sm:pb-0">
+      {/* 5. Bottom CTA Bar (with Skip escape hatch so user is never trapped) */}
+      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-auto flex items-center justify-between gap-3 border-t border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:mb-0 sm:bg-transparent sm:px-0 sm:pt-5 sm:pb-0">
+        {!canContinue ? (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={handleNextWord}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
+          >
+            <SkipForward size={14} />
+            Skip
+          </button>
+        ) : (
+          <div />
+        )}
+
         <button
           type="button"
           onClick={handleNextWord}
@@ -792,9 +1053,12 @@ export function PronunciationStep({
               : "cursor-not-allowed bg-slate-200/80 text-slate-400"
           }`}
         >
-          {!canContinue && <Lock size={16} />}
           <span>
-            {isFullSentenceStep ? "Next: Listening Focus" : "Next Chunk"}
+            {isFullSentenceStep
+              ? weakWordsFromSentence.length > 0 && !retryWord
+                ? "Skip Fix & Continue"
+                : "Next: Listening Focus"
+              : "Next Part"}
           </span>
           <ArrowRight size={18} />
         </button>
