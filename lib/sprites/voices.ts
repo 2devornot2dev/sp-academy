@@ -143,6 +143,146 @@ export const VOICE_ID_MAP: Record<string, string> = {
   ),
 };
 
+// 10 Milestone Character Archetypes (matches boss-builder/boss_builder.py & imagen.py S3 keys)
+export const MILESTONE_ARCHETYPES = [
+  {
+    id: "boss_arch_1_sneakerhead",
+    name: "Malik",
+    gender: "M" as const,
+    roleLabel: "Local Vinyl & Sneaker Host",
+  },
+  {
+    id: "boss_arch_2_taco_chef",
+    name: "Valeria",
+    gender: "F" as const,
+    roleLabel: "Street-Food Chef",
+  },
+  {
+    id: "boss_arch_3_dj",
+    name: "Karim",
+    gender: "M" as const,
+    roleLabel: "Night-Shift Host & DJ",
+  },
+  {
+    id: "boss_arch_4_bmx",
+    name: "Zoe",
+    gender: "F" as const,
+    roleLabel: "City Courier & Guide",
+  },
+  {
+    id: "boss_arch_5_boxer",
+    name: "Mateo",
+    gender: "M" as const,
+    roleLabel: "Neighborhood Coach",
+  },
+  {
+    id: "boss_arch_6_comic_artist",
+    name: "Mina",
+    gender: "F" as const,
+    roleLabel: "Café Barista & Artist",
+  },
+  {
+    id: "boss_arch_7_magician",
+    name: "Rohan",
+    gender: "M" as const,
+    roleLabel: "Night-Market Insider",
+  },
+  {
+    id: "boss_arch_8_director",
+    name: "Layla",
+    gender: "F" as const,
+    roleLabel: "Local Studio Director",
+  },
+  {
+    id: "boss_arch_9_muralist",
+    name: "Lucas",
+    gender: "M" as const,
+    roleLabel: "Espresso Bar Owner",
+  },
+  {
+    id: "boss_arch_10_singer",
+    name: "Nia",
+    gender: "F" as const,
+    roleLabel: "Lounge & Concierge Host",
+  },
+];
+
+export type MilestonePartnerConfig = {
+  milestoneIndex: number;
+  spoonInMilestone: number; // 1, 2, or 3
+  archetypeId: string;
+  name: string;
+  roleLabel: string;
+  gender: "male" | "female";
+  targetVoiceId: string;
+  avatarS3Keys: {
+    default: string;
+    happy: string;
+    sad: string;
+    angry: string;
+  };
+};
+
+/**
+ * Resolves the Milestone Character for any Spoon (day 1..N), returning their
+ * S3 4-mood avatar keys and a Fish Audio Pro voice ID matching their gender
+ * that NEVER collides with the user's chosen Sprite Coach voice!
+ */
+export function getMilestonePartnerConfig(
+  dayOrOrderIndex: number,
+  targetLanguage: string,
+  userSpriteSlug?: string | null,
+): MilestonePartnerConfig {
+  const safeDay = Math.max(1, Number(dayOrOrderIndex) || 1);
+  const milestoneIndex = Math.ceil(safeDay / 3);
+  const spoonInMilestone = ((safeDay - 1) % 3) + 1;
+
+  const arch =
+    MILESTONE_ARCHETYPES[(milestoneIndex - 1) % MILESTONE_ARCHETYPES.length];
+  const isFemale = arch.gender === "F";
+  const userSlug = normalizeSpriteSlug(userSpriteSlug);
+
+  // Pick a Fish Audio Pro voice matching the character's gender, avoiding the user's Sprite voice
+  let voiceSuffix: string;
+  if (isFemale) {
+    if (userSlug === "vivi") {
+      voiceSuffix = milestoneIndex % 2 === 0 ? "deva-01" : "woman-01";
+    } else if (userSlug === "deva") {
+      voiceSuffix = milestoneIndex % 2 === 0 ? "woman-01" : "girl-01";
+    } else {
+      voiceSuffix = milestoneIndex % 2 === 0 ? "deva-01" : "girl-01";
+    }
+  } else {
+    if (userSlug === "vox") {
+      voiceSuffix = milestoneIndex % 2 === 0 ? "dex-01" : "man-01";
+    } else if (userSlug === "dex") {
+      voiceSuffix = milestoneIndex % 2 === 0 ? "man-01" : "boy-01";
+    } else {
+      voiceSuffix = milestoneIndex % 2 === 0 ? "dex-01" : "boy-01";
+    }
+  }
+
+  const langPrefix = VOICE_ID_MAP[`${targetLanguage}-${voiceSuffix}`]
+    ? targetLanguage
+    : "fr-FR";
+
+  return {
+    milestoneIndex,
+    spoonInMilestone,
+    archetypeId: arch.id,
+    name: arch.name,
+    roleLabel: arch.roleLabel,
+    gender: isFemale ? "female" : "male",
+    targetVoiceId: `${langPrefix}-${voiceSuffix}`,
+    avatarS3Keys: {
+      default: `boss/avatars/${arch.id}/default.png`,
+      happy: `boss/avatars/${arch.id}/happy.png`,
+      sad: `boss/avatars/${arch.id}/sad.png`,
+      angry: `boss/avatars/${arch.id}/angry.png`,
+    },
+  };
+}
+
 export function normalizeSpriteSlug(slug?: string | null): SpriteSlug {
   const s = (slug || "vox").trim().toLowerCase();
   if (s === "vivi" || s === "dex" || s === "deva") return s;

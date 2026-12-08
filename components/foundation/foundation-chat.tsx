@@ -10,15 +10,18 @@ import {
   TrackToggle,
 } from "@livekit/components-react";
 import { Track } from "livekit-client";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
-  Lightbulb,
   Timer,
   Check,
   Target,
   Volume2,
+  VolumeX,
   Loader2,
   Sparkles,
+  MessageSquare,
+  Flame,
 } from "lucide-react";
 import { FoundationFreestyleChatBubble } from "./foundation-freestye-chat-bubble";
 import { useMatrix } from "@/context/matrix-context";
@@ -26,6 +29,31 @@ import { useSprite } from "@/context/sprite-context";
 import { useSpeak } from "@/hooks/use-speak";
 import { toast } from "sonner";
 import { playSfx } from "@/lib/sfx";
+
+type PartnerMood = "default" | "happy" | "thinking" | "sad";
+
+function getPartnerMoodMotion(mood: PartnerMood) {
+  switch (mood) {
+    case "happy":
+      return {
+        scale: [1, 1.12, 1.03],
+        y: [0, -8, 0],
+        rotate: [0, -3, 3, 0],
+      };
+    case "thinking":
+      return {
+        scale: 1,
+        rotate: [0, -2.5, 2, 0],
+      };
+    case "sad":
+      return {
+        scale: [1, 0.96, 0.98],
+        y: [0, 4, 2],
+      };
+    default:
+      return { scale: 1, x: 0, y: 0, rotate: 0 };
+  }
+}
 
 const normalizeText = (s: string) =>
   (s || "")
@@ -50,6 +78,77 @@ function doesSpeechMatchChunk(spoken: string, targetChunk: string): boolean {
   return hits / targetWords.length >= 0.75;
 }
 
+/**
+ * Zero-cost Web Audio warm ambient room-tone pad (soft lounge/lobby atmosphere)
+ * that automatically ducks when voice or mic is active.
+ */
+function useSceneAmbience(enabled: boolean, isDucked: boolean) {
+  const ctxRef = useRef<AudioContext | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+
+  useEffect(() => {
+    if (!enabled) {
+      if (ctxRef.current && ctxRef.current.state !== "closed") {
+        ctxRef.current.close().catch(() => {});
+      }
+      ctxRef.current = null;
+      masterGainRef.current = null;
+      return;
+    }
+
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      const ctx = new AudioCtx();
+      ctxRef.current = ctx;
+
+      const master = ctx.createGain();
+      master.gain.value = 0.025;
+      master.connect(ctx.destination);
+      masterGainRef.current = master;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 320;
+      filter.connect(master);
+
+      // Warm major-9th lounge chord pad
+      const freqs = [130.81, 164.81, 196.0, 246.94];
+      const oscs = freqs.map((f) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = f;
+        osc.connect(filter);
+        osc.start();
+        return osc;
+      });
+
+      return () => {
+        oscs.forEach((o) => {
+          try {
+            o.stop();
+          } catch {}
+        });
+        if (ctx.state !== "closed") {
+          ctx.close().catch(() => {});
+        }
+      };
+    } catch {
+      return;
+    }
+  }, [enabled]);
+
+  useEffect(() => {
+    const ctx = ctxRef.current;
+    const gain = masterGainRef.current;
+    if (!ctx || !gain) return;
+    const targetVol = isDucked ? 0.008 : 0.025;
+    gain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.25);
+  }, [isDucked]);
+}
+
 function LiveKitChatInner({
   session,
   onEnd,
@@ -59,7 +158,7 @@ function LiveKitChatInner({
 }) {
   const { state: agentState } = useVoiceAssistant();
   const { trackInteraction } = useMatrix();
-  const { spriteName, avatarSrc } = useSprite();
+  const { spriteName, avatarSrc: spriteAvatarSrc } = useSprite();
   const { speak, isPlaying: isTtsPlaying } = useSpeak();
 
   const [messages, setMessages] = useState<any[]>([]);
@@ -78,6 +177,8 @@ function LiveKitChatInner({
     label?: string;
   } | null>(null);
 
+  const [showFullHistory, setShowFullHistory] = useState(false);
+  const [ambienceOn, setAmbienceOn] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(150);
   const [isEnding, setIsEnding] = useState(false);
 
@@ -90,11 +191,25 @@ function LiveKitChatInner({
     [freestyleData?.requiredChunks, freestyleData?.targetPhrases],
   );
 
-  const partnerName = spriteName || "Vox";
-  const partnerAvatarUrl = avatarSrc || session?.aiAvatarUrl;
-  const isFemalePartner =
-    partnerName.toLowerCase() === "vivi" ||
-    partnerName.toLowerCase() === "deva";
+  // Milestone Partner (Center Stage) vs. Sprite Coach (Bottom Hint Bar)
+  const partnerName = session?.partnerName || spriteName || "Partner";
+  const partnerAvatars = session?.partnerAvatars || {
+    default: session?.aiAvatarUrl || spriteAvatarSrc || "/sprite-m.png",
+    happy: session?.aiAvatarUrl || spriteAvatarSrc || "/sprite-m.png",
+    sad: session?.aiAvatarUrl || spriteAvatarSrc || "/sprite-m.png",
+    angry: session?.aiAvatarUrl || spriteAvatarSrc || "/sprite-m.png",
+  };
+  const partnerGender: "male" | "female" =
+    session?.voiceGender === "female" ? "female" : "male";
+
+  const coachName = session?.coachName || spriteName || "Vox";
+  const coachAvatarUrl =
+    session?.coachAvatarUrl || spriteAvatarSrc || "/sprite-m.png";
+
+  useSceneAmbience(
+    ambienceOn,
+    agentState === "speaking" || Boolean(streamingUserTurn),
+  );
 
   const [liveHint, setLiveHint] = useState<{
     starter: string;
@@ -103,7 +218,7 @@ function LiveKitChatInner({
   }>({
     starter: starterHintTarget || requiredChunks[0] || "",
     translation: nativeSentence || "",
-    coachingTip: `Roleplay with ${partnerName} and weave in your target phrases!`,
+    coachingTip: `${coachName}'s Tip: Weave in your target phrases!`,
   });
   const [isHintLoading, setIsHintLoading] = useState(false);
 
@@ -130,6 +245,13 @@ function LiveKitChatInner({
         });
         if (changed) {
           playSfx("spark");
+          setActiveReaction({
+            id: Date.now(),
+            emoji: "🔥",
+            mood: "happy",
+            label: "Phrase Nailed!",
+          });
+          setTimeout(() => setActiveReaction(null), 3200);
           completedChunksRef.current = next;
           return next;
         }
@@ -161,7 +283,7 @@ function LiveKitChatInner({
       text,
       session?.targetLanguage || "fr-FR",
       0.95,
-      isFemalePartner ? "female" : "male",
+      partnerGender,
     );
   };
 
@@ -175,7 +297,7 @@ function LiveKitChatInner({
           setLiveHint((prev) => ({
             ...prev,
             starter: nextChunk,
-            coachingTip: `Reply to ${partnerName} using "${nextChunk}"!`,
+            coachingTip: `${coachName}: Reply to ${partnerName} using "${nextChunk}"`,
           }));
         }
         return;
@@ -217,8 +339,8 @@ function LiveKitChatInner({
             coachingTip:
               data.coachingTip ||
               (nextChunk
-                ? `Try replying with "${nextChunk}"!`
-                : `Great job! Give ${partnerName} one more natural reply.`),
+                ? `${coachName}: Try replying with "${nextChunk}"!`
+                : `${coachName}: Great job! Give ${partnerName} one more natural reply.`),
           });
         }
       } catch {
@@ -228,6 +350,7 @@ function LiveKitChatInner({
       }
     },
     [
+      coachName,
       freestyleData?.level,
       partnerName,
       requiredChunks,
@@ -345,7 +468,7 @@ function LiveKitChatInner({
           setLiveHint({
             starter: payload.suggestedTarget,
             translation: payload.suggestedNative || "",
-            coachingTip: `Reply to ${partnerName}:`,
+            coachingTip: `${coachName}: Reply to ${partnerName}`,
           });
         } else if (aiText) {
           void refreshReplyLifeline(aiText, aiTrans);
@@ -396,8 +519,39 @@ function LiveKitChatInner({
   });
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingUserTurn, agentState, activeReaction]);
+    if (showFullHistory) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, streamingUserTurn, showFullHistory]);
+
+  // Latest AI message & latest user message for the 1-on-1 stage view
+  const latestAiMsg = useMemo(
+    () => [...messages].reverse().find((m) => m.role === "assistant") || null,
+    [messages],
+  );
+  const latestUserMsg = useMemo(
+    () => [...messages].reverse().find((m) => m.role === "user") || null,
+    [messages],
+  );
+
+  const effectiveMood: PartnerMood = useMemo(() => {
+    if (agentState === "thinking") return "thinking";
+    if (
+      activeReaction?.mood === "happy" ||
+      (latestUserMsg?.pronunciationScore?.score ?? 0) >= 80
+    ) {
+      return "happy";
+    }
+    if (activeReaction?.mood === "sad") return "sad";
+    return "default";
+  }, [agentState, activeReaction, latestUserMsg]);
+
+  const activePortraitSrc =
+    effectiveMood === "happy"
+      ? partnerAvatars.happy
+      : effectiveMood === "sad"
+        ? partnerAvatars.sad
+        : partnerAvatars.default;
 
   const mins = Math.floor(secondsLeft / 60);
   const secs = String(secondsLeft % 60).padStart(2, "0");
@@ -406,13 +560,13 @@ function LiveKitChatInner({
     liveHint.starter || nextUnmatchedChunk || starterHintTarget || "";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 sm:gap-3">
+    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 sm:gap-2.5">
       <RoomAudioRenderer />
 
-      {/* 1. COMPACT SINGLE-LINE GOAL + TIMER STRIP */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-slate-50 px-2.5 py-1.5 sm:px-4 sm:py-2.5 ring-1 ring-slate-200/80">
+      {/* 1. COMPACT SINGLE-LINE GOAL + CONTROLS STRIP */}
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-slate-50 px-2.5 py-1.5 sm:px-4 sm:py-2 ring-1 ring-slate-200/80">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:flex-wrap [&::-webkit-scrollbar]:hidden">
-          {requiredChunks.map((chunk) => {
+          {requiredChunks.map((chunk, idx) => {
             const hit = completedChunks.has(chunk);
             return (
               <button
@@ -429,7 +583,9 @@ function LiveKitChatInner({
                 {hit ? (
                   <Check size={11} strokeWidth={3.5} />
                 ) : (
-                  <Target size={11} className="text-amber-600" />
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-200/90 text-[9px] font-black text-amber-950">
+                    {idx + 1}
+                  </span>
                 )}
                 <span>{chunk}</span>
                 <Volume2
@@ -442,6 +598,39 @@ function LiveKitChatInner({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {/* Ambience Audio Toggle */}
+          <button
+            type="button"
+            onClick={() => setAmbienceOn((prev) => !prev)}
+            title={ambienceOn ? "Mute scene ambience" : "Enable scene ambience"}
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[10px] font-black transition ${
+              ambienceOn
+                ? "border-sky-200 bg-sky-50 text-blue-700"
+                : "border-slate-200 bg-white text-slate-400"
+            }`}
+          >
+            {ambienceOn ? <Volume2 size={11} /> : <VolumeX size={11} />}
+            <span className="hidden sm:inline">Vibe</span>
+          </button>
+
+          {/* Toggle Full Transcript vs. 1-on-1 Stage */}
+          {messages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowFullHistory((prev) => !prev)}
+              className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[10px] font-black transition ${
+                showFullHistory
+                  ? "border-indigo-300 bg-indigo-100 text-indigo-800"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <MessageSquare size={11} />
+              <span className="hidden sm:inline">
+                {showFullHistory ? "Stage" : "Chat"}
+              </span>
+            </button>
+          )}
+
           <div className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-black text-indigo-700">
             <Sparkles size={11} className="text-indigo-500" />
             <span>{Math.min(userTurnCount, 3)}/3</span>
@@ -456,81 +645,217 @@ function LiveKitChatInner({
         </div>
       </div>
 
-      {/* 2. EXPANSIVE CHAT STREAM + DOCKED BOTTOM SUGGESTION */}
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-slate-200/80 bg-slate-50/60 shadow-inner">
+      {/* 2. 1-ON-1 MILESTONE CHARACTER STAGE + DOCKED SPRITE COACH SUGGESTION */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-slate-200/80 bg-slate-50/70 shadow-inner">
+        {session?.sceneBackdropUrl && !showFullHistory && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-28 overflow-hidden opacity-20">
+            <img
+              src={session.sceneBackdropUrl}
+              alt=""
+              className="h-full w-full object-cover blur-xs"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-50" />
+          </div>
+        )}
+
         {activeReaction && (
           <div
             key={activeReaction.id}
-            className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-b-4 border-indigo-300 bg-white px-4 py-1.5 shadow-xl animate-in zoom-in-75 fade-in slide-in-from-top-4 duration-300"
+            className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-b-4 border-emerald-400 bg-white px-4 py-1 shadow-xl animate-in zoom-in-75 fade-in duration-200"
           >
-            <span className="animate-bounce text-xl">
+            <span className="animate-bounce text-lg">
               {activeReaction.emoji}
             </span>
-            <span className="text-[11px] font-black tracking-wider text-indigo-700 uppercase">
+            <span className="text-[11px] font-black tracking-wider text-emerald-700 uppercase">
               {activeReaction.label || activeReaction.mood}
             </span>
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-          <div className="space-y-3 sm:space-y-4">
-            {messages.length === 0 && !streamingUserTurn && (
-              <div className="flex min-h-[120px] flex-col items-center justify-center text-center">
+        {!showFullHistory ? (
+          /* 1-ON-1 REACTIVE STAGE VIEW */
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-3 py-3 sm:px-6 sm:py-4">
+            {/* Center-Stage Milestone Portrait with Mood Ring */}
+            <div className="relative flex flex-col items-center">
+              <div
+                className={`pointer-events-none absolute -inset-2.5 rounded-[2rem] blur-lg transition-all duration-500 ${
+                  effectiveMood === "happy"
+                    ? "bg-emerald-400/50"
+                    : effectiveMood === "thinking"
+                      ? "bg-indigo-400/40"
+                      : "bg-sky-400/30"
+                }`}
+              />
+
+              <AnimatePresence>
+                <motion.div
+                  key={`ring-${effectiveMood}-${messages.length}`}
+                  initial={{ scale: 0.9, opacity: 0.8 }}
+                  animate={{ scale: 1.3, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.55, ease: "easeOut" }}
+                  className={`pointer-events-none absolute inset-0 rounded-[1.5rem] border-4 ${
+                    effectiveMood === "happy"
+                      ? "border-emerald-400"
+                      : effectiveMood === "thinking"
+                        ? "border-indigo-400"
+                        : "border-sky-400"
+                  }`}
+                />
+              </AnimatePresence>
+
+              <motion.div
+                key={`portrait-${effectiveMood}`}
+                animate={getPartnerMoodMotion(effectiveMood)}
+                transition={
+                  effectiveMood === "thinking"
+                    ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" }
+                    : { duration: 0.4, ease: "easeOut" }
+                }
+                className={`relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-[1.5rem] border-2 border-b-[5px] bg-slate-900 shadow-lg ${
+                  effectiveMood === "happy"
+                    ? "border-emerald-400 border-b-emerald-700"
+                    : effectiveMood === "thinking"
+                      ? "border-indigo-400 border-b-indigo-800"
+                      : "border-sky-400 border-b-blue-800"
+                }`}
+              >
+                <img
+                  src={activePortraitSrc}
+                  alt={partnerName}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = coachAvatarUrl;
+                  }}
+                  className="h-full w-full object-cover object-top"
+                />
+              </motion.div>
+
+              <span
+                className={`-mt-2.5 z-10 whitespace-nowrap rounded-full border-b-2 px-3 py-0.5 text-[10px] font-black tracking-wider uppercase shadow-xs ${
+                  effectiveMood === "happy"
+                    ? "border-emerald-800 bg-emerald-400 text-slate-950"
+                    : effectiveMood === "thinking"
+                      ? "border-indigo-900 bg-indigo-500 text-white"
+                      : "border-blue-900 bg-sky-400 text-slate-950"
+                }`}
+              >
+                {effectiveMood === "happy"
+                  ? `✨ ${partnerName} • Impressed`
+                  : effectiveMood === "thinking"
+                    ? `💭 ${partnerName} • Thinking...`
+                    : `${partnerName}`}
+              </span>
+            </div>
+
+            {/* Partner's Active Spoken Line Card */}
+            <div className="w-full max-w-2xl rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200 border-b-slate-300 bg-white px-4 py-3 sm:px-5 sm:py-3.5 text-center shadow-xs">
+              {latestAiMsg ? (
+                <>
+                  <div className="flex items-center justify-center gap-2">
+                    <p className="text-sm font-black leading-snug text-slate-900 sm:text-lg">
+                      &ldquo;{latestAiMsg.text}&rdquo;
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handlePlayPhraseAudio(latestAiMsg.text)}
+                      title="Replay line"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-blue-600 hover:bg-sky-100"
+                    >
+                      <Volume2 size={14} />
+                    </button>
+                  </div>
+                  {latestAiMsg.translation && (
+                    <p className="mt-1 text-xs font-semibold text-slate-500">
+                      {latestAiMsg.translation}
+                    </p>
+                  )}
+                </>
+              ) : (
                 <p className="text-xs sm:text-sm font-bold text-slate-400">
                   {agentState === "connecting"
                     ? `Connecting voice roleplay with ${partnerName}...`
-                    : `${partnerName} is listening! Start speaking naturally.`}
+                    : `${partnerName} is ready — say your opening phrase!`}
                 </p>
+              )}
+            </div>
+
+            {/* Learner's Active / Latest Spoken Turn */}
+            {(streamingUserTurn || latestUserMsg) && (
+              <div className="flex w-full max-w-2xl flex-col items-end">
+                <div className="rounded-2xl rounded-br-xs border-b-4 border-indigo-800 bg-gradient-to-b from-indigo-500 to-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm">
+                  {streamingUserTurn
+                    ? streamingUserTurn.text
+                    : latestUserMsg?.text}
+                </div>
+
+                {!streamingUserTurn && latestUserMsg?.pronunciationScore && (
+                  <div className="mt-1.5 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[10px] font-black text-emerald-800">
+                    <Flame size={11} className="text-emerald-600" />
+                    <span>
+                      {Math.round(latestUserMsg.pronunciationScore.score)}%
+                      NATIVE FLOW
+                    </span>
+                    <span className="text-emerald-600/80">•</span>
+                    <span>
+                      ACC{" "}
+                      {Math.round(
+                        latestUserMsg.pronunciationScore.accuracyScore,
+                      )}
+                      %
+                    </span>
+                  </div>
+                )}
               </div>
             )}
-
-            {messages.map((message) => (
-              <FoundationFreestyleChatBubble
-                key={message.id}
-                message={message}
-                aiAvatarUrl={partnerAvatarUrl}
-                ttsStatus="idle"
-              />
-            ))}
-
-            {streamingUserTurn && (
-              <FoundationFreestyleChatBubble
-                key="streaming-user-turn"
-                message={{
-                  id: "streaming-user-turn",
-                  role: "user",
-                  text: streamingUserTurn.text,
-                  isAnalyzingPronunciation: streamingUserTurn.isFinal,
-                }}
-                aiAvatarUrl={partnerAvatarUrl}
-                ttsStatus="idle"
-              />
-            )}
-
-            {agentState === "thinking" && (
-              <FoundationFreestyleChatBubble
-                message={{ id: "thinking", role: "assistant", text: "" }}
-                aiAvatarUrl={partnerAvatarUrl}
-                ttsStatus="thinking"
-              />
-            )}
-
-            <div ref={messagesEndRef} className="h-1" />
           </div>
-        </div>
+        ) : (
+          /* FULL SCROLLABLE CHAT TRANSCRIPT VIEW (when toggled) */
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+            <div className="space-y-3 sm:space-y-4">
+              {messages.map((message) => (
+                <FoundationFreestyleChatBubble
+                  key={message.id}
+                  message={message}
+                  aiAvatarUrl={partnerAvatars.default}
+                  ttsStatus="idle"
+                />
+              ))}
 
-        {/* Docked Bottom Suggestion Strip (Pinned above Mic bar, outside scrolling messages!) */}
+              {streamingUserTurn && (
+                <FoundationFreestyleChatBubble
+                  key="streaming-user-turn"
+                  message={{
+                    id: "streaming-user-turn",
+                    role: "user",
+                    text: streamingUserTurn.text,
+                    isAnalyzingPronunciation: streamingUserTurn.isFinal,
+                  }}
+                  aiAvatarUrl={partnerAvatars.default}
+                  ttsStatus="idle"
+                />
+              )}
+              <div ref={messagesEndRef} className="h-1" />
+            </div>
+          </div>
+        )}
+
+        {/* Docked Bottom Suggestion Strip with Mini 24x24 Sprite Coach Avatar! */}
         {displaySuggestion && !streamingUserTurn && (
-          <div className="flex shrink-0 items-center justify-between gap-2.5 border-t border-sky-200/80 bg-white/95 px-3 py-2 sm:px-4 sm:py-2.5">
-            <div className="flex min-w-0 flex-1 items-start gap-2">
-              <Lightbulb
-                size={15}
-                className="mt-0.5 shrink-0 text-amber-500"
-              />
+          <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 border-t border-sky-200/80 bg-white/95 px-3 py-2 sm:px-4 sm:py-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              {/* Lil Sprite Coach Avatar (replaces lightbulb cleanly with zero extra height) */}
+              <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-lg border border-b-2 border-sky-400 bg-slate-900 shadow-2xs">
+                <img
+                  src={coachAvatarUrl}
+                  alt={coachName}
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-[10px] font-black tracking-wider text-blue-600 uppercase">
-                    {liveHint.coachingTip || "Try saying"}
+                    {liveHint.coachingTip || `${coachName}'s Tip`}
                   </span>
                   {isHintLoading && (
                     <Loader2 className="h-3 w-3 shrink-0 animate-spin text-blue-500" />

@@ -1,122 +1,153 @@
 // foundation/contracts.ts
-// ─────────────────────────────────────────────────────────────────────────────
-// FOUNDATION LESSON PAYLOAD CONTRACTS
-// These are the handshake between the Python lambda builders and Next.js.
-// The planner prompt must produce exactly these shapes (enforce via Pydantic
-// on the Python side — mirror of these schemas). Components render ONLY
-// what is typed here. Nothing display-only, every interactive item graded
-// against shipped answer keys.
-// ─────────────────────────────────────────────────────────────────────────────
 import { z } from "zod";
 
 // ── Shared primitives ────────────────────────────────────────────────────────
 
 export const ClozeItemSchema = z.object({
-  id: z.string(), // stable item id (skillMastery / later spacing)
-  hostSentence: z.string(), // full sentence, blank marked by "___"
-  blankPosition: z.number().int().nonnegative(), // word index of the blank
+  id: z.string(),
+  hostSentence: z.string(),
+  blankPosition: z.number().int().nonnegative(),
   acceptableAnswers: z.array(z.string()).min(1),
   wrongAnswerFeedback: z
     .array(
       z.object({
-        wrong: z.string(), // the anticipated wrong answer
-        feedback: z.string(), // ONE line, actionable
+        wrong: z.string(),
+        feedback: z.string(),
       }),
     )
     .max(2),
 });
 export type ClozeItem = z.infer<typeof ClozeItemSchema>;
 
+// ── INTRO / OUTRO ────────────────────────────────────────────────────────────
+
+export const IntroStepSchema = z.object({
+  speechNative: z.string().min(1),
+  speechTarget: z.string().min(1),
+  audioNativeS3Key: z.string().optional().default(""),
+  audioTargetS3Key: z.string().optional().default(""),
+});
+
+export const OutroStepSchema = z.object({
+  speechNative: z.string().min(1),
+  speechTarget: z.string().min(1),
+  audioNativeS3Key: z.string().optional().default(""),
+  audioTargetS3Key: z.string().optional().default(""),
+});
+
 // ── 1. GRAMMAR (Inspect + Complete) ──────────────────────────────────────────
-// The "lesson" is: learner dismantles the sentence, then produces the chunk.
 
 export const WordGlossSchema = z.object({
-  word: z.string(), // exact substring of targetSentence
-  gloss: z.string(), // meaning in native language
-  role: z.string(), // e.g. "subject", "verb", "object", "connector"
+  word: z.string(),
+  gloss: z.string(),
+  role: z.string(),
 });
 
 export const GrammarContentSchema = z.object({
   targetSentence: z.string(),
-  nativeSentence: z.string(), // natural translation, not word-for-word
+  nativeSentence: z.string(),
+  romanizedSentence: z.string().nullish(),
   words: z.array(WordGlossSchema),
-  highlightGroup: z.array(z.string()), // words forming the day's chunk — UI highlights these
+  highlightGroup: z.array(z.string()),
   clozeItems: z.array(ClozeItemSchema).min(1).max(3),
 });
 export type GrammarContent = z.infer<typeof GrammarContentSchema>;
 
 // ── 2. PRONUNCIATION (Shadow & Compare) ─────────────────────────────────────
-// Data FOR the shadowing task — never descriptions of tongues/mouths.
 
 export const FocusSoundSchema = z.object({
-  sound: z.string(), // e.g. "rr" — the phoneme label
-  positions: z.array(z.number().int().nonnegative()), // char offsets in referenceText
+  sound: z.string(),
+  positions: z.array(z.number().int().nonnegative()),
+});
+
+export const PronunciationChunkSchema = z.object({
+  text: z.string(),
+  phonetic: z.string(),
+  hint: z.string().nullish(),
 });
 
 export const PronunciationDataSchema = z.object({
-  referenceText: z.string(), // rendered to TTS at build time
-  audioS3Key: z.string(), // Fish Audio / Azure output
+  referenceText: z.string(),
+  audioS3Key: z.string(),
+  breakdown: z.array(PronunciationChunkSchema).min(1).optional().default([]),
   focusSounds: z.array(FocusSoundSchema).min(1),
-  // Scoring targets for Azure pronunciation assessment, per attempt.
-  // The component shows the score per focusSound; no pass/fail gate.
 });
 export type PronunciationData = z.infer<typeof PronunciationDataSchema>;
 
 // ── 3. LISTENING (Hear & Pick) ───────────────────────────────────────────────
 
+export const WordTimestampSchema = z.object({
+  word: z.string(),
+  startMs: z.number().int(),
+  endMs: z.number().int(),
+});
+
 export const ListeningContentSchema = z.object({
   id: z.string(),
-  referenceText: z.string(), // what Fish Audio actually says
+  referenceText: z.string(),
   audioS3Key: z.string(),
-  options: z.array(z.string()).min(3).max(4),
-  correctIndex: z.number().int().nonnegative(),
-  contrast: z.string(), // what this item discriminates, e.g. "rr vs r"
+  expectedOrder: z.array(z.string()).min(2).optional(),
+  wordBank: z.array(z.string()).min(4).optional(),
+  options: z.array(z.string()).min(3).max(4).optional(),
+  correctIndex: z.number().int().nonnegative().optional(),
+  contrast: z.string(),
+  wordTimestamps: z.array(WordTimestampSchema).nullish().default([]),
 });
 export type ListeningContent = z.infer<typeof ListeningContentSchema>;
 
 // ── 4. VISUAL (Respond scene) ────────────────────────────────────────────────
-// v1 presents the scene + NPC line. The constraint is already here so v1.5
-// can grade replies without regenerating anything.
 
 export const VisualContentSchema = z.object({
   imageS3Key: z.string(),
-  sceneDescription: z.string(), // one sentence, native language
+  npcAudioS3Key: z.string().optional().default(""),
+  sceneDescription: z.string(),
   altText: z.string(),
-  npcLine: z.string(), // what the character says (audio + optional text)
+  npcLine: z.string(),
+  nativeNpcLine: z.string().optional().default(""),
   constraint: z.object({
-    requiredChunk: z.string(), // a natural reply MUST use this
+    requiredChunk: z.string(),
     validReplies: z.array(z.string()).min(1),
   }),
 });
 export type VisualContent = z.infer<typeof VisualContentSchema>;
 
-// ── 5. QUIZ (same-day review for v1 — no scheduling yet) ────────────────────
+// ── 5. QUIZ (verbal_cloze + reorder + true_false) ───────────────────────────
+
+export const QuizVerbalClozeItemSchema = z.object({
+  type: z.literal("verbal_cloze"),
+  prompt: z.string(),
+  hint: z.string(),
+  acceptableAnswers: z.array(z.string()).min(1),
+  feedback: z.string(),
+});
+
+export const QuizReorderItemSchema = z.object({
+  type: z.literal("reorder"),
+  prompt: z.string(),
+  expectedWords: z.array(z.string()).min(2),
+  scrambledBank: z.array(z.string()).min(3),
+});
+
+export const QuizTrueFalseItemSchema = z.object({
+  type: z.literal("true_false"),
+  statement: z.string(),
+  isTrue: z.boolean(),
+  explanation: z.string(),
+});
 
 export const QuizItemSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("cloze"),
-    cloze: ClozeItemSchema,
-  }),
-  z.object({
-    type: z.literal("listening"),
-    listening: ListeningContentSchema.pick({
-      id: true,
-      referenceText: true,
-      audioS3Key: true,
-      options: true,
-      correctIndex: true,
-    }),
-  }),
+  QuizVerbalClozeItemSchema,
+  QuizReorderItemSchema,
+  QuizTrueFalseItemSchema,
 ]);
 
 export const QuizContentSchema = z.object({
   items: z.array(QuizItemSchema).min(3),
-  passThreshold: z.number().min(0).max(1).default(0.7), // advisory, not gating in v1
+  passThreshold: z.number().min(0).max(1).default(0.7),
 });
 export type QuizContent = z.infer<typeof QuizContentSchema>;
 
-// ── 6. FREESTYLE CONFIG (plugs into your existing freestyle engine) ─────────
-// Mirrors FreestyleMode / FreestyleLevel enums in your Prisma schema.
+// ── 6. FREESTYLE CONFIG (Milestone Scene NPC + Locked Voice) ────────────────
 
 export const FreestyleModeSchema = z.enum([
   "INTRODUCTION",
@@ -124,6 +155,7 @@ export const FreestyleModeSchema = z.enum([
   "RANDOM",
   "ARGUMENTATIVE",
 ]);
+
 export const FreestyleLevelSchema = z.enum([
   "ZERO",
   "EASY",
@@ -131,23 +163,40 @@ export const FreestyleLevelSchema = z.enum([
   "FLUENT",
 ]);
 
+export const MilestoneAvatarsSchema = z.object({
+  default: z.string().default(""),
+  happy: z.string().default(""),
+  sad: z.string().default(""),
+  angry: z.string().default(""),
+});
+export type MilestoneAvatars = z.infer<typeof MilestoneAvatarsSchema>;
+
 export const FreestyleConfigSchema = z.object({
   mode: FreestyleModeSchema,
   level: FreestyleLevelSchema,
-  topic: z.string(), // matches the lesson theme
-  persona: z.string(), // who the AI plays (e.g. "Madrid café waiter")
-  requiredChunks: z.array(z.string()).min(1), // chunks the conversation MUST surface
-  openingLine: z.string(), // native language, what the AI says first
+  topic: z.string(),
+  persona: z.string(),
+  requiredChunks: z.array(z.string()).min(1),
+  openingLine: z.string(),
+  aiOpeningTarget: z.string().optional().default(""),
+  starterHintTarget: z.string().optional().default(""),
+  partnerId: z.string().optional().default(""),
+  partnerName: z.string().optional().default(""),
+  partnerGender: z.enum(["M", "F"]).optional().default("M"),
+  targetVoiceId: z.string().optional().default(""),
+  partnerAvatars: MilestoneAvatarsSchema.nullish(),
 });
 export type FreestyleConfig = z.infer<typeof FreestyleConfigSchema>;
 
-// ── TOP-LEVEL: what one daily lesson build must return ──────────────────────
+// ── TOP-LEVEL PAYLOAD ───────────────────────────────────────────────────────
 
 export const FoundationLessonPayloadSchema = z.object({
   day: z.number().int().positive(),
   theme: z.string(),
-  targetChunks: z.array(z.string()).min(1), // skillMastery keys track these
-
+  targetChunks: z.array(z.string()).min(1),
+  audioWords: z.array(z.string()).optional().default([]),
+  intro: IntroStepSchema.optional(),
+  outro: OutroStepSchema.optional(),
   grammar: GrammarContentSchema,
   pronunciation: PronunciationDataSchema,
   listening: ListeningContentSchema,
@@ -162,16 +211,13 @@ export type FoundationLessonPayload = z.infer<
 export const FoundationLessonHandoffSchema = z.object({
   day: z.number().int().positive(),
   theme: z.string(),
-  targetChunks: z.array(z.string()).min(1), // skillMastery keys track these
-
+  targetChunks: z.array(z.string()).min(1),
   grammar: GrammarContentSchema,
   pronunciation: PronunciationDataSchema,
   listening: ListeningContentSchema,
   visual: VisualContentSchema,
   quiz: QuizContentSchema,
   freestyle: FreestyleConfigSchema,
-
-  // The following are for the next lesson's build to know what was already done:
   previous_lessons: z
     .array(
       z.object({
@@ -186,7 +232,6 @@ export const FoundationLessonHandoffSchema = z.object({
     .nullish()
     .default([]),
 });
-
 export type FoundationLessonHandoff = z.infer<
   typeof FoundationLessonHandoffSchema
 >;
