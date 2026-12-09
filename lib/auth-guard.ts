@@ -1,3 +1,4 @@
+// lib/auth-guard.ts
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
