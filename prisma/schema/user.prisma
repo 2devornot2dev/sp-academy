@@ -231,16 +231,16 @@ enum SheetStatus {
 model SpoonSheet {
   id             String        @id @default(cuid())
   key            String?       @unique // e.g. "VERBS:en-fr:present:avoir-etre" or "BOOK:en-fr:le-petit-chat"
-  lessonId       String?       // optional: if tied to a Spoon lesson
-  bookId         String?       // optional: if tied to a SpoonBook
+  lessonId       String? // optional: if tied to a Spoon lesson
+  bookId         String? // optional: if tied to a SpoonBook
   title          String
   type           SheetType
   nativeLanguage String        @default("English")
   targetLanguage String        @default("French")
-  targets        String[]      // e.g. ["avoir", "être", "present"] or ["vocab", "chapter-1"]
+  targets        String[] // e.g. ["avoir", "être", "present"] or ["vocab", "chapter-1"]
   status         SheetStatus   @default(PENDING)
-  content        Json          // universal JSON (pages + questions + answer key)
-  pageKeys       String[]      // S3 keys for 1..N pages
+  content        Json // universal JSON (pages + questions + answer key)
+  pageKeys       String[] // S3 keys for 1..N pages
   results        SheetResult[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -249,20 +249,21 @@ model SpoonSheet {
 }
 
 model SheetResult {
-  id        String     @id @default(cuid())
-  userId    String
-  user      User       @relation(fields: [userId], references: [id])
+  id            String     @id @default(cuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id])
 
-  sheetId   String
-  sheet     SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
-  result    Json
+  sheetId       String
+  sheet         SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  isCompleted   Boolean    @default(false) // TRUE only when handwritten photo is verified!
+  photoVerified Boolean    @default(false)
+  result        Json
 
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 
   @@unique([userId, sheetId])
 }
-
 
 model UserBookProgress {
   id             String @id @default(cuid())
