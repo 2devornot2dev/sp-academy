@@ -1,30 +1,50 @@
-import { prisma } from "@/lib/prisma"
+import { prisma } from "@/lib/prisma";
 
 export async function getAllSheets() {
-  const sheets = await prisma.spoonSheet.findMany()
+  const sheets = await prisma.spoonSheet.findMany({
+    include: {
+      results: {
+        include: {
+          user: {
+            select: {
+              firstName: true,
+              image: true,
+              avatarUrl: true,
+              username: true,
+              displayUsername: true,
+            },
+          },
+        },
+      },
+    },
+  });
 
-  return sheets
+  return sheets;
 }
 
-export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>
-
+export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
 
 export async function getSheet(sheetId: string) {
   const sheet = await prisma.spoonSheet.findUnique({
     where: { id: sheetId },
     include: {
-      user: {
-        select: {
-          firstName: true,
-          avatarUrl: true,
-          username: true,
-          image: true
-        }
-      }
+      results: {
+        include: {
+          user: {
+            select: {
+              firstName: true,
+              image: true,
+              avatarUrl: true,
+              username: true,
+              displayUsername: true,
+            },
+          },
+        },
+      },
     },
-  })
+  });
 
-  return sheet
+  return sheet;
 }
 
-export type UserSheet = Awaited<ReturnType<typeof getSheet>>
+export type UserSheet = Awaited<ReturnType<typeof getSheet>>;
