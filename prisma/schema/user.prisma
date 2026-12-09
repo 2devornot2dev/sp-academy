@@ -214,27 +214,42 @@ model SpoonBook {
   @@index([characterId])
 }
 
-model SpoonSheet {
-  id        String      @id @default(cuid())
-  userId    String
-  user      User        @relation(fields: [userId], references: [id])
-  lessonId  String
-  milestone Int? // 10 = 10th spoon, null = requested
-  slot      Int? // 1, 2, 3
-  status    SheetStatus @default(PENDING)
-  content   Json // questions with stable IDs + answer key
-  answers   Json?
-  createdAt DateTime    @default(now())
-
-  @@unique([userId, milestone, slot])
+enum SheetType {
+  REFERENCE
+  VERBS
 }
 
 enum SheetStatus {
   PENDING
   READY
-  SUBMITTED
-  MARKED
   FAILED
+}
+
+model SpoonSheet {
+  id        String        @id @default(cuid())
+  key       String?       @unique // "{lessonId}:{type}", stops duplicates
+  lessonId  String
+  title     String
+  type      SheetType
+  targets   String[] // ["avoir", "être"]
+  status    SheetStatus   @default(PENDING)
+  content   Json // questions + answer key
+  pageKeys  String[] // S3 keys
+  results   SheetResult[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model SheetResult {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  sheetId String
+  sheet   SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  result  Json
+
+  @@unique([userId, sheetId]) // one result per user per sheet
 }
 
 model UserBookProgress {
@@ -405,9 +420,10 @@ model User {
 
   // SKOOL 
 
-  hasClaimedSkool   Boolean      @default(false)
+  hasClaimedSkool   Boolean @default(false)
   skoolInvitedEmail String?
-  spoonSheets       SpoonSheet[]
+
+  sheetResults SheetResult[]
 }
 
 model BillingInformation {
