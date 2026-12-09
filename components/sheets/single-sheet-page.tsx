@@ -22,6 +22,7 @@ import { playSfx } from "@/lib/sfx";
 import { SheetMobileHeader, SheetSidebar } from "./sheet-navigation";
 import { SheetPagesViewer } from "./sheet-pages-viewer";
 import { SheetSubmitPanel } from "./sheet-submit-panel";
+import { SheetVoiceTutor } from "./sheet-voice-tutor";
 import type {
   SheetQuestionItem,
   SheetTab,
@@ -82,6 +83,7 @@ function SingleSheetWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
     total?: number;
     completedAt?: string;
     aiShared?: boolean;
+    voiceSecondsUsed?: number;
   };
 
   const [activeTab, setActiveTab] = useState<SheetTab>("SCROLL");
@@ -95,8 +97,15 @@ function SingleSheetWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
   );
   const [isSharingAi, setIsSharingAi] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Only mark completed if `completedAt` (or saved answers/uploads) exist,
+  // NOT just because `voiceSecondsUsed` was logged during a voice tutor session!
   const [isCompleted, setIsCompleted] = useState<boolean>(
-    Boolean(sheet.userResult),
+    Boolean(
+      existingResultData.completedAt ||
+        (existingResultData.uploadedFileNames &&
+          existingResultData.uploadedFileNames.length > 0),
+    ),
   );
 
   const openFilePicker = () => fileInputRef.current?.click();
@@ -271,6 +280,17 @@ function SingleSheetWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
             onSelectTab={setActiveTab}
             onZoomOut={() => setZoom((z) => Math.max(70, z - 15))}
             onZoomIn={() => setZoom((z) => Math.min(160, z + 15))}
+          />
+
+          {/* Live 10-Min Paper Study Buddy (stays connected across all tabs!) */}
+          <SheetVoiceTutor
+            sheetId={sheet.id}
+            sheetTitle={sheet.title}
+            nativeLanguage={sheet.nativeLanguage}
+            targetLanguage={sheet.targetLanguage}
+            initialSecondsUsed={Number(
+              existingResultData.voiceSecondsUsed || 0,
+            )}
           />
 
           <div className="flex-1 overflow-y-auto bg-slate-100/70 p-4 sm:p-6 lg:p-8">

@@ -144,7 +144,23 @@ export async function completeSpoonSheet(input: {
 }) {
   const sessionUser = await requireUser();
 
+  const existing = await prisma.sheetResult.findUnique({
+    where: {
+      userId_sheetId: {
+        userId: sessionUser.id,
+        sheetId: input.sheetId,
+      },
+    },
+    select: { result: true },
+  });
+
+  const prevResult =
+    existing?.result && typeof existing.result === "object"
+      ? (existing.result as Record<string, unknown>)
+      : {};
+
   const resultPayload = {
+    ...prevResult,
     completedAt: new Date().toISOString(),
     answers: input.answers ?? {},
     uploadedFileNames: input.uploadedFileNames ?? [],
