@@ -1,12 +1,30 @@
+// app/actions/spoon-sheet-actions.ts
+"use server";
+
 import { prisma } from "@/lib/prisma";
 
-export async function getAllSheets() {
+export async function getAllSheets(filters?: {
+  nativeLanguage?: string;
+  targetLanguage?: string;
+}) {
   const sheets = await prisma.spoonSheet.findMany({
+    where: {
+      ...(filters?.nativeLanguage
+        ? { nativeLanguage: filters.nativeLanguage }
+        : {}),
+      ...(filters?.targetLanguage
+        ? { targetLanguage: filters.targetLanguage }
+        : {}),
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
     include: {
       results: {
         include: {
           user: {
             select: {
+              id: true,
               firstName: true,
               image: true,
               avatarUrl: true,

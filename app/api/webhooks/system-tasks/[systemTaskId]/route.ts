@@ -23,6 +23,7 @@ import {
   isLambdaErrorPayload,
   handleLambdaError,
 } from "@/lib/system-tasks/handlers/handle-lambda-error";
+import { handleSheetGeneration } from "@/lib/system-tasks/handlers/handle-sheet-generation";
 
 interface Params {
   params: Promise<{
@@ -123,6 +124,10 @@ export async function POST(req: Request, { params }: Params) {
 
       case SystemTaskType.PATCH_ASSET: {
         return await handleAssetPatch(task, body);
+      }
+
+      case SystemTaskType.SHEET_GENERATION: {
+        return await handleSheetGeneration(task, body);
       }
 
 
