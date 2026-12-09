@@ -23,11 +23,11 @@ export const navItems = [
     href: "/conversation",
     icon: <Speech strokeWidth={1.5} />,
   },
-  // {
-  //   label: "Courses",
-  //   href: "/courses",
-  //   icon: <ScrollText strokeWidth={1.5} />,
-  // },
+  {
+    label: "Sheets",
+    href: "/sheets",
+    icon: <ScrollText strokeWidth={1.5} />,
+  },
   {
     label: "Books",
     href: "/books",
