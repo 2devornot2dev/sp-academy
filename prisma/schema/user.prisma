@@ -180,6 +180,7 @@ model BookCharacter {
   books     SpoonBook[]
   createdAt DateTime    @default(now())
 }
+
 model SpoonBook {
   id   String @id @default(cuid())
   slug String @unique
@@ -211,6 +212,29 @@ model SpoonBook {
 
   @@index([category, levelBand])
   @@index([characterId])
+}
+
+model SpoonSheet {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id])
+  lessonId  String
+  milestone Int? // 10 = 10th spoon, null = requested
+  slot      Int? // 1, 2, 3
+  status    SheetStatus @default(PENDING)
+  content   Json // questions with stable IDs + answer key
+  answers   Json?
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, milestone, slot])
+}
+
+enum SheetStatus {
+  PENDING
+  READY
+  SUBMITTED
+  MARKED
+  FAILED
 }
 
 model UserBookProgress {
@@ -381,8 +405,9 @@ model User {
 
   // SKOOL 
 
-  hasClaimedSkool   Boolean  @default(false)
+  hasClaimedSkool   Boolean      @default(false)
   skoolInvitedEmail String?
+  spoonSheets       SpoonSheet[]
 }
 
 model BillingInformation {
