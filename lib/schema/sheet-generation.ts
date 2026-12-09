@@ -3,16 +3,18 @@ import { z } from "zod";
 
 export const SheetGenerationWebhookPayloadSchema = z.object({
   status: z.enum(["READY", "COMPLETED", "FAILED"]).default("READY"),
-  sheetId: z.string().optional(),
-  key: z.string().optional(),
-  lessonId: z.string().optional(),
-  title: z.string().optional(),
-  type: z.enum(["VERBS", "REFERENCE"]).optional(),
-  targetLanguage: z.string().optional(),
-  targets: z.array(z.string()).optional(),
+  sheetId: z.string().nullish(),
+  key: z.string().nullish(),
+  lessonId: z.string().nullish(),
+  bookId: z.string().nullish(),
+  title: z.string().nullish(),
+  type: z.enum(["VERBS", "REFERENCE", "BOOK", "VOCAB", "GRAMMAR"]).nullish(),
+  nativeLanguage: z.string().nullish(),
+  targetLanguage: z.string().nullish(),
+  targets: z.array(z.string()).nullish(),
   pageKeys: z.array(z.string()).default([]),
   content: z.record(z.string(), z.unknown()).default({}),
-  error: z.string().optional(),
+  error: z.string().nullish(),
 });
 
 export type SheetGenerationWebhookPayload = z.infer<
