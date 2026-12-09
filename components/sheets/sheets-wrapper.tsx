@@ -24,16 +24,17 @@ type Props = {
   currentUserId?: string;
 };
 
-// Mock data so you can preview the UI while your DB is empty
 const MOCK_SHEETS: UserSheets = [
   {
     id: "mock-sheet-1",
     key: "lesson-1:VERBS",
     lessonId: "lesson-1",
+    bookId: null,
     title: "Core Auxiliary Verbs: Present Tense Mastery",
     type: "VERBS",
+    nativeLanguage: "English",
+    targetLanguage: "French",
     targets: ["avoir", "être"],
-    targetLanguage: "FRENCH",
     status: "READY",
     content: { totalQuestions: 12 },
     pageKeys: ["sheets/fr/avoir-etre-p1.png", "sheets/fr/avoir-etre-p2.png"],
@@ -45,9 +46,11 @@ const MOCK_SHEETS: UserSheets = [
     id: "mock-sheet-2",
     key: "lesson-4:VERBS",
     lessonId: "lesson-4",
+    bookId: null,
     title: "Movement & Action: Everyday Irregulars",
     type: "VERBS",
-    targetLanguage: "FRENCH",
+    nativeLanguage: "English",
+    targetLanguage: "French",
     targets: ["aller", "faire", "venir"],
     status: "READY",
     content: { totalQuestions: 15 },
@@ -60,6 +63,8 @@ const MOCK_SHEETS: UserSheets = [
         userId: "demo-user",
         sheetId: "mock-sheet-2",
         result: { score: 14, total: 15, completedAt: new Date().toISOString() },
+        createdAt: new Date(),
+        updatedAt: new Date(),
         user: {
           id: "demo-user",
           firstName: "You",
@@ -68,16 +73,18 @@ const MOCK_SHEETS: UserSheets = [
           username: "demo",
           displayUsername: "Demo",
         },
-      } as any,
+      },
     ],
   },
   {
     id: "mock-sheet-3",
     key: "lesson-7:VERBS",
     lessonId: "lesson-7",
+    bookId: null,
     title: "Modal Verbs: Expressing Wants & Abilities",
     type: "VERBS",
-    targetLanguage: "FRENCH",
+    nativeLanguage: "English",
+    targetLanguage: "French",
     targets: ["pouvoir", "vouloir", "devoir"],
     status: "PENDING",
     content: {},
