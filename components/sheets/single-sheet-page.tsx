@@ -14,7 +14,7 @@ import {
 import type { UserSheet } from "@/app/actions/spoon-sheet-actions";
 import { PronunciationProvider } from "@/context/pronunciation-context";
 import { MatrixProvider } from "@/context/matrix-context";
-import { SheetProvider, useSheet } from "./sheet-context";
+import { SheetProvider, useSheet } from "@/context/sheet-context";
 import { SheetPagesViewer } from "./sheet-pages-viewer";
 import { SheetSubmitPanel } from "./sheet-submit-panel";
 import { VerbSheetRenderer } from "./verb-sheet-renderer";

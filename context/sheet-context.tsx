@@ -23,7 +23,7 @@ import { toLanguageCode } from "@/lib/languages";
 import type {
   SheetQuestionItem,
   UploadedSheetFile,
-} from "./sheet-types";
+} from "@/components/sheets/sheet-types";
 import type {
   VerbTable,
   VerbRow,
