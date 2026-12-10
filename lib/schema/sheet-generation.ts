@@ -1,12 +1,31 @@
 // lib/schema/sheet-generation.ts
 import { z } from "zod";
 
+export const SheetTypeEnumSchema = z.enum([
+  "VERBS",
+  "REFERENCE",
+  "BOOK",
+  "VOCAB",
+  "SPEAKING",
+]);
+
+export const VerbIntroItemSchema = z.object({
+  verb: z.string(),
+  meaning: z.string(),
+  whenToUse: z.string(),
+  exampleTarget: z.string(),
+  exampleNative: z.string(),
+  proTip: z.string(),
+});
+export type VerbIntroItem = z.infer<typeof VerbIntroItemSchema>;
+
 export const VerbRowSchema = z.object({
   id: z.string(),
   subject: z.string(),
   conjugation: z.string(),
   translation: z.string(),
   pronunciationTip: z.string().nullish(),
+  audioKeys: z.record(z.string(), z.string()).optional().default({}),
 });
 export type VerbRow = z.infer<typeof VerbRowSchema>;
 
@@ -42,11 +61,12 @@ export type SheetQuestionV2 = z.infer<typeof SheetQuestionV2Schema>;
 export const SpoonSheetContentV2Schema = z.object({
   schemaVersion: z.string().default("v2_json"),
   title: z.string(),
-  sheetType: z.string(),
+  sheetType: SheetTypeEnumSchema.default("VERBS"),
   nativeLanguage: z.string(),
   targetLanguage: z.string(),
   targets: z.array(z.string()),
   meta: z.record(z.string(), z.unknown()).default({}),
+  verbIntros: z.array(VerbIntroItemSchema).default([]),
   tables: z.array(VerbTableSchema).default([]),
   questions: z.array(SheetQuestionV2Schema).default([]),
   agentContext: z
@@ -65,7 +85,7 @@ export const SheetGenerationWebhookPayloadSchema = z.object({
   lessonId: z.string().nullish(),
   bookId: z.string().nullish(),
   title: z.string().nullish(),
-  type: z.enum(["VERBS", "REFERENCE", "BOOK", "VOCAB", "GRAMMAR"]).nullish(),
+  type: SheetTypeEnumSchema.nullish(),
   nativeLanguage: z.string().nullish(),
   targetLanguage: z.string().nullish(),
   targets: z.array(z.string()).nullish(),

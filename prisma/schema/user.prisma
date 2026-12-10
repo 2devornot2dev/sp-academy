@@ -219,7 +219,7 @@ enum SheetType {
   REFERENCE
   BOOK
   VOCAB
-  GRAMMAR
+  SPEAKING
 }
 
 enum SheetStatus {

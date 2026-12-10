@@ -17,8 +17,17 @@ import {
 } from "lucide-react";
 import type { VerbRow, SheetQuestionV2 } from "@/lib/schema/sheet-generation";
 import { formatSpokenVerbRow } from "./verb-pronunciation-modal";
+import {
+  VerbIntroBanner,
+  VerbContrastMiniChallenge,
+} from "./verb-intro";
 import { useSheet } from "@/context/sheet-context";
 
+/**
+ * Clean single-line Verb Row:
+ * - Visually separated Subject + Conjugation | Italic Translation (with clean badge for formal/plural)
+ * - Soft, non-overpowering [🔊] and [🎙️ Try] buttons
+ */
 function VerbRowItem({
   row,
   verb,
@@ -37,37 +46,57 @@ function VerbRowItem({
   const score = rowScores[row.id];
   const spokenPhrase = formatSpokenVerbRow(row.subject, row.conjugation);
 
+  // Extract parenthetical note like "(formal/plural)" so the translation never truncates!
+  const rawTrans = (row.translation || "").trim();
+  const parenMatch = rawTrans.match(/^(.*?)\s*\((.*?)\)\s*$/);
+  const cleanTrans = parenMatch ? parenMatch[1].trim() : rawTrans;
+  const noteBadge = parenMatch ? parenMatch[2].split("/")[0].trim() : null;
+
   return (
     <div
       id={`sheet-row-${row.id}`}
-      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors ${
+      className={`flex items-center justify-between gap-2 px-3.5 py-2 transition-colors ${
         isHighlighted
           ? "bg-amber-50 ring-2 ring-inset ring-amber-400"
           : "hover:bg-slate-50/90"
       }`}
     >
-      <div className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="w-16 shrink-0 text-xs font-bold text-slate-400 sm:w-20 sm:text-sm">
+      {/* Left: Subject + Conjugation | Italic Translation */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="w-14 shrink-0 text-xs font-bold text-slate-400 sm:w-16">
           {row.subject}
         </span>
+
         <span
-          className={`text-base font-black sm:text-lg ${
+          className={`w-16 shrink-0 text-sm font-black sm:w-20 sm:text-base ${
             isPrimaryTable ? "text-blue-600" : "text-indigo-600"
           }`}
         >
           {row.conjugation}
         </span>
-        <span className="truncate pl-2 text-xs font-semibold text-slate-500 sm:text-sm">
-          {row.translation}
-        </span>
+
+        {/* Visual separator + Italic translation */}
+        <span className="h-3.5 w-px shrink-0 bg-slate-200" />
+
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
+          <span className="truncate text-xs font-medium italic text-slate-400 sm:text-sm">
+            {cleanTrans}
+          </span>
+          {noteBadge && (
+            <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-400 sm:inline-block">
+              {noteBadge}
+            </span>
+          )}
+        </div>
       </div>
 
+      {/* Right: Soft, cohesive [🔊] + [🎙️ Try] buttons */}
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => void playRowAudio(row, spokenPhrase)}
           title={`Hear "${spokenPhrase}"`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-blue-600 transition hover:border-sky-300 hover:bg-sky-50 active:scale-95"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-600 active:scale-95"
         >
           <Volume2 className="h-3.5 w-3.5" />
         </button>
@@ -75,14 +104,14 @@ function VerbRowItem({
         <button
           type="button"
           onClick={() => openTryModal(row, verb, tense)}
-          className={`inline-flex h-8 items-center gap-1 rounded-xl border-b-2 px-2.5 text-xs font-black transition active:translate-y-0.5 ${
+          className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-black transition active:scale-95 ${
             typeof score === "number"
               ? score >= 75
-                ? "border-emerald-700 bg-emerald-500 text-white"
-                : "border-amber-700 bg-amber-400 text-slate-950"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                : "border-amber-300 bg-amber-50 text-amber-800"
               : isPrimaryTable
-                ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white hover:brightness-105"
-                : "border-indigo-800 bg-gradient-to-b from-indigo-500 to-purple-600 text-white hover:brightness-105"
+                ? "border-sky-200 bg-sky-50/80 text-blue-600 hover:border-sky-300 hover:bg-sky-100"
+                : "border-indigo-200 bg-indigo-50/80 text-indigo-600 hover:border-indigo-300 hover:bg-indigo-100"
           }`}
         >
           <Mic className="h-3 w-3" />
@@ -142,17 +171,19 @@ export function VerbSheetRenderer() {
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="flex h-full flex-col justify-between p-4 sm:p-6"
+      className="flex h-full flex-col justify-between p-4 sm:p-5"
     >
-      {/* PAGE 1: REFERENCE VERB TABLES */}
+      {/* =====================================================================
+          PAGE 1: INTERACTIVE VERB INTRO + SOFT-TINTED REFERENCE TABLES
+          ===================================================================== */}
       {activeTab === "PAGE_1" && (
         <div className="flex flex-1 flex-col justify-between">
           <div>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-xl bg-sky-100 px-3 py-1 text-[11px] font-black tracking-wider text-blue-800 uppercase">
                   <BookOpen className="h-3.5 w-3.5" />
-                  Page 1 of 2 • Reference Tables
+                  Page 1 of 2 • Breakdown &amp; Tables
                 </span>
                 <h2 className="text-base font-black tracking-tight text-slate-900 sm:text-lg">
                   {sheet.title}
@@ -160,10 +191,15 @@ export function VerbSheetRenderer() {
               </div>
 
               <span className="text-xs font-bold text-slate-400">
-                Tap 🔊 to hear or &ldquo;Try&rdquo; to test your pronunciation
+                Tap any example or row to hear • Click &ldquo;Try&rdquo; to
+                practice speaking
               </span>
             </div>
 
+            {/* Interactive Verb Intro Cards (Dopamine hit + usage + real examples) */}
+            <VerbIntroBanner />
+
+            {/* Soft-Tinted Reference Tables */}
             <div
               className={`grid grid-cols-1 gap-4 ${
                 tables.length > 1 ? "lg:grid-cols-2" : "mx-auto max-w-2xl"
@@ -172,33 +208,38 @@ export function VerbSheetRenderer() {
               {tables.map((table, tIdx) => {
                 const isPrimary = tIdx === 0;
                 const headerStyle = isPrimary
-                  ? "border-b-2 border-blue-700 bg-gradient-to-r from-sky-500 to-blue-600 text-white"
-                  : "border-b-2 border-purple-800 bg-gradient-to-r from-indigo-500 to-purple-600 text-white";
+                  ? "border-b border-sky-200/80 bg-sky-50/90 text-slate-900"
+                  : "border-b border-indigo-200/80 bg-indigo-50/90 text-slate-900";
+                const badgeStyle = isPrimary
+                  ? "bg-blue-600 text-white"
+                  : "bg-indigo-600 text-white";
 
                 return (
                   <div
                     key={table.id || tIdx}
-                    className="overflow-hidden rounded-2xl border-2 border-slate-200/90 bg-white shadow-2xs"
+                    className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
                   >
                     <div
                       className={`flex items-center justify-between px-4 py-2.5 ${headerStyle}`}
                     >
-                      <div className="flex items-baseline gap-2">
-                        <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-black tracking-wider text-white uppercase">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${badgeStyle}`}
+                        >
                           {table.tense}
                         </span>
-                        <h3 className="text-base font-black tracking-tight uppercase sm:text-lg">
+                        <h3 className="text-base font-black tracking-tight text-slate-900 uppercase">
                           {table.verb}
                         </h3>
-                        <span className="text-xs font-bold text-white/85">
-                          ({table.meaning})
+                        <span className="text-xs font-medium italic text-slate-500">
+                          — {table.meaning}
                         </span>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => speakText(table.verb)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 text-white transition hover:bg-white/30"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-sky-300 hover:text-blue-600"
                         title={`Hear "${table.verb}"`}
                       >
                         <Volume2 className="h-3.5 w-3.5" />
@@ -222,7 +263,7 @@ export function VerbSheetRenderer() {
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
             <span className="text-xs font-extrabold text-slate-400">
               Page 1 of 2 • Reference Tables
             </span>
@@ -230,7 +271,7 @@ export function VerbSheetRenderer() {
             <button
               type="button"
               onClick={() => setActiveTab("PAGE_2")}
-              className="inline-flex items-center gap-2 rounded-xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-2.5 text-xs font-black text-white shadow-sm transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+              className="inline-flex items-center gap-2 rounded-xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-2 text-xs font-black text-white shadow-sm transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
             >
               <span>Next: Page 2 Drills</span>
               <ArrowRight className="h-4 w-4" />
@@ -239,11 +280,13 @@ export function VerbSheetRenderer() {
         </div>
       )}
 
-      {/* PAGE 2: SIDE-BY-SIDE 2-COLUMN DRILLS */}
+      {/* =====================================================================
+          PAGE 2: SIDE-BY-SIDE DRILLS + QUICK REFLEX MINI-CHALLENGE
+          ===================================================================== */}
       {activeTab === "PAGE_2" && (
         <div className="flex flex-1 flex-col justify-between">
           <div>
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
                   <FileText className="h-3.5 w-3.5" />
@@ -290,13 +333,13 @@ export function VerbSheetRenderer() {
               {sections.map(([sectionTitle, sectionQuestions], sIdx) => {
                 const isPrimary = sIdx === 0;
                 const secHeaderStyle = isPrimary
-                  ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white"
-                  : "bg-gradient-to-r from-indigo-500 to-purple-600 text-white";
+                  ? "border-b border-sky-200/80 bg-sky-50/90 text-blue-900"
+                  : "border-b border-indigo-200/80 bg-indigo-50/90 text-indigo-900";
 
                 return (
                   <div
                     key={sectionTitle}
-                    className="overflow-hidden rounded-2xl border-2 border-slate-200/90 bg-white shadow-2xs"
+                    className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
                   >
                     <div
                       className={`px-3.5 py-2 text-xs font-black tracking-wider uppercase ${secHeaderStyle}`}
@@ -364,7 +407,7 @@ export function VerbSheetRenderer() {
                               </div>
 
                               {q.translation && (
-                                <p className="truncate pl-4 text-[11px] font-semibold text-slate-400">
+                                <p className="truncate pl-4 text-[11px] font-medium italic text-slate-400">
                                   {q.translation}
                                 </p>
                               )}
@@ -386,7 +429,7 @@ export function VerbSheetRenderer() {
 
                             <div className="flex shrink-0 items-center gap-1">
                               {isDigitalMatch && (
-                                <Check className="h-4 w-4 text-emerald-600 stroke-[3]" />
+                                <Check className="h-4 w-4 stroke-[3] text-emerald-600" />
                               )}
                               <button
                                 type="button"
@@ -405,9 +448,12 @@ export function VerbSheetRenderer() {
                 );
               })}
             </div>
+
+            {/* Fills the bottom space on Page 2 with a Quick Verb Reflex Warm-Up */}
+            <VerbContrastMiniChallenge />
           </div>
 
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
             <button
               type="button"
               onClick={() => setActiveTab("PAGE_1")}
