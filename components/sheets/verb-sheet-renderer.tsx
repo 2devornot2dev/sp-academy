@@ -13,6 +13,8 @@ import {
   Camera,
   Loader2,
   Check,
+  Mic,
+  Square,
 } from "lucide-react";
 import type {
   VerbTable,
@@ -38,8 +40,13 @@ interface VerbSheetRendererProps {
     string,
     { written: string; expected: string; isCorrect: boolean; note?: string }
   >;
+  // Audio + Live Pronunciation ("Try Me")
+  activeMicRowId: string | null;
+  micStatus: string;
+  rowScores: Record<string, number>;
+  onPlayRowAudio: (row: VerbRow, phrase: string) => void;
+  onTryRowPronunciation: (row: VerbRow, phrase: string) => void;
   onSpeakText: (text: string) => void;
-  onAskCoachRow: (row: VerbRow, verb: string) => void;
   onAskCoachQuestion: (q: SheetQuestionV2) => void;
   onProceedToUpload: () => void;
 }
@@ -58,8 +65,12 @@ export function VerbSheetRenderer({
   highlightedRowId,
   focusedQuestionId,
   gradedByQuestionId = {},
+  activeMicRowId,
+  micStatus,
+  rowScores,
+  onPlayRowAudio,
+  onTryRowPronunciation,
   onSpeakText,
-  onAskCoachRow,
   onAskCoachQuestion,
   onProceedToUpload,
 }: VerbSheetRendererProps) {
@@ -104,113 +115,169 @@ export function VerbSheetRenderer({
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 pb-12 print:space-y-6 print:pb-0">
+    <div className="divide-y-2 divide-slate-200/80 pb-10">
       {/* =====================================================================
-          SHEET 1: CONJUGATION REFERENCE TABLES
+          SHEET 1: CONJUGATION REFERENCE TABLES (No nested outer card box!)
           ===================================================================== */}
       {showPage1 && (
-        <section className="rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white p-6 shadow-sm sm:p-8 print:border print:shadow-none">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-[11px] font-black tracking-wider text-blue-700 uppercase">
+        <section className="px-5 py-6 sm:px-8 sm:py-7">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-sky-100 px-3 py-1 text-[11px] font-black tracking-wider text-blue-800 uppercase">
                 <BookOpen className="h-3.5 w-3.5" />
-                Sheet 1 of 2 • Reference Tables
+                Sheet 1 • Reference Tables
               </span>
-              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+              <h2 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
                 {title}
               </h2>
             </div>
 
             <span className="text-xs font-bold text-slate-400 print:hidden">
-              Tap any row to hear pronunciation
+              Listen to each form or click &ldquo;Try Me&rdquo; to test your
+              pronunciation
             </span>
           </div>
 
           <div
-            className={`grid grid-cols-1 gap-6 ${
-              tables.length > 1 ? "lg:grid-cols-2" : "mx-auto max-w-2xl"
+            className={`grid grid-cols-1 gap-5 ${
+              tables.length > 1 ? "xl:grid-cols-2" : "max-w-3xl"
             }`}
           >
             {tables.map((table, tIdx) => (
               <div
                 key={table.id || tIdx}
-                className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-2xs"
+                className="overflow-hidden rounded-2xl border-2 border-slate-200/90 bg-white shadow-2xs"
               >
-                <div className="flex items-center justify-between border-b-2 border-slate-200 bg-slate-900 px-4 py-3 text-white">
-                  <div>
-                    <span className="text-[10px] font-black tracking-widest text-cyan-300 uppercase">
-                      Table {tIdx + 1} • {table.tense}
+                {/* Clean Dark Header */}
+                <div className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
+                  <div className="flex items-baseline gap-2">
+                    <span className="rounded-md bg-cyan-400/20 px-2 py-0.5 text-[10px] font-black tracking-wider text-cyan-300 uppercase">
+                      {table.tense}
                     </span>
-                    <h3 className="text-lg font-black tracking-tight uppercase">
-                      {table.verb}{" "}
-                      <span className="text-xs font-bold text-slate-300 normal-case">
-                        ({table.meaning})
-                      </span>
+                    <h3 className="text-base font-black tracking-tight uppercase sm:text-lg">
+                      {table.verb}
                     </h3>
+                    <span className="text-xs font-bold text-slate-300">
+                      — {table.meaning}
+                    </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => onSpeakText(table.verb)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-cyan-200 transition hover:bg-white/25 print:hidden"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-cyan-200 transition hover:bg-white/25 print:hidden"
                     title={`Hear "${table.verb}"`}
                   >
-                    <Volume2 className="h-4 w-4" />
+                    <Volume2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                <div className="divide-y divide-slate-200">
-                  <div className="grid grid-cols-12 bg-slate-100/90 px-3.5 py-2 text-[10px] font-black tracking-wider text-slate-500 uppercase">
-                    <div className="col-span-4">Subject</div>
-                    <div className="col-span-4">Conjugation</div>
-                    <div className="col-span-4">{nativeLanguage}</div>
-                  </div>
-
+                {/* Spacious Conjugation Rows */}
+                <div className="divide-y divide-slate-100">
                   {table.rows.map((row) => {
                     const isHighlighted = highlightedRowId === row.id;
                     const spokenPhrase = formatSpokenRow(
                       row.subject,
                       row.conjugation,
                     );
+                    const isListeningThis =
+                      activeMicRowId === row.id && micStatus === "listening";
+                    const isAnalyzingThis =
+                      activeMicRowId === row.id && micStatus === "analyzing";
+                    const rowScore = rowScores[row.id];
 
                     return (
                       <div
                         key={row.id}
                         id={`sheet-row-${row.id}`}
-                        onClick={() => {
-                          onSpeakText(spokenPhrase);
-                          onAskCoachRow(row, table.verb);
-                        }}
-                        className={`group cursor-pointer px-3.5 py-2.5 transition-all ${
+                        className={`flex flex-col justify-between gap-2 px-4 py-3 transition-colors sm:flex-row sm:items-center ${
                           isHighlighted
-                            ? "bg-amber-100/90 ring-2 ring-inset ring-amber-400"
-                            : "hover:bg-sky-50/70"
+                            ? "bg-amber-50 ring-2 ring-inset ring-amber-400"
+                            : isListeningThis
+                              ? "bg-rose-50/70"
+                              : "hover:bg-slate-50/90"
                         }`}
                       >
-                        <div className="grid grid-cols-12 items-center gap-1 text-xs sm:text-sm">
-                          <div className="col-span-4 font-bold text-slate-600">
-                            {row.subject}
+                        {/* Left: Subject + Bold Conjugation + Full Translation */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="text-sm font-bold text-slate-500">
+                              {row.subject}
+                            </span>
+                            <span className="text-base font-black text-indigo-700 sm:text-lg">
+                              {row.conjugation}
+                            </span>
+                            <span className="text-xs font-bold text-slate-400">
+                              •
+                            </span>
+                            <span className="text-xs font-bold text-slate-700 sm:text-sm">
+                              {row.translation}
+                            </span>
                           </div>
-                          <div className="col-span-4 font-black text-slate-950 group-hover:text-blue-600">
-                            {row.conjugation}
-                          </div>
-                          <div className="col-span-4 flex items-center justify-between gap-1 font-semibold text-slate-500">
-                            <span className="truncate">{row.translation}</span>
-                            <Volume2 className="h-3.5 w-3.5 shrink-0 text-slate-300 opacity-0 transition group-hover:text-blue-600 group-hover:opacity-100 print:hidden" />
-                          </div>
+
+                          {row.pronunciationTip && (
+                            <p className="mt-0.5 text-[11px] font-semibold text-slate-400">
+                              💡 {row.pronunciationTip}
+                            </p>
+                          )}
                         </div>
 
-                        {row.pronunciationTip && (
-                          <p
-                            className={`mt-1 text-[11px] font-bold ${
-                              isHighlighted
-                                ? "text-amber-900"
-                                : "text-slate-400"
+                        {/* Right: Pre-Recorded Audio [Listen] + Live Mic [Try Me] */}
+                        <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center print:hidden">
+                          <button
+                            type="button"
+                            onClick={() => onPlayRowAudio(row, spokenPhrase)}
+                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-black text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-600 active:scale-95"
+                            title={`Listen to "${spokenPhrase}"`}
+                          >
+                            <Volume2 className="h-3.5 w-3.5 text-blue-600" />
+                            <span>Hear</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={
+                              micStatus !== "idle" &&
+                              activeMicRowId !== row.id
+                            }
+                            onClick={() =>
+                              onTryRowPronunciation(row, spokenPhrase)
+                            }
+                            className={`inline-flex h-8 items-center gap-1 rounded-xl border-b-2 px-2.5 text-xs font-black transition active:translate-y-0.5 disabled:opacity-40 ${
+                              isListeningThis
+                                ? "animate-pulse border-rose-800 bg-rose-600 text-white"
+                                : isAnalyzingThis
+                                  ? "border-indigo-800 bg-indigo-600 text-white"
+                                  : typeof rowScore === "number"
+                                    ? rowScore >= 75
+                                      ? "border-emerald-700 bg-emerald-500 text-white"
+                                      : "border-amber-700 bg-amber-400 text-slate-950"
+                                    : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white hover:brightness-105"
                             }`}
                           >
-                            💡 {row.pronunciationTip}
-                          </p>
-                        )}
+                            {isListeningThis ? (
+                              <>
+                                <Square className="h-3 w-3 fill-current" />
+                                <span>Stop</span>
+                              </>
+                            ) : isAnalyzingThis ? (
+                              <>
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                <span>...</span>
+                              </>
+                            ) : typeof rowScore === "number" ? (
+                              <>
+                                <Mic className="h-3 w-3" />
+                                <span>{rowScore}%</span>
+                              </>
+                            ) : (
+                              <>
+                                <Mic className="h-3 w-3" />
+                                <span>Try Me</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -222,18 +289,17 @@ export function VerbSheetRenderer({
       )}
 
       {/* =====================================================================
-          SHEET 2: EXERCISES (Write on paper OR fill inline to unlock AI Coach)
+          SHEET 2: EXERCISES (Separated by clean divider banner, no nested card)
           ===================================================================== */}
       {showPage2 && (
-        <section className="rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white p-6 shadow-sm sm:p-8 print:border print:shadow-none">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-700 uppercase">
+        <section className="px-5 py-6 sm:px-8 sm:py-7">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
                 <FileText className="h-3.5 w-3.5" />
-                Sheet 2 of 2 • Phase 1: Try the Exercises ({answeredCount}/
-                {questions.length})
+                Sheet 2 • Phase 1 Drills ({answeredCount}/{questions.length})
               </span>
-              <h2 className="mt-1.5 text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+              <h2 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
                 Fill In the Blanks (On Paper &amp; Below)
               </h2>
             </div>
@@ -243,14 +309,14 @@ export function VerbSheetRenderer({
             </span>
           </div>
 
-          <div className="space-y-7">
+          <div className="space-y-6">
             {sections.map(([sectionTitle, sectionQuestions]) => (
-              <div key={sectionTitle} className="space-y-3">
+              <div key={sectionTitle} className="space-y-2.5">
                 <h3 className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-black tracking-wider text-white uppercase">
                   {sectionTitle}
                 </h3>
 
-                <div className="space-y-2.5">
+                <div className="grid grid-cols-1 gap-2.5">
                   {sectionQuestions.map((q) => {
                     const isFocused = focusedQuestionId === q.id;
                     const graded = gradedByQuestionId[q.id];
@@ -269,9 +335,9 @@ export function VerbSheetRenderer({
                       <div
                         key={q.id}
                         id={`sheet-question-${q.id}`}
-                        className={`flex flex-col justify-between gap-3 rounded-2xl border-2 p-3.5 transition-all sm:flex-row sm:items-center ${
+                        className={`flex flex-col justify-between gap-3 rounded-2xl border p-3.5 transition-all sm:flex-row sm:items-center ${
                           isFocused
-                            ? "border-indigo-500 bg-indigo-50/50 ring-4 ring-indigo-500/15"
+                            ? "border-indigo-500 bg-indigo-50/50 ring-2 ring-indigo-500/20"
                             : graded
                               ? graded.isCorrect
                                 ? "border-emerald-300 bg-emerald-50/40"
@@ -280,7 +346,7 @@ export function VerbSheetRenderer({
                                 ? "border-emerald-300 bg-emerald-50/30"
                                 : isDigitalWrong
                                   ? "border-amber-300 bg-amber-50/40"
-                                  : "border-slate-200/90 bg-slate-50/40 hover:border-sky-300 hover:bg-white"
+                                  : "border-slate-200/90 bg-slate-50/50 hover:border-sky-300 hover:bg-white"
                         }`}
                       >
                         <div className="min-w-0 flex-1 space-y-1">
@@ -289,8 +355,7 @@ export function VerbSheetRenderer({
                               {q.number}
                             </span>
 
-                            {/* Inline sentence with write-in input (prints as clean blank line!) */}
-                            <div className="flex flex-wrap items-baseline gap-1.5 text-base font-black tracking-tight text-slate-900 sm:text-lg">
+                            <div className="flex flex-wrap items-baseline gap-1.5 text-base font-black tracking-tight text-slate-900">
                               {parts.length > 1 ? (
                                 <>
                                   <span>{parts[0]}</span>
@@ -344,7 +409,6 @@ export function VerbSheetRenderer({
                           )}
                         </div>
 
-                        {/* Subtle Hint Button (Ready for complex sheets without cluttering) */}
                         <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center print:hidden">
                           {isDigitalMatch && (
                             <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-white">
@@ -373,12 +437,9 @@ export function VerbSheetRenderer({
             ))}
           </div>
 
-          {/* =================================================================
-              PHASE 2 & PHASE 3 ACTION BAR AT BOTTOM OF SHEET 2
-              ================================================================= */}
+          {/* PHASE 2 & PHASE 3 ACTION BAR */}
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 print:hidden">
-            {/* Step A: Check Digital Answers -> Unlocks AI Coach */}
-            <div className="flex flex-col justify-between rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-4">
+            <div className="flex flex-col justify-between rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
               <div>
                 <span className="text-[10px] font-black tracking-wider text-indigo-600 uppercase">
                   Phase 2 • Unlock AI Review
@@ -414,8 +475,7 @@ export function VerbSheetRenderer({
               </button>
             </div>
 
-            {/* Step B: Upload Handwritten Photo -> Completes Sheet */}
-            <div className="flex flex-col justify-between rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-4">
+            <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
               <div>
                 <span className="text-[10px] font-black tracking-wider text-emerald-700 uppercase">
                   Phase 3 • Final Completion Gate

@@ -1,7 +1,7 @@
 // components/sheets/single-sheet-page.tsx
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,14 +10,25 @@ import {
   CheckCircle2,
   Flame,
   Printer,
+  Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   completeSpoonSheet,
   type UserSheet,
 } from "@/app/actions/spoon-sheet-actions";
+import { getPresignedUrls } from "@/app/actions/s3";
 import { playSfx } from "@/lib/sfx";
 import { useSpeak } from "@/hooks/use-speak";
+import {
+  PronunciationProvider,
+  usePronunciation,
+} from "@/context/pronunciation-context";
+import { useSprite } from "@/context/sprite-context";
+import {
+  normalizeSpriteSlug,
+  type SpriteSlug,
+} from "@/lib/sprites/voices";
 import { toLanguageCode } from "@/lib/languages";
 import { SheetPagesViewer } from "./sheet-pages-viewer";
 import { SheetSubmitPanel } from "./sheet-submit-panel";
@@ -42,6 +53,17 @@ interface SheetProps {
   sheet: UserSheet;
 }
 
+const VOICE_CHOICES: Array<{
+  slug: SpriteSlug;
+  label: string;
+  gender: "male" | "female";
+}> = [
+  { slug: "vox", label: "Vox ♂", gender: "male" },
+  { slug: "vivi", label: "Vivi ♀", gender: "female" },
+  { slug: "dex", label: "Dex ♂", gender: "male" },
+  { slug: "deva", label: "Deva ♀", gender: "female" },
+];
+
 export function SingleSheetPage({ sheet }: SheetProps) {
   if (!sheet) {
     return (
@@ -63,13 +85,32 @@ export function SingleSheetPage({ sheet }: SheetProps) {
     );
   }
 
-  return <SheetEngineWorkspace sheet={sheet} />;
+  return (
+    <PronunciationProvider>
+      <SheetEngineWorkspace sheet={sheet} />
+    </PronunciationProvider>
+  );
 }
 
 function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+
   const { speak } = useSpeak();
+  const { profile, spriteName } = useSprite();
+  const {
+    status: micStatus,
+    assessSpeech,
+    stopRecording,
+    cancelAssessment,
+  } = usePronunciation();
+
+  const defaultVoiceSlug = normalizeSpriteSlug(
+    profile?.sprite?.slug || spriteName,
+  );
+  const [selectedVoiceSlug, setSelectedVoiceSlug] =
+    useState<SpriteSlug>(defaultVoiceSlug);
 
   const targetLangCode = toLanguageCode(sheet.targetLanguage || "French");
   const pageUrls = sheet.pageUrls || [];
@@ -92,12 +133,39 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
   const isJsonSheet =
     tables.length > 0 || (questions.length > 0 && pageUrls.length === 0);
 
+  // Presign all pre-recorded S3 audioKeys from VerbRows if present
+  const [signedAudioUrls, setSignedAudioUrls] = useState<
+    Record<string, string>
+  >({});
+
+  useEffect(() => {
+    const keys: string[] = [];
+    for (const t of tables) {
+      for (const r of t.rows || []) {
+        const map = (r as any).audioKeys as Record<string, string> | undefined;
+        if (map) {
+          Object.values(map).forEach((k) => {
+            if (k && !k.startsWith("http")) keys.push(k);
+          });
+        }
+      }
+    }
+    if (keys.length === 0) return;
+    let cancelled = false;
+    getPresignedUrls(Array.from(new Set(keys)))
+      .then((res) => {
+        if (!cancelled && res) setSignedAudioUrls(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tables]);
+
   const existingResultData = (sheet.userResult?.result ?? {}) as {
     answers?: Record<string, string>;
     uploadedFileNames?: string[];
     photoVerified?: boolean;
-    photoScore?: number;
-    photoTotal?: number;
     gradedItems?: Array<{
       questionId: string;
       written: string;
@@ -132,6 +200,10 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
     ),
   );
 
+  // Live Pronunciation ("Try Me") state per row
+  const [activeMicRowId, setActiveMicRowId] = useState<string | null>(null);
+  const [rowScores, setRowScores] = useState<Record<string, number>>({});
+
   const isAiUnlocked = isSharedWithAi || isCompleted;
 
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
@@ -159,29 +231,69 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
     [answers],
   );
 
+  const activeVoiceMeta =
+    VOICE_CHOICES.find((v) => v.slug === selectedVoiceSlug) || VOICE_CHOICES[0];
+
   const handleSpeakText = (text: string) => {
     if (!text) return;
-    void speak(text, targetLangCode, 0.92);
+    void speak(text, targetLangCode, 0.92, activeVoiceMeta.gender);
   };
 
-  const handleAskCoachRow = (row: VerbRow, verb: string) => {
+  // Plays pre-recorded S3 MP3 for the selected voice (or falls back to TTS)
+  const handlePlayRowAudio = async (row: VerbRow, phrase: string) => {
     setHighlightedRowId(row.id);
-    const phrase =
-      row.subject.trim().endsWith("'") || row.subject.trim().endsWith("’")
-        ? `${row.subject.trim()}${row.conjugation.trim()}`
-        : `${row.subject.split("/")[0].trim()} ${row.conjugation.trim()}`;
+    const audioKeys = (row as any).audioKeys as
+      | Record<string, string>
+      | undefined;
+    const s3Key = audioKeys?.[selectedVoiceSlug] || audioKeys?.vox;
+    const signedUrl = s3Key ? signedAudioUrls[s3Key] : null;
 
-    setPendingCommand({
-      id: Date.now(),
-      payload: {
-        action: "ASK_ROW",
-        rowId: row.id,
-        verb,
-        phrase,
-        meaning: row.translation,
-        pronunciationTip: row.pronunciationTip || "",
-      },
-    });
+    if (signedUrl) {
+      try {
+        if (audioPlayerRef.current) {
+          audioPlayerRef.current.pause();
+        }
+        const audio = new Audio(signedUrl);
+        audioPlayerRef.current = audio;
+        await audio.play();
+        return;
+      } catch {
+        // Fall through to TTS
+      }
+    }
+    handleSpeakText(phrase);
+  };
+
+  // Live Pronunciation Check ("Try Me") on any Verb Row
+  const handleTryRowPronunciation = async (row: VerbRow, phrase: string) => {
+    if (activeMicRowId === row.id && micStatus === "listening") {
+      stopRecording();
+      return;
+    }
+    if (micStatus !== "idle") {
+      cancelAssessment();
+    }
+
+    setHighlightedRowId(row.id);
+    setActiveMicRowId(row.id);
+
+    const res: any = await assessSpeech(phrase, targetLangCode);
+    const numScore =
+      res !== null && res !== undefined
+        ? typeof res === "number"
+          ? Math.round(res)
+          : Math.round(
+              res.pronunciationScore ??
+                res.accuracyScore ??
+                res.overallScore ??
+                0,
+            )
+        : null;
+
+    if (numScore !== null) {
+      playSfx(numScore >= 75 ? "correct" : "tap");
+      setRowScores((prev) => ({ ...prev, [row.id]: numScore }));
+    }
   };
 
   const handleAskCoachQuestion = (q: SheetQuestionV2) => {
@@ -244,7 +356,6 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
     });
   };
 
-  // Phase 2 Unlock: Checks digital answers & unlocks Live Voice Coach
   const handleShareWithAi = async () => {
     if (isSharingAi) return;
 
@@ -280,7 +391,7 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
         `Score: ${score}/${questions.length} • Live AI Coach Unlocked! 🎙️`,
         {
           description:
-            "Click 'Start Live Voice Review' in the right sidebar to go over your sheet, or upload your paper photo to finish!",
+            "Click 'Start Live Voice Review' in the right sidebar to go over your sheet!",
         },
       );
     } catch (err: any) {
@@ -290,7 +401,6 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
     }
   };
 
-  // Phase 3 Final Gate: Vision Photo Grader
   const handleFinalSubmit = async () => {
     if (isSubmitting) return;
 
@@ -348,7 +458,7 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-1rem)] flex-col overflow-hidden animate-bg p-2.5 font-sans text-slate-900 sm:p-4 md:h-[100dvh]">
+    <div className="flex h-[100dvh] flex-col overflow-hidden animate-bg p-2.5 pb-4 font-sans text-slate-900 sm:p-4 sm:pb-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -358,112 +468,138 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
         className="hidden"
       />
 
-      <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3 md:flex-row md:gap-5">
-        {/* LEFT / MAIN COLUMN: WORKSHEET VIEWER */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 print:hidden">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/sheets"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                title="Back to All Spoon Sheets"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
+      <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3">
+        {/* ===================================================================
+            1. DECOUPLED FULL-WIDTH TOP BAR (Runs across both Sheet & AI Coach)
+            =================================================================== */}
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 shadow-xs sm:px-5 print:hidden">
+          {/* Left: Back + Title + Target Pills */}
+          <div className="flex items-center gap-3">
+            <Link
+              href="/sheets"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              title="Back to All Spoon Sheets"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
 
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black tracking-wider text-indigo-600 uppercase">
-                    {sheet.targetLanguage} • {sheet.type}
-                  </span>
-                  {sheet.targets?.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900"
-                    >
-                      <Flame className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
-                      {t}
-                    </span>
-                  ))}
-                  {isCompleted && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
-                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                      Verified
-                    </span>
-                  )}
-                </div>
-                <h1 className="truncate text-sm font-black text-slate-900 sm:text-base">
-                  {sheet.title}
-                </h1>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "SCROLL", label: "All Pages" },
-                  { id: "PAGE_1", label: "Sheet 1: Tables" },
-                  { id: "PAGE_2", label: "Sheet 2: Drills" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                    activeTab === tab.id
-                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-sm font-black text-slate-900 sm:text-base">
+                {sheet.title}
+              </h1>
+              {sheet.targets?.map((t) => (
+                <span
+                  key={t}
+                  className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900"
                 >
-                  {tab.label}
-                </button>
+                  <Flame className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
+                  {t}
+                </span>
               ))}
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("SUBMIT")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                  activeTab === "SUBMIT"
-                    ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
-                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Upload Photo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
-                title="Print or Save as PDF"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Print</span>
-              </button>
+              {isCompleted && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
+                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                  Verified
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100/60 p-4 sm:p-6">
-            {activeTab === "SUBMIT" ? (
-              <SheetSubmitPanel
-                uploadedFiles={uploadedFiles}
-                onUploadClick={openFilePicker}
-                onRemoveFile={removeUploadedFile}
-                isSharedWithAi={isSharedWithAi}
-                isSharingAi={isSharingAi}
-                onShareWithAi={handleShareWithAi}
-                questions={questions}
-                answers={answers}
-                answeredCount={answeredCount}
-                onAnswerChange={(id, value) =>
-                  setAnswers((prev) => ({ ...prev, [id]: value }))
+          {/* Center: View Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "SCROLL", label: "All Pages" },
+                { id: "PAGE_1", label: "Sheet 1: Tables" },
+                { id: "PAGE_2", label: "Sheet 2: Drills" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                  activeTab === tab.id
+                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("SUBMIT")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                activeTab === "SUBMIT"
+                  ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
+                  : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+              }`}
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span>Upload Photo</span>
+            </button>
+          </div>
+
+          {/* Right: Voice ID Switcher + Print */}
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1">
+              <Volume2 className="h-3.5 w-3.5 text-blue-600" />
+              <select
+                value={selectedVoiceSlug}
+                onChange={(e) =>
+                  setSelectedVoiceSlug(e.target.value as SpriteSlug)
                 }
-                isSubmitting={isSubmitting}
-                isCompleted={isCompleted}
-                onSubmit={handleFinalSubmit}
-              />
+                className="bg-transparent text-xs font-black text-slate-700 focus:outline-none"
+                title="Switch Verb Voice ID"
+              >
+                {VOICE_CHOICES.map((v) => (
+                  <option key={v.slug} value={v.slug}>
+                    Voice: {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
+              title="Print or Save as PDF"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Print</span>
+            </button>
+          </div>
+        </header>
+
+        {/* ===================================================================
+            2. MAIN FLEX-1 SPLIT: Single Clean Sheet Canvas Left + AI Coach Right
+            =================================================================== */}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
+          {/* LEFT: Single Clean White Sheet Canvas (No double/triple nested cards!) */}
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm">
+            {activeTab === "SUBMIT" ? (
+              <div className="p-5 sm:p-7">
+                <SheetSubmitPanel
+                  uploadedFiles={uploadedFiles}
+                  onUploadClick={openFilePicker}
+                  onRemoveFile={removeUploadedFile}
+                  isSharedWithAi={isSharedWithAi}
+                  isSharingAi={isSharingAi}
+                  onShareWithAi={handleShareWithAi}
+                  questions={questions}
+                  answers={answers}
+                  answeredCount={answeredCount}
+                  onAnswerChange={(id, value) =>
+                    setAnswers((prev) => ({ ...prev, [id]: value }))
+                  }
+                  isSubmitting={isSubmitting}
+                  isCompleted={isCompleted}
+                  onSubmit={handleFinalSubmit}
+                />
+              </div>
             ) : isJsonSheet ? (
               <VerbSheetRenderer
                 title={sheet.title}
@@ -482,48 +618,54 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
                 highlightedRowId={highlightedRowId}
                 focusedQuestionId={focusedQuestionId}
                 gradedByQuestionId={gradedByQuestionId}
+                activeMicRowId={activeMicRowId}
+                micStatus={micStatus}
+                rowScores={rowScores}
+                onPlayRowAudio={handlePlayRowAudio}
+                onTryRowPronunciation={handleTryRowPronunciation}
                 onSpeakText={handleSpeakText}
-                onAskCoachRow={handleAskCoachRow}
                 onAskCoachQuestion={handleAskCoachQuestion}
                 onProceedToUpload={() => setActiveTab("SUBMIT")}
               />
             ) : (
-              <SheetPagesViewer
-                title={sheet.title}
-                pageUrls={pageUrls}
-                activeTab={activeTab}
-                zoom={zoom}
-                onProceedToSubmit={() => setActiveTab("SUBMIT")}
-              />
+              <div className="p-5">
+                <SheetPagesViewer
+                  title={sheet.title}
+                  pageUrls={pageUrls}
+                  activeTab={activeTab}
+                  zoom={zoom}
+                  onProceedToSubmit={() => setActiveTab("SUBMIT")}
+                />
+              </div>
             )}
           </div>
-        </div>
 
-        {/* RIGHT SIDEBAR: AI STUDY BUDDY */}
-        <SheetAiSidebar
-          sheetId={sheet.id}
-          sheetTitle={sheet.title}
-          nativeLanguage={sheet.nativeLanguage}
-          targetLanguage={sheet.targetLanguage}
-          initialSecondsUsed={Number(
-            existingResultData.voiceSecondsUsed || 0,
-          )}
-          isAiUnlocked={isAiUnlocked}
-          isSheetCompleted={isCompleted}
-          onUnlockClick={handleShareWithAi}
-          pendingCommand={pendingCommand}
-          activeChoiceHint={activeChoiceHint}
-          onSetChoiceHint={setActiveChoiceHint}
-          onHighlightRow={(rowId) => {
-            if (activeTab === "PAGE_2") setActiveTab("SCROLL");
-            setHighlightedRowId(rowId);
-          }}
-          onFocusQuestion={(qId) => {
-            if (activeTab === "PAGE_1") setActiveTab("SCROLL");
-            setFocusedQuestionId(qId);
-          }}
-          onSpeakText={handleSpeakText}
-        />
+          {/* RIGHT: AI Study Buddy Sidebar */}
+          <SheetAiSidebar
+            sheetId={sheet.id}
+            sheetTitle={sheet.title}
+            nativeLanguage={sheet.nativeLanguage}
+            targetLanguage={sheet.targetLanguage}
+            initialSecondsUsed={Number(
+              existingResultData.voiceSecondsUsed || 0,
+            )}
+            isAiUnlocked={isAiUnlocked}
+            isSheetCompleted={isCompleted}
+            onUnlockClick={handleShareWithAi}
+            pendingCommand={pendingCommand}
+            activeChoiceHint={activeChoiceHint}
+            onSetChoiceHint={setActiveChoiceHint}
+            onHighlightRow={(rowId) => {
+              if (activeTab === "PAGE_2") setActiveTab("SCROLL");
+              setHighlightedRowId(rowId);
+            }}
+            onFocusQuestion={(qId) => {
+              if (activeTab === "PAGE_1") setActiveTab("SCROLL");
+              setFocusedQuestionId(qId);
+            }}
+            onSpeakText={handleSpeakText}
+          />
+        </div>
       </div>
     </div>
   );
