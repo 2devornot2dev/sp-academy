@@ -30,20 +30,11 @@ import { useSprite } from "@/context/sprite-context";
 import { getLockedSpriteVoices } from "@/lib/sprites/voices";
 import { toLanguageCode } from "@/lib/languages";
 import { playSfx } from "@/lib/sfx";
+import { useSheet } from "@/context/sheet-context";
 
-export interface TwoChoiceHintCardData {
-  questionId: string;
-  number?: number;
-  sectionTitle?: string;
-  promptCue: string;
-  options: [string, string];
-  correctAnswer: string;
-  fullAnswerSentence?: string;
-  emoji: string;
-  pickedOption?: string | null;
-}
+const MAX_SECONDS = 600;
 
-export interface CoachCardData {
+interface CoachCardData {
   id: number;
   targetPhrase: string;
   pronunciationTip?: string;
@@ -51,53 +42,26 @@ export interface CoachCardData {
   emoji: string;
 }
 
-export interface PendingSheetCommand {
-  id: number;
-  payload: Record<string, unknown>;
-}
-
-interface SheetAiSidebarProps {
-  sheetId: string;
-  sheetTitle: string;
-  nativeLanguage: string;
-  targetLanguage: string;
-  initialSecondsUsed?: number;
-  isAiUnlocked: boolean;
-  isSheetCompleted: boolean;
-  onUnlockClick: () => void;
-  pendingCommand: PendingSheetCommand | null;
-  activeChoiceHint: TwoChoiceHintCardData | null;
-  onSetChoiceHint: (hint: TwoChoiceHintCardData | null) => void;
-  onHighlightRow: (rowId: string, note?: string) => void;
-  onFocusQuestion: (questionId: string) => void;
-  onSpeakText: (text: string) => void;
-}
-
-const MAX_SECONDS = 600; // 10 minutes
-
 function ConnectedSidebarInner({
   coachName,
   coachAvatarUrl,
   remainingOnJoin,
-  pendingCommand,
-  activeChoiceHint,
-  onSetChoiceHint,
-  onHighlightRow,
-  onFocusQuestion,
-  onSpeakText,
   onDisconnect,
 }: {
   coachName: string;
   coachAvatarUrl: string;
   remainingOnJoin: number;
-  pendingCommand: PendingSheetCommand | null;
-  activeChoiceHint: TwoChoiceHintCardData | null;
-  onSetChoiceHint: (hint: TwoChoiceHintCardData | null) => void;
-  onHighlightRow: (rowId: string, note?: string) => void;
-  onFocusQuestion: (questionId: string) => void;
-  onSpeakText: (text: string) => void;
   onDisconnect: (elapsedSec: number) => void;
 }) {
+  const {
+    pendingCommand,
+    activeChoiceHint,
+    setActiveChoiceHint,
+    highlightRowFromAgent,
+    focusQuestionFromAgent,
+    speakText,
+  } = useSheet();
+
   const { state: agentState } = useVoiceAssistant();
   const { localParticipant } = useLocalParticipant();
 
@@ -183,19 +147,19 @@ function ConnectedSidebarInner({
           },
         ]);
       } else if (payload.type === "SHEET_HIGHLIGHT_ROW" && payload.rowId) {
-        onHighlightRow(payload.rowId, payload.note);
+        highlightRowFromAgent(payload.rowId);
       } else if (
         payload.type === "SHEET_FOCUS_QUESTION" &&
         payload.questionId
       ) {
-        onFocusQuestion(payload.questionId);
+        focusQuestionFromAgent(payload.questionId);
       } else if (
         payload.type === "SHEET_TWO_CHOICE_HINT" &&
         Array.isArray(payload.options)
       ) {
         playSfx("tap");
-        onFocusQuestion(payload.questionId);
-        onSetChoiceHint({
+        focusQuestionFromAgent(payload.questionId);
+        setActiveChoiceHint({
           questionId: payload.questionId,
           number: payload.number,
           sectionTitle: payload.sectionTitle,
@@ -234,7 +198,7 @@ function ConnectedSidebarInner({
       activeChoiceHint.correctAnswer.trim().toLowerCase();
 
     playSfx(isCorrect ? "correct" : "wrong");
-    onSetChoiceHint({ ...activeChoiceHint, pickedOption: opt });
+    setActiveChoiceHint({ ...activeChoiceHint, pickedOption: opt });
 
     void sendToAgent({
       action: "HINT_CHOICE_PICKED",
@@ -253,27 +217,27 @@ function ConnectedSidebarInner({
     <div className="flex h-full flex-col justify-between">
       <RoomAudioRenderer />
 
-      {/* 1. TOP COACH HEADER + TIMER */}
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+      {/* Bright Gradient Header (Zero dark/black bg!) */}
+      <div className="flex shrink-0 items-center justify-between border-b border-blue-700 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-white">
         <div className="flex items-center gap-2.5">
-          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border-2 border-cyan-400 bg-slate-800">
+          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border-2 border-white/80 bg-white/10">
             <img
               src={coachAvatarUrl}
               alt={coachName}
               className="h-full w-full object-cover object-top"
             />
             <span
-              className={`absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-slate-900 ${
+              className={`absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-blue-700 ${
                 agentState === "speaking"
-                  ? "animate-pulse bg-cyan-400"
+                  ? "animate-pulse bg-amber-300"
                   : agentState === "listening"
                     ? "animate-ping bg-emerald-400"
-                    : "bg-amber-400"
+                    : "bg-white"
               }`}
             />
           </div>
           <div>
-            <span className="text-[10px] font-black tracking-wider text-cyan-300 uppercase">
+            <span className="text-[10px] font-black tracking-wider text-sky-100 uppercase">
               {agentState === "speaking"
                 ? `${coachName} • Speaking`
                 : agentState === "listening"
@@ -289,8 +253,8 @@ function ConnectedSidebarInner({
         <div
           className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-black ${
             secondsLeft <= 60
-              ? "border-amber-400/50 bg-amber-500/20 text-amber-300"
-              : "border-white/15 bg-white/10 text-white"
+              ? "border-amber-300 bg-amber-400 text-slate-950"
+              : "border-white/25 bg-white/15 text-white"
           }`}
         >
           <Timer className="h-3.5 w-3.5" />
@@ -300,7 +264,7 @@ function ConnectedSidebarInner({
         </div>
       </div>
 
-      {/* 2. SCROLLABLE INTERACTIVE FEED */}
+      {/* Scrollable Feed */}
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4">
         {activeChoiceHint && (
           <div className="rounded-2xl border-2 border-b-4 border-indigo-300 bg-gradient-to-b from-indigo-50/90 to-white p-4 shadow-sm animate-in zoom-in-95 duration-200">
@@ -376,7 +340,7 @@ function ConnectedSidebarInner({
               </span>
               <button
                 type="button"
-                onClick={() => onSpeakText(coachCard.targetPhrase)}
+                onClick={() => speakText(coachCard.targetPhrase)}
                 className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[10px] font-black text-blue-600 shadow-2xs hover:bg-sky-100"
               >
                 <Volume2 className="h-3 w-3" />
@@ -422,7 +386,7 @@ function ConnectedSidebarInner({
         </div>
       </div>
 
-      {/* 3. BOTTOM MIC & END DOCK */}
+      {/* Bottom Mic & End Dock */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
         <TrackToggle
           source={Track.Source.Microphone}
@@ -445,27 +409,24 @@ function ConnectedSidebarInner({
   );
 }
 
-export function SheetAiSidebar({
-  sheetId,
-  nativeLanguage,
-  targetLanguage,
-  initialSecondsUsed = 0,
-  isAiUnlocked,
-  isSheetCompleted,
-  onUnlockClick,
-  pendingCommand,
-  activeChoiceHint,
-  onSetChoiceHint,
-  onHighlightRow,
-  onFocusQuestion,
-  onSpeakText,
-}: SheetAiSidebarProps) {
+export function SheetAiSidebar() {
+  const {
+    sheet,
+    initialVoiceSecondsUsed,
+    isAiUnlocked,
+    isCompleted,
+    checkAnswersAndUnlockAi,
+    activeChoiceHint,
+    setActiveChoiceHint,
+    speakText,
+  } = useSheet();
+
   const { profile, spriteName, avatarSrc } = useSprite();
   const coachName = spriteName || "Vox";
   const coachAvatarUrl =
     avatarSrc || profile?.sprite?.avatarUrl || "/sprite-m.png";
 
-  const [usedSeconds, setUsedSeconds] = useState(initialSecondsUsed);
+  const [usedSeconds, setUsedSeconds] = useState(initialVoiceSecondsUsed);
   const [isConnecting, setIsConnecting] = useState(false);
   const [liveSession, setLiveSession] = useState<{
     token: string;
@@ -478,14 +439,14 @@ export function SheetAiSidebar({
 
   const handleStart = async () => {
     if (!isAiUnlocked) {
-      onUnlockClick();
+      await checkAnswersAndUnlockAi();
       return;
     }
     if (isConnecting || remainingTotal < 10) return;
     setIsConnecting(true);
     try {
-      const nativeCode = toLanguageCode(nativeLanguage || "English");
-      const targetCode = toLanguageCode(targetLanguage || "French");
+      const nativeCode = toLanguageCode(sheet.nativeLanguage || "English");
+      const targetCode = toLanguageCode(sheet.targetLanguage || "French");
       const spriteSlug = profile?.sprite?.slug || coachName.toLowerCase();
       const locked = getLockedSpriteVoices(spriteSlug, nativeCode, targetCode);
 
@@ -493,7 +454,7 @@ export function SheetAiSidebar({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sheetId,
+          sheetId: sheet.id,
           action: "TOKEN",
           coachName,
           nativeVoiceId: profile?.nativeVoiceId || locked.nativeVoiceId,
@@ -527,18 +488,18 @@ export function SheetAiSidebar({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sheetId,
+            sheetId: sheet.id,
             action: "LOG_USAGE",
             elapsedSeconds: elapsedSec,
           }),
         });
       } catch {}
     },
-    [sheetId],
+    [sheet.id],
   );
 
   return (
-    <aside className="flex h-full w-full shrink-0 flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-slate-50/90 shadow-sm md:w-[350px] lg:w-[390px] print:hidden">
+    <aside className="flex h-full w-full shrink-0 flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-slate-50/90 shadow-sm md:w-[340px] lg:w-[380px] print:hidden">
       {liveSession ? (
         <LiveKitRoom
           serverUrl={liveSession.wsUrl}
@@ -552,21 +513,14 @@ export function SheetAiSidebar({
             coachName={coachName}
             coachAvatarUrl={coachAvatarUrl}
             remainingOnJoin={liveSession.remainingSeconds}
-            pendingCommand={pendingCommand}
-            activeChoiceHint={activeChoiceHint}
-            onSetChoiceHint={onSetChoiceHint}
-            onHighlightRow={onHighlightRow}
-            onFocusQuestion={onFocusQuestion}
-            onSpeakText={onSpeakText}
             onDisconnect={handleDisconnect}
           />
         </LiveKitRoom>
       ) : (
         <div className="flex h-full flex-col justify-between p-5">
           <div className="space-y-4">
-            {/* Coach Header */}
             <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
-              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl border-2 border-b-4 border-sky-400 bg-slate-900 shadow-sm">
+              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl border-2 border-b-4 border-sky-400 bg-white shadow-sm">
                 <img
                   src={coachAvatarUrl}
                   alt={coachName}
@@ -584,7 +538,6 @@ export function SheetAiSidebar({
               </div>
             </div>
 
-            {/* 3-Phase Progress Tracker */}
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
               <div className="flex items-center gap-2.5">
                 <span
@@ -598,7 +551,9 @@ export function SheetAiSidebar({
                 </span>
                 <span
                   className={`font-black ${
-                    isAiUnlocked ? "text-slate-500 line-through" : "text-slate-900"
+                    isAiUnlocked
+                      ? "text-slate-500 line-through"
+                      : "text-slate-900"
                   }`}
                 >
                   Phase 1: Try the Sheet First
@@ -627,12 +582,12 @@ export function SheetAiSidebar({
               <div className="flex items-center gap-2.5">
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                    isSheetCompleted
+                    isCompleted
                       ? "bg-emerald-500 text-white"
                       : "bg-slate-200 text-slate-500"
                   }`}
                 >
-                  {isSheetCompleted ? (
+                  {isCompleted ? (
                     <Check className="h-3 w-3 stroke-[3]" />
                   ) : (
                     "3"
@@ -640,7 +595,7 @@ export function SheetAiSidebar({
                 </span>
                 <span
                   className={`font-black ${
-                    isSheetCompleted ? "text-emerald-700" : "text-slate-400"
+                    isCompleted ? "text-emerald-700" : "text-slate-400"
                   }`}
                 >
                   Phase 3: Upload Paper Photo = Done
@@ -648,7 +603,6 @@ export function SheetAiSidebar({
               </div>
             </div>
 
-            {/* Offline 2-Choice Hint Card (when user clicks ? Hint during Phase 1) */}
             {activeChoiceHint ? (
               <div className="rounded-2xl border-2 border-b-4 border-indigo-300 bg-white p-4 shadow-2xs animate-in zoom-in-95 duration-150">
                 <span className="text-[10px] font-black tracking-wider text-indigo-600 uppercase">
@@ -670,11 +624,11 @@ export function SheetAiSidebar({
                         type="button"
                         onClick={() => {
                           playSfx(isRight ? "correct" : "wrong");
-                          onSetChoiceHint({
+                          setActiveChoiceHint({
                             ...activeChoiceHint,
                             pickedOption: opt,
                           });
-                          onSpeakText(
+                          speakText(
                             activeChoiceHint.fullAnswerSentence ||
                               activeChoiceHint.correctAnswer,
                           );
@@ -706,22 +660,21 @@ export function SheetAiSidebar({
                   </p>
                 ) : (
                   <p>
-                    Fill in your answers on <strong>Sheet 2</strong> (and on
-                    paper), then click{" "}
-                    <strong>Check Answers &amp; Unlock AI</strong> to start your
-                    live review with <strong>{coachName}</strong>!
+                    Study <strong>Page 1</strong>, fill in your answers on{" "}
+                    <strong>Page 2</strong> (and on paper), then click{" "}
+                    <strong>Check &amp; Unlock AI</strong> to start your live
+                    review with <strong>{coachName}</strong>!
                   </p>
                 )}
               </div>
             )}
           </div>
 
-          {/* Bottom Action Button: Locked in Phase 1, Unlocked in Phase 2 */}
           <div className="space-y-2 border-t border-slate-200 pt-4">
             {isAiUnlocked ? (
               <button
                 type="button"
-                onClick={handleStart}
+                onClick={() => void handleStart()}
                 disabled={isConnecting || remainingTotal < 10}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs sm:text-sm font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -740,7 +693,7 @@ export function SheetAiSidebar({
             ) : (
               <button
                 type="button"
-                onClick={onUnlockClick}
+                onClick={() => void checkAnswersAndUnlockAi()}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-300 bg-slate-100 px-4 py-3.5 text-xs font-black text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
               >
                 <Lock className="h-3.5 w-3.5" />
