@@ -348,7 +348,7 @@ function SheetEngineWorkspace({ sheet }: { sheet: NonNullable<UserSheet> }) {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-1rem)] flex-col overflow-hidden bg-slate-100/80 p-2.5 font-sans text-slate-900 sm:p-4 md:h-[100dvh]">
+    <div className="flex h-[calc(100dvh-1rem)] flex-col overflow-hidden animate-bg p-2.5 font-sans text-slate-900 sm:p-4 md:h-[100dvh]">
       <input
         ref={fileInputRef}
         type="file"
