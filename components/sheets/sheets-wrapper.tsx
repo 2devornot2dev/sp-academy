@@ -27,7 +27,7 @@ type Props = {
 };
 
 // Flip to `false` whenever you are ready to open Spoon Sheets to users!
-const COMING_SOON_MODE = true;
+const COMING_SOON_MODE = false;
 
 export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
   const [filter, setFilter] = useState<"ALL" | "TODO" | "COMPLETED">("ALL");

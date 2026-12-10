@@ -1,6 +1,63 @@
 // lib/schema/sheet-generation.ts
 import { z } from "zod";
 
+export const VerbRowSchema = z.object({
+  id: z.string(),
+  subject: z.string(),
+  conjugation: z.string(),
+  translation: z.string(),
+  pronunciationTip: z.string().nullish(),
+});
+export type VerbRow = z.infer<typeof VerbRowSchema>;
+
+export const VerbTableSchema = z.object({
+  id: z.string(),
+  verb: z.string(),
+  meaning: z.string(),
+  tense: z.string().default("Présent"),
+  rows: z.array(VerbRowSchema).min(1),
+});
+export type VerbTable = z.infer<typeof VerbTableSchema>;
+
+export const SheetQuestionV2Schema = z.object({
+  id: z.string(),
+  pageNumber: z.number().int().default(2),
+  sectionTitle: z.string(),
+  tableId: z.string().nullish(),
+  rowId: z.string().nullish(),
+  number: z.number().int(),
+  questionType: z
+    .enum(["FILL_IN_BLANK", "MULTIPLE_CHOICE", "SHORT_ANSWER"])
+    .default("FILL_IN_BLANK"),
+  prompt: z.string(),
+  translation: z.string().nullish(),
+  correctAnswer: z.string(),
+  distractorOption: z.string().nullish(),
+  options: z.array(z.string()).nullish(),
+  fullAnswerSentence: z.string().nullish(),
+  hint: z.string().nullish(),
+});
+export type SheetQuestionV2 = z.infer<typeof SheetQuestionV2Schema>;
+
+export const SpoonSheetContentV2Schema = z.object({
+  schemaVersion: z.string().default("v2_json"),
+  title: z.string(),
+  sheetType: z.string(),
+  nativeLanguage: z.string(),
+  targetLanguage: z.string(),
+  targets: z.array(z.string()),
+  meta: z.record(z.string(), z.unknown()).default({}),
+  tables: z.array(VerbTableSchema).default([]),
+  questions: z.array(SheetQuestionV2Schema).default([]),
+  agentContext: z
+    .object({
+      openingGreeting: z.string(),
+      coachingNotes: z.array(z.string()).default([]),
+    })
+    .nullish(),
+});
+export type SpoonSheetContentV2 = z.infer<typeof SpoonSheetContentV2Schema>;
+
 export const SheetGenerationWebhookPayloadSchema = z.object({
   status: z.enum(["READY", "COMPLETED", "FAILED"]).default("READY"),
   sheetId: z.string().nullish(),

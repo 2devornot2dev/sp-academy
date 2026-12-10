@@ -42,7 +42,6 @@ export async function handleSheetGeneration(
 
     const payload = parsed.data;
 
-    // Guard against empty lookup filter
     if (!payload.sheetId && !payload.key) {
       return await fail("Payload needs a sheetId or key", 400);
     }
@@ -65,7 +64,6 @@ export async function handleSheetGeneration(
       );
     }
 
-    // Handle explicit failure status from Lambda if not already caught by isLambdaErrorPayload
     if (payload.status === "FAILED" || payload.error) {
       return await fail(
         payload.error || "Sheet generation failed in Lambda",
@@ -74,15 +72,22 @@ export async function handleSheetGeneration(
       );
     }
 
-    if (!payload.pageKeys || payload.pageKeys.length === 0) {
+    const contentObj = (payload.content ?? {}) as Record<string, unknown>;
+    const hasStructuredJson =
+      (Array.isArray(contentObj.questions) && contentObj.questions.length > 0) ||
+      (Array.isArray(contentObj.tables) && contentObj.tables.length > 0);
+
+    if (
+      (!payload.pageKeys || payload.pageKeys.length === 0) &&
+      !hasStructuredJson
+    ) {
       return await fail(
-        `Sheet '${sheet.id}' returned 0 pageKeys from Lambda`,
+        `Sheet '${sheet.id}' returned neither pageKeys nor structured JSON content`,
         400,
         sheet.id,
       );
     }
 
-    // Update the SpoonSheet and the SystemTask atomically
     const [updatedSheet] = await prisma.$transaction([
       prisma.spoonSheet.update({
         where: { id: sheet.id },
@@ -103,7 +108,7 @@ export async function handleSheetGeneration(
     ]);
 
     console.log(
-      `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' pages=${updatedSheet.pageKeys.length}`,
+      `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' jsonMode=${hasStructuredJson}`,
     );
 
     revalidatePath("/sheets");
