@@ -16,6 +16,15 @@ export const VerbIntroItemSchema = z.object({
   exampleTarget: z.string(),
   exampleNative: z.string(),
   proTip: z.string(),
+  // Slide 2: Ending Pattern & Ear Trick
+  isIrregular: z.boolean().nullish(),
+  patternBadge: z.string().nullish(),
+  endingFormula: z.string().nullish(),
+  endingRules: z.array(z.string()).optional().default([]),
+  earTrick: z.string().nullish(),
+  // 16:9 Split Illustration
+  imagePrompt: z.string().nullish(),
+  imageKey: z.string().nullish(),
 });
 export type VerbIntroItem = z.infer<typeof VerbIntroItemSchema>;
 
