@@ -9,8 +9,7 @@ import {
   Sparkles,
   BookOpen,
   Trophy,
-  Headphones,
-  Camera,
+  ChevronRight,
 } from "lucide-react";
 import type { UserSheets } from "@/app/actions/spoon-sheet-actions";
 import {
@@ -39,6 +38,7 @@ const VERB_CATEGORIES = [
 export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
   const [typeFilter, setTypeFilter] = useState<"ALL" | "VERBS" | "BOOK">("ALL");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [showEmptyCategories, setShowEmptyCategories] = useState(false);
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "TODO" | "COMPLETED"
   >("ALL");
@@ -61,7 +61,6 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
     return Boolean(resJson.photoVerified || resJson.completedAt);
   };
 
-  // True sequential step number & lock status calculated against the full track
   const indexedSheets = useMemo(() => {
     const countByType: Record<string, number> = {};
     const prevDoneByType: Record<string, boolean> = {};
@@ -123,8 +122,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
     [indexedSheets],
   );
 
-  // Category counts for the active track
-  const availableCategories = useMemo(() => {
+  const { populatedCategories, emptyCategories } = useMemo(() => {
     const map = new Map<string, { total: number; done: number }>();
     if (typeFilter !== "BOOK") {
       VERB_CATEGORIES.forEach((c) => map.set(c, { total: 0, done: 0 }));
@@ -137,7 +135,12 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
         done: prev.done + (item.isDone ? 1 : 0),
       });
     });
-    return Array.from(map.entries());
+
+    const entries = Array.from(map.entries());
+    return {
+      populatedCategories: entries.filter(([, stats]) => stats.total > 0),
+      emptyCategories: entries.filter(([, stats]) => stats.total === 0),
+    };
   }, [indexedSheets, typeFilter]);
 
   const filteredItems = useMemo(() => {
@@ -214,7 +217,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
           </div>
         ) : (
           <>
-            {/* 1. PRIMARY SHEET HERO CARD (Shows Rich Info & Blended Image for Selected Sheet) */}
+            {/* 1. PRIMARY SHEET HERO CARD */}
             {selectedItem && (
               <SheetPrimaryHero
                 sheet={selectedItem.sheet}
@@ -224,10 +227,10 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
               />
             )}
 
-            {/* 2. FILTER BAR: Verbs vs Books + One-Word Categories + Status */}
+            {/* 2. FILTER BAR: Verbs vs Books + Collapsible Categories + Status */}
             <div className="space-y-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-3.5 sm:px-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* Left: Only Verbs & Books Track Tabs */}
+                {/* Left: Verbs & Books Tabs */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
@@ -308,11 +311,12 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                 </div>
               </div>
 
-              {/* Second Row: One-Word Category Metric Pills (Core, Motion, Action, Intent...) */}
+              {/* Second Row: Only Populated Categories + Smooth CSS Expand Toggle for Upcoming Categories */}
               <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
                 <span className="mr-1 text-[10px] font-black tracking-wider text-slate-400 uppercase">
                   Category:
                 </span>
+
                 <button
                   type="button"
                   onClick={() => setCategoryFilter("ALL")}
@@ -322,9 +326,10 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
-                  All Categories
+                  All
                 </button>
-                {availableCategories.map(([cat, stats]) => (
+
+                {populatedCategories.map(([cat, stats]) => (
                   <button
                     key={cat}
                     type="button"
@@ -332,7 +337,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                     className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
                       categoryFilter === cat
                         ? "bg-indigo-600 text-white"
-                        : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
                     <span>{cat}</span>
@@ -340,21 +345,69 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                       className={`rounded px-1 text-[10px] ${
                         categoryFilter === cat
                           ? "bg-white/20 text-white"
-                          : "bg-slate-200/80 text-slate-500"
+                          : "bg-white text-slate-600"
                       }`}
                     >
                       {stats.done}/{stats.total}
                     </span>
                   </button>
                 ))}
+
+                {/* Smoothly Expandable Upcoming Categories */}
+                {emptyCategories.length > 0 && (
+                  <div className="inline-flex items-center gap-1.5">
+                    <div
+                      className={`inline-flex items-center gap-1.5 overflow-hidden transition-all duration-300 ease-out ${
+                        showEmptyCategories
+                          ? "max-w-[700px] opacity-100"
+                          : "max-w-0 opacity-0"
+                      }`}
+                    >
+                      {emptyCategories.map(([cat, stats]) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCategoryFilter(cat)}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            categoryFilter === cat
+                              ? "bg-indigo-600 text-white"
+                              : "bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                          }`}
+                        >
+                          <span>{cat}</span>
+                          <span className="text-[10px] opacity-75">
+                            {stats.done}/{stats.total}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowEmptyCategories((prev) => !prev)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <span>
+                        {showEmptyCategories
+                          ? "Less"
+                          : `+${emptyCategories.length} More`}
+                      </span>
+                      <ChevronRight
+                        className={`h-3 w-3 transition-transform duration-300 ${
+                          showEmptyCategories ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* 3. SHEETS SELECTOR GRID (No Images on Small Cards — Click to Preview in Primary Hero) */}
+            {/* 3. SHEETS SELECTOR GRID */}
             {filteredItems.length === 0 ? (
               <div className="rounded-3xl border-2 border-dashed border-slate-200 bg-white p-10 text-center">
                 <p className="text-sm font-black text-slate-700">
-                  No sheets match this category filter yet.
+                  No sheets in this category yet.
                 </p>
                 <button
                   type="button"

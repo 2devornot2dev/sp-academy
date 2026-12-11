@@ -1,20 +1,15 @@
 // components/sheets/sheet-primary-hero.tsx
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  BookOpen,
   Camera,
   Check,
-  CheckCircle2,
-  Flame,
   Headphones,
-  Layers,
   Loader2,
   Quote,
-  Sparkles,
 } from "lucide-react";
 import type { UserSheets } from "@/app/actions/spoon-sheet-actions";
 import { Reveal } from "@/components/ui/misc/reveal";
@@ -56,29 +51,29 @@ export function extractSheetDisplayInfo(sheet: SheetItem) {
     ? contentObj.verbIntros
     : [];
 
-  const meanings =
-    sheet.verbMeta?.meanings?.length
-      ? sheet.verbMeta.meanings
-      : intros.map((i) => i.meaning).filter((m): m is string => Boolean(m));
+  const meanings = sheet.verbMeta?.meanings?.length
+    ? sheet.verbMeta.meanings
+    : intros.map((i) => i.meaning).filter((m): m is string => Boolean(m));
+
+  const headline =
+    sheet.type === "VERBS" && sheet.targets.length > 0
+      ? sheet.targets.join(" & ")
+      : sheet.title;
 
   const summary =
     sheet.summary ||
     contentObj.summary ||
-    intros[0]?.whenToUse ||
     (sheet.type === "BOOK"
-      ? "Read the illustrated story on Page 1 and complete the comprehension drills with your AI coach."
-      : `Master ${sheet.targets.join(" & ")} through conjugation tables, 12 fill-in-the-blank drills, and 1-on-1 AI coaching.`);
-
-  const exampleTarget = intros[0]?.exampleTarget || null;
-  const exampleNative = intros[0]?.exampleNative || null;
+      ? "Read the illustrated story, review key vocabulary, and complete comprehension drills with your AI coach."
+      : `Master ${sheet.targets.join(" & ")} with conjugation tables, 12 fill-in-the-blank drills, and 1-on-1 AI coaching.`);
 
   return {
     category,
     tense,
+    headline,
     meanings,
+    intros,
     summary,
-    exampleTarget,
-    exampleNative,
   };
 }
 
@@ -93,19 +88,23 @@ export function SheetPrimaryHero({
   userResult: any;
   isCompleted: boolean;
 }) {
+  const [activeVerbIdx, setActiveVerbIdx] = useState(0);
+
+  useEffect(() => {
+    setActiveVerbIdx(0);
+  }, [sheet.id]);
+
   const isBook = sheet.type === "BOOK";
   const isReady = sheet.status === "READY";
-  const coverUrl = sheet.coverImages?.[0] || null;
-  const pageCount = sheet.pageKeys?.length || 2;
+  const { category, tense, headline, meanings, intros, summary } =
+    extractSheetDisplayInfo(sheet);
 
-  const {
-    category,
-    tense,
-    meanings,
-    summary,
-    exampleTarget,
-    exampleNative,
-  } = extractSheetDisplayInfo(sheet);
+  const verbCount = Math.max(sheet.targets.length, intros.length);
+  const safeIdx = verbCount > 0 ? activeVerbIdx % verbCount : 0;
+
+  const coverUrl =
+    sheet.coverImages?.[safeIdx] || sheet.coverImages?.[0] || null;
+  const activeIntro = intros[safeIdx] || intros[0] || null;
 
   const resJson = (userResult?.result ?? {}) as {
     answers?: Record<string, string>;
@@ -133,7 +132,6 @@ export function SheetPrimaryHero({
   const score = resJson.photoScore ?? resJson.digitalScore;
   const total = resJson.photoTotal ?? resJson.digitalTotal;
 
-  // Distinct PrimaryHeroCard themes for VERBS (Blue/Indigo) vs BOOK (Purple/Fuchsia)
   const themeClass = isBook
     ? "border-purple-950/40 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-700 shadow-[0_12px_30px_rgba(147,51,234,0.32),inset_0_2px_0_rgba(255,255,255,0.3)]"
     : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]";
@@ -161,15 +159,16 @@ export function SheetPrimaryHero({
         }`}
       />
 
-      {/* Right-Side Masked Artwork (PrimaryHeroCard IMAGE_PANEL_MASK) */}
+      {/* Right-Side Masked Artwork (Switches smoothly when toggling avoir <-> être!) */}
       {coverUrl && (
         <div
           className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[60%] ${IMAGE_PANEL_MASK}`}
         >
           <img
+            key={coverUrl}
             src={coverUrl}
-            alt={sheet.title}
-            className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
+            alt={activeIntro?.verb || headline}
+            className="h-full w-full object-cover opacity-90 transition-all duration-500 group-hover:scale-105"
           />
           <div className={`absolute inset-0 bg-gradient-to-r ${scrimClass}`} />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent" />
@@ -177,84 +176,88 @@ export function SheetPrimaryHero({
       )}
 
       <div className="relative z-10 flex flex-col justify-between p-5 sm:p-8">
-        <div className="max-w-xl space-y-3.5">
-          {/* Top Badges: Step + One-Word Category + Tense + Status */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-white uppercase backdrop-blur-md">
-              {isBook ? (
-                <BookOpen className="h-3.5 w-3.5 text-amber-300" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+        <div className="max-w-xl space-y-4">
+          {/* Clean Plain Typographic Eyebrow (Zero Pill Badges!) */}
+          <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-sky-100/85 uppercase">
+            <span>Step {String(stepNumber).padStart(2, "0")}</span>
+            <span className="opacity-50">·</span>
+            <span>{category}</span>
+            <span className="opacity-50">·</span>
+            <span>{tense}</span>
+            {isCompleted &&
+              typeof score === "number" &&
+              typeof total === "number" && (
+                <>
+                  <span className="opacity-50">·</span>
+                  <span className="text-emerald-200">
+                    {score}/{total} Verified
+                  </span>
+                </>
               )}
-              <span>
-                Step {String(stepNumber).padStart(2, "0")} • {category}
-              </span>
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-amber-200 backdrop-blur-md">
-              <span>{tense}</span>
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] sm:text-xs font-bold text-cyan-100 backdrop-blur-md">
-              <Layers className="h-3.5 w-3.5 text-cyan-200" />
-              <span>{pageCount} Pages</span>
-            </span>
-
-            {isCompleted && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/50 bg-emerald-400/25 px-3 py-1 text-[11px] sm:text-xs font-black text-emerald-100 backdrop-blur-md">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
-                <span>
-                  Completed
-                  {typeof score === "number" && typeof total === "number"
-                    ? ` (${score}/${total})`
-                    : ""}
-                </span>
-              </span>
-            )}
           </div>
 
-          {/* Title & Summary */}
-          <div>
-            <h2 className="text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
-              {sheet.title}
-            </h2>
-            <p className="mt-2 max-w-lg text-xs sm:text-sm font-medium leading-relaxed text-white/90">
+          {/* Editorial Title + Clean Summary */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-5xl">
+                {headline}
+              </h2>
+              {meanings.length > 0 && (
+                <span className="text-sm font-medium italic text-sky-100/85 sm:text-lg">
+                  — &ldquo;{meanings.join(" & ")}&rdquo;
+                </span>
+              )}
+            </div>
+
+            <p className="max-w-lg text-xs font-medium leading-relaxed text-white/85 sm:text-sm">
               {summary}
             </p>
           </div>
 
-          {/* Target Pills with Meanings */}
-          {sheet.targets.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {sheet.targets.map((target, i) => (
-                <span
-                  key={target}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/30 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md"
-                >
-                  <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                  <span className="text-amber-200">{target}</span>
-                  {meanings[i] && (
-                    <span className="font-semibold text-white/80">
-                      • &ldquo;{meanings[i]}&rdquo;
-                    </span>
-                  )}
-                </span>
-              ))}
+          {/* Interactive Verb Switcher (Switches Image + Example Sentence between avoir & être!) */}
+          {!isBook && sheet.targets.length > 1 && (
+            <div className="inline-flex rounded-xl bg-slate-950/30 p-1 backdrop-blur-md">
+              {sheet.targets.map((verb, idx) => {
+                const isActive = idx === safeIdx;
+                return (
+                  <button
+                    key={verb}
+                    type="button"
+                    onClick={() => setActiveVerbIdx(idx)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-black transition ${
+                      isActive
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-white/80 hover:text-white"
+                    }`}
+                  >
+                    <span className="font-serif italic">{verb}</span>
+                    {meanings[idx] && (
+                      <span
+                        className={`ml-1.5 font-sans font-semibold ${
+                          isActive ? "text-slate-500" : "text-white/60"
+                        }`}
+                      >
+                        ({meanings[idx]})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {/* Example Sentence Preview Box (Like boss.introMessage on PrimaryHeroCard) */}
-          {exampleTarget && (
-            <div className="max-w-lg rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur-md">
+          {/* Example Sentence Preview Box (Updates live when toggling verb!) */}
+          {activeIntro?.exampleTarget && (
+            <div className="max-w-lg rounded-2xl border border-white/20 bg-slate-950/20 p-3.5 backdrop-blur-md">
               <div className="flex items-start gap-2.5">
                 <Quote className="mt-0.5 h-4 w-4 shrink-0 rotate-180 text-amber-300" />
                 <div>
-                  <p className="text-xs sm:text-sm font-black text-white">
-                    &ldquo;{exampleTarget}&rdquo;
+                  <p className="text-xs font-black text-white sm:text-sm">
+                    &ldquo;{activeIntro.exampleTarget}&rdquo;
                   </p>
-                  {exampleNative && (
+                  {activeIntro.exampleNative && (
                     <p className="mt-0.5 text-xs font-medium italic text-white/80">
-                      {exampleNative}
+                      {activeIntro.exampleNative}
                     </p>
                   )}
                 </div>
@@ -279,7 +282,7 @@ export function SheetPrimaryHero({
               <span>1. Digital Drills</span>
             </span>
 
-            <span className="hidden sm:inline text-white/30">•</span>
+            <span className="hidden text-white/30 sm:inline">•</span>
 
             <span className="inline-flex items-center gap-1.5">
               <Headphones
@@ -290,7 +293,7 @@ export function SheetPrimaryHero({
               <span>2. Live AI Coach</span>
             </span>
 
-            <span className="hidden sm:inline text-white/30">•</span>
+            <span className="hidden text-white/30 sm:inline">•</span>
 
             <span className="inline-flex items-center gap-1.5">
               <Camera
@@ -305,7 +308,7 @@ export function SheetPrimaryHero({
           {isReady ? (
             <Link
               href={`/sheets/${sheet.id}`}
-              className={`inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${
+              className={`inline-flex w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:w-auto ${
                 isCompleted
                   ? "border-emerald-800 bg-gradient-to-b from-emerald-300 via-emerald-400 to-teal-500 text-slate-950 shadow-emerald-950/25"
                   : "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-950/25"
