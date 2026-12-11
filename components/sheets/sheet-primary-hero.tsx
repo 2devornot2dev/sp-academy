@@ -5,14 +5,12 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  BookOpen,
   Camera,
   Check,
   CheckCircle2,
   Headphones,
   Loader2,
   Quote,
-  Sparkles,
 } from "lucide-react";
 import type { UserSheets } from "@/app/actions/spoon-sheet-actions";
 import { Reveal } from "@/components/ui/misc/reveal";
@@ -148,7 +146,7 @@ export function SheetPrimaryHero({
       duration={0.4}
       className="grid shrink-0 grid-cols-1 gap-3.5 lg:grid-cols-12"
     >
-      {/* LEFT 8 COLS: COMPACT VISUAL HERO STAGE */}
+      {/* LEFT 8 COLS: VISUAL HERO STAGE (ZERO TOP BADGES) */}
       <div
         className={`group relative overflow-hidden rounded-3xl border-b-[6px] p-5 text-white sm:p-6 lg:col-span-8 ${themeClass}`}
       >
@@ -175,22 +173,16 @@ export function SheetPrimaryHero({
         )}
 
         <div className="relative z-10 flex h-full flex-col justify-between gap-3.5">
-          {/* Top Row: Title Left | Category & Tense Opposite Right */}
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
-                {headline}
-              </h2>
-              {meanings.length > 0 && (
-                <span className="text-sm font-medium italic text-sky-100/90 sm:text-base">
-                  — &ldquo;{meanings.join(" & ")}&rdquo;
-                </span>
-              )}
-            </div>
-
-            <span className="rounded-lg bg-slate-950/35 px-2.5 py-1 text-[11px] font-black tracking-widest text-sky-100 uppercase backdrop-blur-md">
-              {category} · {tense}
-            </span>
+          {/* Clean Title Row (No duplicate badges on right) */}
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
+              {headline}
+            </h2>
+            {meanings.length > 0 && (
+              <span className="text-sm font-medium italic text-sky-100/90 sm:text-base">
+                — &ldquo;{meanings.join(" & ")}&rdquo;
+              </span>
+            )}
           </div>
 
           {/* Concise Summary */}
@@ -234,7 +226,7 @@ export function SheetPrimaryHero({
             {activeIntro?.exampleTarget && (
               <div className="max-w-md rounded-2xl border border-white/20 bg-slate-950/25 px-3.5 py-2.5 backdrop-blur-md">
                 <div className="flex items-start gap-2">
-                  <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 rotate-180 text-amber-300" />
+                  <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 rotate-180 text-white/70" />
                   <div className="min-w-0">
                     <p className="truncate text-xs font-black text-white sm:text-sm">
                       &ldquo;{activeIntro.exampleTarget}&rdquo;
@@ -252,53 +244,41 @@ export function SheetPrimaryHero({
         </div>
       </div>
 
-      {/* RIGHT 4 COLS: SHEET INSPECTOR & LAUNCH SIDE PANEL */}
+      {/* RIGHT 4 COLS: MONOCHROME SLATE INSPECTOR PANEL (ZERO CRAYOLA RAINBOW COLORS) */}
       <div className="flex flex-col justify-between gap-4 rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white p-5 shadow-xs lg:col-span-4">
         <div className="space-y-3">
-          {/* Inspector Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${
-                  isBook
-                    ? "bg-purple-50 text-purple-700"
-                    : "bg-sky-50 text-blue-700"
-                }`}
-              >
-                {isBook ? (
-                  <BookOpen className="h-3 w-3" />
-                ) : (
-                  <Sparkles className="h-3 w-3" />
-                )}
-                <span>{category}</span>
-              </span>
-              <span className="text-[11px] font-bold text-slate-400">
+          {/* Clean Monochrome Header */}
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-1.5 text-xs font-black tracking-wide text-slate-900 uppercase">
+              <span>{category}</span>
+              <span className="text-slate-300">·</span>
+              <span className="font-bold text-slate-500 normal-case">
                 {tense}
               </span>
             </div>
 
             {isCompleted ? (
-              <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600">
-                <CheckCircle2 className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 <span>
                   {typeof score === "number" && typeof total === "number"
                     ? `${score}/${total} Verified`
-                    : "Completed"}
+                    : "Verified"}
                 </span>
               </span>
             ) : (
-              <span className="text-[11px] font-bold text-blue-600 uppercase">
-                Ready to Start
+              <span className="text-xs font-bold text-slate-400">
+                In Progress
               </span>
             )}
           </div>
 
-          {/* 3-Step Checklist Rows */}
-          <div className="space-y-2 text-xs font-bold">
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-              <span className="flex items-center gap-2 text-slate-700">
+          {/* Clean Slate Checklist (Only Emerald for Completed, Neutral Slate for Pending) */}
+          <div className="divide-y divide-slate-100 text-xs">
+            <div className="flex items-center justify-between py-2.5">
+              <span className="flex items-center gap-2.5 font-semibold text-slate-700">
                 <Check
-                  className={`h-3.5 w-3.5 stroke-[3] ${
+                  className={`h-3.5 w-3.5 stroke-[2.75] ${
                     drillsDone ? "text-emerald-600" : "text-slate-300"
                   }`}
                 />
@@ -306,29 +286,37 @@ export function SheetPrimaryHero({
               </span>
               <span
                 className={
-                  drillsDone ? "text-emerald-600" : "text-slate-400"
+                  drillsDone
+                    ? "font-bold text-slate-900"
+                    : "font-medium text-slate-400"
                 }
               >
                 {drillsDone ? "Done" : "Pending"}
               </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-              <span className="flex items-center gap-2 text-slate-700">
+            <div className="flex items-center justify-between py-2.5">
+              <span className="flex items-center gap-2.5 font-semibold text-slate-700">
                 <Headphones
                   className={`h-3.5 w-3.5 ${
-                    aiDone ? "text-indigo-600" : "text-slate-300"
+                    aiDone ? "text-emerald-600" : "text-slate-300"
                   }`}
                 />
                 <span>2. Live AI Coach</span>
               </span>
-              <span className={aiDone ? "text-indigo-600" : "text-slate-400"}>
+              <span
+                className={
+                  aiDone
+                    ? "font-bold text-slate-900"
+                    : "font-medium text-slate-400"
+                }
+              >
                 {aiDone ? "Done" : "Pending"}
               </span>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-              <span className="flex items-center gap-2 text-slate-700">
+            <div className="flex items-center justify-between py-2.5">
+              <span className="flex items-center gap-2.5 font-semibold text-slate-700">
                 <Camera
                   className={`h-3.5 w-3.5 ${
                     photoDone ? "text-emerald-600" : "text-slate-300"
@@ -338,16 +326,18 @@ export function SheetPrimaryHero({
               </span>
               <span
                 className={
-                  photoDone ? "text-emerald-600" : "text-amber-600"
+                  photoDone
+                    ? "font-bold text-slate-900"
+                    : "font-semibold text-slate-500"
                 }
               >
-                {photoDone ? "Verified" : "Upload"}
+                {photoDone ? "Verified" : "Required"}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Launch Button Anchored at Bottom of Side Panel */}
+        {/* Launch Button */}
         {isReady ? (
           <Link
             href={`/sheets/${sheet.id}`}

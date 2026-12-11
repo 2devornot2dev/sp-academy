@@ -156,39 +156,47 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
   }, [indexedSheets, typeFilter, categoryFilter, statusFilter]);
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-100/80 font-sans text-slate-900 selection:bg-indigo-100">
-      {/* COMPACT HEADER */}
-      <header className="relative shrink-0 overflow-hidden animate-bg pt-4 pb-12 text-white shadow-md">
+    <div className="flex min-h-screen flex-col bg-slate-100/80 font-sans text-slate-900 selection:bg-indigo-100 lg:h-[100dvh] lg:overflow-hidden">
+      {/* RESTORED ORIGINAL FULL HEADER */}
+      <header className="relative shrink-0 overflow-hidden animate-bg pt-6 pb-16 text-white shadow-lg">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/25 via-slate-950/15 to-slate-950/45 backdrop-blur-[2px]" />
+        <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[850px] -translate-x-1/2 rounded-full bg-white/10 blur-3xl" />
 
-        <div className="relative z-10 mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <h1 className="flex items-center gap-2.5 text-xl font-black tracking-tight text-white drop-shadow-xs sm:text-2xl">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/35 px-4 py-1.5 text-xs font-extrabold tracking-wide text-white uppercase shadow-sm backdrop-blur-md">
+              <Scroll className="h-4 w-4 text-cyan-300" />
+              <span>Weekly Verb &amp; Story Worksheets</span>
+            </div>
+
+            {!COMING_SOON_MODE && (
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/40 px-4 py-1.5 text-xs font-black text-white backdrop-blur-md">
+                <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                <span>
+                  {completedCount} / {sheets.length} Completed
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="max-w-3xl">
+            <h1 className="flex items-center gap-3.5 text-2xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(15,23,42,0.22)] sm:text-3xl md:text-4xl">
               <span>Spoon Sheets</span>
               <Scroll
                 strokeWidth={2.2}
-                className="size-6 text-cyan-200 sm:size-7"
+                className="size-8 text-cyan-200 drop-shadow-md sm:size-10"
               />
             </h1>
-            <span className="hidden text-xs font-medium text-white/80 md:inline">
-              • Illustrated 2-page worksheets with live AI coaching &amp; paper
-              grading
-            </span>
+            <p className="mt-1.5 text-sm font-medium text-white/90 drop-shadow-[0_1px_4px_rgba(15,23,42,0.18)] sm:text-base">
+              Illustrated 2-page printable &amp; paper-first worksheets paired
+              with a live AI voice tutor and handwritten photo grading.
+            </p>
           </div>
-
-          {!COMING_SOON_MODE && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/40 px-3.5 py-1 text-xs font-black text-white backdrop-blur-md">
-              <Trophy className="h-3.5 w-3.5 text-amber-300" />
-              <span>
-                {completedCount} / {sheets.length} Completed
-              </span>
-            </div>
-          )}
         </div>
       </header>
 
-      {/* MAIN NON-SCROLLABLE WORKSPACE (Bottom sheet grid scrolls cleanly inside!) */}
-      <main className="relative z-20 mx-auto -mt-8 flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3.5 px-4 pb-4 sm:px-6 lg:px-8">
+      {/* MAIN BODY */}
+      <main className="relative z-20 mx-auto -mt-10 flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3.5 px-4 pb-6 sm:px-6 lg:px-8">
         {COMING_SOON_MODE || sheets.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-8 text-center shadow-sm">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
@@ -207,7 +215,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
           </div>
         ) : (
           <>
-            {/* 1. TOP ROW: PRIMARY VISUAL HERO (LEFT) + INSPECTOR & LAUNCH PANEL (RIGHT) */}
+            {/* 1. TOP ROW: PRIMARY VISUAL HERO + CLEAN SLATE INSPECTOR */}
             {selectedItem && (
               <SheetPrimaryHero
                 sheet={selectedItem.sheet}
@@ -218,7 +226,6 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
 
             {/* 2. COMPACT SINGLE-ROW FILTER BAR */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 shadow-2xs">
-              {/* Left: Verbs/Books + Expandable Category Pills */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1">
                   <button
@@ -269,7 +276,6 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                   </button>
                 </div>
 
-                {/* Hairline divider + Populated Categories + Smooth Expand */}
                 <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 
                 <div className="flex flex-wrap items-center gap-1">
@@ -292,7 +298,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                       onClick={() => setCategoryFilter(cat)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
                         categoryFilter === cat
-                          ? "bg-indigo-600 text-white"
+                          ? "bg-slate-900 text-white"
                           : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                       }`}
                     >
@@ -325,7 +331,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                             onClick={() => setCategoryFilter(cat)}
                             className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
                               categoryFilter === cat
-                                ? "bg-indigo-600 text-white"
+                                ? "bg-slate-900 text-white"
                                 : "bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                             }`}
                           >
@@ -358,13 +364,12 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
                 </div>
               </div>
 
-              {/* Right: Status Filter */}
               <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-black">
                 {(
                   [
-                    { id: "ALL", label: `All` },
-                    { id: "TODO", label: `To Do` },
-                    { id: "COMPLETED", label: `Done` },
+                    { id: "ALL", label: "All" },
+                    { id: "TODO", label: "To Do" },
+                    { id: "COMPLETED", label: "Done" },
                   ] as const
                 ).map((st) => (
                   <button
@@ -383,7 +388,7 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
               </div>
             </div>
 
-            {/* 3. SCROLLABLE COMPACT SHEET SELECTOR TRAY (Fits 8–12+ tiles cleanly above the fold) */}
+            {/* 3. SCROLLABLE COMPACT SHEET SELECTOR TRAY */}
             <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
               {filteredItems.length === 0 ? (
                 <div className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white/70 p-6 text-center">
