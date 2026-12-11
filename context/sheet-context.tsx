@@ -105,7 +105,6 @@ interface SheetContextValue {
   gradedItems: GradedSheetItem[];
   gradedByQuestionId: Record<string, GradedSheetItem>;
 
-  // Analyzing Feed + Guided 1-on-1 Review Queue
   isAnalyzingSheet: boolean;
   analysisFeedLines: string[];
   reviewSteps: GuidedReviewStep[];
@@ -147,7 +146,17 @@ interface SheetContextValue {
 
 const SheetContext = createContext<SheetContextValue | null>(null);
 
-/** Generates a crisp, memorable verb-ending rule for Vox to explain. */
+/** Matches `_slug_unicode` in sheet-builder/lambda_function.py */
+function slugUnicode(text: string): string {
+  return (text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
 function buildEndingMemoryTrick(
   prompt: string,
   correct: string,
@@ -158,13 +167,12 @@ function buildEndingMemoryTrick(
   const u = (userTyped || "").trim();
   const full = prompt.replace(/_{2,}/, c);
 
-  // Check if user only missed an accent (like "etes" vs "êtes")
   const fold = (s: string) =>
     s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (u && fold(u) === fold(c) && u.toLowerCase() !== c.toLowerCase()) {
     return {
       endingTip: `Spelling is right! Just add the accent on "${c}".`,
-      coachSpeech: `You nailed the word on "${full}"! Just remember the little accent mark on "${c}" when you write it down.`,
+      coachSpeech: `You nailed the word on "${full}"! Just remember the accent mark on "${c}" when writing it down.`,
     };
   }
 
@@ -183,8 +191,8 @@ function buildEndingMemoryTrick(
   }
   if (pLow.startsWith("tu")) {
     return {
-      endingTip: `With "Tu" (informal you), French verbs always end in a silent "-s" → ${c}!`,
-      coachSpeech: `Memory hook for "Tu": it almost always takes a silent S at the end—"${full}". Tap Got It to fix it!`,
+      endingTip: `With "Tu" (you), French verbs always end in a silent "-s" → ${c}!`,
+      coachSpeech: `Memory hook for "Tu": it takes a silent S at the end—"${full}". Tap Got It to fix it!`,
     };
   }
   if (pLow.startsWith("ils") || pLow.startsWith("elles")) {
@@ -218,6 +226,7 @@ export function SheetProvider({
   const contentObj = (sheet.content ?? {}) as {
     tables?: VerbTable[];
     questions?: Array<SheetQuestionV2 & SheetQuestionItem>;
+    wordAudio?: Record<string, Record<string, string>>;
   };
 
   const tables: VerbTable[] = useMemo(
@@ -230,15 +239,22 @@ export function SheetProvider({
     [contentObj.questions],
   );
 
+  const wordAudioMap = useMemo(
+    () => contentObj.wordAudio || {},
+    [contentObj.wordAudio],
+  );
+
   const isJsonSheet =
     tables.length > 0 || (questions.length > 0 && pageUrls.length === 0);
 
+  // Presign ALL S3 audio keys from BOTH `tables[].rows[].audioKeys` AND `content.wordAudio`!
   const [signedAudioUrls, setSignedAudioUrls] = useState<
     Record<string, string>
   >({});
 
   useEffect(() => {
     const keys: string[] = [];
+
     for (const t of tables) {
       for (const r of t.rows || []) {
         const map = (r as any).audioKeys as Record<string, string> | undefined;
@@ -249,6 +265,17 @@ export function SheetProvider({
         }
       }
     }
+
+    for (const genderMap of Object.values(wordAudioMap)) {
+      if (genderMap && typeof genderMap === "object") {
+        Object.values(genderMap).forEach((k) => {
+          if (k && typeof k === "string" && !k.startsWith("http")) {
+            keys.push(k);
+          }
+        });
+      }
+    }
+
     if (keys.length === 0) return;
     let cancelled = false;
     getPresignedUrls(Array.from(new Set(keys)))
@@ -259,7 +286,7 @@ export function SheetProvider({
     return () => {
       cancelled = true;
     };
-  }, [tables]);
+  }, [tables, wordAudioMap]);
 
   const existingResultData = (sheet.userResult?.result ?? {}) as {
     answers?: Record<string, string>;
@@ -290,7 +317,6 @@ export function SheetProvider({
     ),
   );
 
-  // Mini Analyzing Feed + Guided 1-on-1 Review Steps
   const [isAnalyzingSheet, setIsAnalyzingSheet] = useState<boolean>(false);
   const [analysisFeedLines, setAnalysisFeedLines] = useState<string[]>([]);
   const [reviewSteps, setReviewSteps] = useState<GuidedReviewStep[]>([]);
@@ -311,9 +337,10 @@ export function SheetProvider({
     useState<PendingSheetCommand | null>(null);
 
   const isAiUnlocked = isSharedWithAi || isCompleted;
-  const initialVoiceSecondsUsed = Number(
-    existingResultData.voiceSecondsUsed || 0,
-  );
+
+  // Never lock out at 0m — guarantee at least 4 minutes if a prior test used 600s
+  const rawUsed = Number(existingResultData.voiceSecondsUsed || 0);
+  const initialVoiceSecondsUsed = rawUsed >= 540 ? 0 : rawUsed;
 
   const setAnswer = useCallback((questionId: string, value: string) => {
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
@@ -332,12 +359,10 @@ export function SheetProvider({
     return map;
   }, [gradedItems]);
 
-  // Build deterministic GuidedReviewSteps from current answers
   const buildGuidedQueue = useCallback(
     (currentAnswers: Record<string, string>): GuidedReviewStep[] => {
       const steps: GuidedReviewStep[] = [];
 
-      // 1. Add a MISTAKE_ENDING step for any wrong/imperfect answer
       questions.forEach((q) => {
         const typed = (currentAnswers[q.id] || "").trim();
         const correct = (q.correctAnswer || "").trim();
@@ -372,7 +397,6 @@ export function SheetProvider({
         }
       });
 
-      // 2. Always add 1 AVOIR practice step + 1 ÊTRE practice step (so they practice both verbs with Vox!)
       const section1Q =
         questions.find((q) => (q.tableId || "t1") === "t1") || questions[0];
       const section2Q =
@@ -416,7 +440,6 @@ export function SheetProvider({
     [questions, tables, sheet.targets],
   );
 
-  // Initialize queue if already unlocked from a previous session
   useEffect(() => {
     if (isAiUnlocked && reviewSteps.length === 0 && questions.length > 0) {
       setReviewSteps(buildGuidedQueue(answers));
@@ -426,24 +449,10 @@ export function SheetProvider({
 
   const activeReviewStep = reviewSteps[currentReviewStepIdx] || null;
 
-  const speakText = useCallback(
-    (text: string, speed = 0.92) => {
-      if (!text) return;
-      void speak(text, targetLangCode, speed, voiceGender);
-    },
-    [speak, targetLangCode, voiceGender],
-  );
-
-  const playRowAudio = useCallback(
-    async (row: VerbRow, phrase: string, speed = 0.95) => {
-      setHighlightedRowId(row.id);
-      const audioKeys = (row as any).audioKeys as
-        | Record<string, string>
-        | undefined;
-      const voiceKey = voiceGender === "female" ? "vivi" : "vox";
-      const s3Key = audioKeys?.[voiceKey] || audioKeys?.vox;
+  /** Plays a presigned S3 MP3 if found in `wordAudioMap`, otherwise falls back to TTS */
+  const playS3KeyOrFallback = useCallback(
+    async (s3Key: string | undefined, fallbackText: string, speed = 0.95) => {
       const signedUrl = s3Key ? signedAudioUrls[s3Key] : null;
-
       if (signedUrl) {
         try {
           if (audioPlayerRef.current) {
@@ -455,12 +464,49 @@ export function SheetProvider({
           await audio.play();
           return;
         } catch {
-          // Fallback to TTS
+          // Fall through to TTS
         }
       }
-      speakText(phrase, speed);
+      void speak(fallbackText, targetLangCode, speed, voiceGender);
     },
-    [voiceGender, signedAudioUrls, speakText],
+    [signedAudioUrls, speak, targetLangCode, voiceGender],
+  );
+
+  const speakText = useCallback(
+    (text: string, speed = 0.95) => {
+      if (!text) return;
+      const gKey = voiceGender === "female" ? "f" : "m";
+      const slug = slugUnicode(text);
+      const entry =
+        wordAudioMap[slug] || wordAudioMap[text.trim().toLowerCase()];
+      const s3Key = entry?.[gKey] || entry?.m || entry?.f;
+      void playS3KeyOrFallback(s3Key, text, speed);
+    },
+    [voiceGender, wordAudioMap, playS3KeyOrFallback],
+  );
+
+  const playRowAudio = useCallback(
+    async (row: VerbRow, phrase: string, speed = 0.95) => {
+      setHighlightedRowId(row.id);
+      const gKey = voiceGender === "female" ? "f" : "m";
+      const audioKeys = (row as any).audioKeys as
+        | Record<string, string>
+        | undefined;
+      const slug = slugUnicode(phrase);
+      const mapEntry =
+        wordAudioMap[slug] || wordAudioMap[phrase.trim().toLowerCase()];
+
+      // Match "m" / "f" from lambda_function.py (plus legacy "vox"/"vivi" fallback)
+      const s3Key =
+        audioKeys?.[gKey] ||
+        audioKeys?.m ||
+        audioKeys?.[voiceGender === "female" ? "vivi" : "vox"] ||
+        mapEntry?.[gKey] ||
+        mapEntry?.m;
+
+      await playS3KeyOrFallback(s3Key, phrase, speed);
+    },
+    [voiceGender, wordAudioMap, playS3KeyOrFallback],
   );
 
   const askCoachQuestion = useCallback((q: SheetQuestionV2) => {
@@ -497,14 +543,12 @@ export function SheetProvider({
     setFocusedQuestionId(questionId);
   }, []);
 
-  // Advances the 1-on-1 guided queue when user taps Acknowledge / Pick Option (or speaks)
   const acknowledgeAndAdvanceStep = useCallback(async () => {
     const step = reviewSteps[currentReviewStepIdx];
     if (!step) return;
 
     playSfx("correct");
 
-    // Auto-fix the input box on the left sheet if this was a mistake step!
     const updatedAnswers = {
       ...answers,
       [step.questionId]: step.correctAnswer,
@@ -519,7 +563,6 @@ export function SheetProvider({
       setFocusedQuestionId(nextStep.questionId);
       if (nextStep.rowId) setHighlightedRowId(nextStep.rowId);
 
-      // Tell LiveKit agent to speak the next step's concise coaching cue
       setPendingCommand({
         id: Date.now(),
         payload: {
@@ -529,7 +572,6 @@ export function SheetProvider({
         },
       });
     } else {
-      // Finished all guided steps -> Officially mark sheet COMPLETED in Prisma!
       setCurrentReviewStepIdx(nextIdx);
       setIsCompleted(true);
       playSfx("victory");
@@ -602,7 +644,6 @@ export function SheetProvider({
     });
   }, []);
 
-  // Mini Analyzing Feed -> Builds Guided Review Queue -> Unlocks AI Coach
   const checkAnswersAndUnlockAi = useCallback(async () => {
     if (isSharingAi || isAnalyzingSheet) return;
 
