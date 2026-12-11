@@ -162,14 +162,23 @@ export async function completeSpoonSheet(input: {
 
   const nowCompleted = Boolean(existing?.isCompleted || input.markCompleted);
 
+  // If user is submitting digital answers and sheet had 600s used from a prior unfinished run, reset voice budget
+  const prevVoiceUsed = Number(prevResult.voiceSecondsUsed || 0);
+  const voiceSecondsUsed =
+    !nowCompleted && prevVoiceUsed >= 540 ? 0 : prevVoiceUsed;
+
   const resultPayload = {
     ...prevResult,
+    voiceSecondsUsed,
     ...(input.answers ? { answers: input.answers } : {}),
     ...(input.score !== undefined ? { digitalScore: input.score } : {}),
     ...(input.total !== undefined ? { digitalTotal: input.total } : {}),
     aiShared: Boolean(input.aiShared ?? prevResult.aiShared),
     ...(nowCompleted
-      ? { completedAt: (prevResult.completedAt as string) || new Date().toISOString() }
+      ? {
+          completedAt:
+            (prevResult.completedAt as string) || new Date().toISOString(),
+        }
       : {}),
   };
 
