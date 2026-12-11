@@ -30,7 +30,14 @@ import type {
   SheetQuestionV2,
 } from "@/lib/schema/sheet-generation";
 
-export type ActiveSlideTab = "PAGE_1" | "PAGE_2" | "SUBMIT";
+export type ActiveSlideTab = "PAGE_1" | "PAGE_2" | "WHITEBOARD" | "SUBMIT";
+
+export interface WhiteboardCoachCardData {
+  targetPhrase: string;
+  pronunciationTip?: string;
+  meaning?: string;
+  emoji?: string;
+}
 
 export interface TwoChoiceHintCardData {
   questionId: string;
@@ -112,8 +119,17 @@ interface SheetContextValue {
   reviewSteps: GuidedReviewStep[];
   currentReviewStepIdx: number;
   activeReviewStep: GuidedReviewStep | null;
+  selectReviewStep: (idx: number) => void;
   acknowledgeAndAdvanceStep: () => Promise<void>;
   finishAiSessionOnTimeUp: (elapsedSec: number) => Promise<void>;
+
+  // Live Whiteboard sync states
+  isAiSessionLive: boolean;
+  setIsAiSessionLive: (live: boolean) => void;
+  isStepSolved: boolean;
+  setIsStepSolved: (solved: boolean) => void;
+  whiteboardCoachCard: WhiteboardCoachCardData | null;
+  setWhiteboardCoachCard: (card: WhiteboardCoachCardData | null) => void;
 
   isSharedWithAi: boolean;
   isSharingAi: boolean;
@@ -185,30 +201,30 @@ function buildEndingMemoryTrick(
   if (pLow.startsWith("nous")) {
     return {
       endingTip: `With "Nous" (we), French verbs almost always end in "-ons" → ${c}.`,
-      coachSpeech: `Quick ending rule: with "Nous", look for the O-N-S ending—"${full}". Tap Got It below to move on!`,
+      coachSpeech: `Quick ending rule: with "Nous", look for the O-N-S ending: "${full}". Tap Got It below to move on!`,
     };
   }
   if (pLow.startsWith("vous")) {
     return {
       endingTip: `With "Vous" (you), match the "-ez" or "-êtes" ending → ${c}.`,
-      coachSpeech: `With "Vous", we use "${c}"—so the sentence is "${full}". Tap Got It below to continue!`,
+      coachSpeech: `With "Vous", we use "${c}", so the sentence is "${full}". Tap Got It below to continue!`,
     };
   }
   if (pLow.startsWith("tu")) {
     return {
       endingTip: `With "Tu" (you), French verbs end in a silent "-s" → ${c}.`,
-      coachSpeech: `Memory trick for "Tu": it always takes a silent S at the end—"${full}". Tap Got It below!`,
+      coachSpeech: `Memory trick for "Tu": it always takes a silent S at the end: "${full}". Tap Got It below!`,
     };
   }
   if (pLow.startsWith("ils") || pLow.startsWith("elles")) {
     return {
       endingTip: `With "Ils / Elles" (they), use the "-ont" nasal ending → ${c}.`,
-      coachSpeech: `For plural "Ils" or "Elles", use the O-N-T ending—"${full}". Tap Got It below!`,
+      coachSpeech: `For plural "Ils" or "Elles", use the O-N-T ending: "${full}". Tap Got It below!`,
     };
   }
   return {
     endingTip: hint || `Match the subject pronoun to "${c}" → ${full}.`,
-    coachSpeech: `Here the subject takes "${c}"—"${full}". Tap Got It below to continue!`,
+    coachSpeech: `Here the subject takes "${c}": "${full}". Tap Got It below to continue!`,
   };
 }
 
@@ -371,6 +387,12 @@ export function SheetProvider({
   const [reviewSteps, setReviewSteps] = useState<GuidedReviewStep[]>([]);
   const [currentReviewStepIdx, setCurrentReviewStepIdx] = useState<number>(0);
 
+  // Live Whiteboard states
+  const [isAiSessionLive, setIsAiSessionLive] = useState<boolean>(false);
+  const [isStepSolved, setIsStepSolved] = useState<boolean>(false);
+  const [whiteboardCoachCard, setWhiteboardCoachCard] =
+    useState<WhiteboardCoachCardData | null>(null);
+
   const [tryModalTarget, setTryModalTarget] = useState<TryModalTarget | null>(
     null,
   );
@@ -451,12 +473,23 @@ export function SheetProvider({
         .filter((q): q is SheetQuestionV2 & SheetQuestionItem => Boolean(q))
         .forEach((q, idx) => {
           const correct = (q.correctAnswer || "").trim();
+          const distractor =
+            q.distractorOption ||
+            (correct.toLowerCase() === "suis" ? "sont" : "suis");
           const full =
             q.fullAnswerSentence || q.prompt.replace(/_{2,}/, correct);
+          const subjectWord =
+            (q.prompt || "").split(/_{2,}/)[0]?.trim() || "this subject";
           const targetVerb =
             tables[idx]?.verb?.toUpperCase() ||
             sheet.targets?.[idx]?.toUpperCase() ||
             `VERB ${idx + 1}`;
+          const { endingTip } = buildEndingMemoryTrick(
+            q.prompt,
+            correct,
+            q.hint,
+          );
+
           steps.push({
             id: `practice-${q.id}-${idx}`,
             stepType: "PRACTICE_VERB",
@@ -467,13 +500,13 @@ export function SheetProvider({
             sectionTitle: q.sectionTitle || targetVerb,
             prompt: q.prompt,
             correctAnswer: correct,
-            distractorOption:
-              q.distractorOption ||
-              (correct.toLowerCase() === "suis" ? "ai" : "suis"),
+            distractorOption: distractor,
             fullSentence: full,
             translation: q.translation || "",
-            endingTip: `Practice ${targetVerb}: "${full}" (${q.translation || ""})`,
-            coachSpeech: `Now let's practice ${targetVerb}: "${full}". Tap or say "${correct}" below to lock it in!`,
+            endingTip,
+            coachSpeech: `Let's practice ${targetVerb}! To say "${
+              q.translation || full
+            }", which form goes with "${subjectWord}": "${correct}" or "${distractor}"?`,
           });
         });
 
@@ -492,6 +525,20 @@ export function SheetProvider({
   const activeReviewStep = isAiReviewFinished
     ? null
     : reviewSteps[currentReviewStepIdx] || null;
+
+  const selectReviewStep = useCallback(
+    (idx: number) => {
+      if (idx < 0 || idx >= reviewSteps.length) return;
+      setCurrentReviewStepIdx(idx);
+      setIsStepSolved(false);
+      const step = reviewSteps[idx];
+      if (step) {
+        setFocusedQuestionId(step.questionId);
+        if (step.rowId) setHighlightedRowId(step.rowId);
+      }
+    },
+    [reviewSteps],
+  );
 
   const playS3KeyOrFallback = useCallback(
     async (s3Key: string | undefined, fallbackText: string, speed = 0.95) => {
@@ -573,12 +620,12 @@ export function SheetProvider({
   }, []);
 
   const highlightRowFromAgent = useCallback((rowId: string) => {
-    setActiveTab("PAGE_1");
+    setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_1"));
     setHighlightedRowId(rowId);
   }, []);
 
   const focusQuestionFromAgent = useCallback((questionId: string) => {
-    setActiveTab("PAGE_2");
+    setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
     setFocusedQuestionId(questionId);
   }, []);
 
@@ -618,12 +665,13 @@ export function SheetProvider({
       [step.questionId]: step.correctAnswer,
     };
     setAnswers(updatedAnswers);
+    setIsStepSolved(false);
 
     const nextIdx = currentReviewStepIdx + 1;
     if (nextIdx < reviewSteps.length) {
       const nextStep = reviewSteps[nextIdx];
       setCurrentReviewStepIdx(nextIdx);
-      setActiveTab("PAGE_2");
+      setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
       setFocusedQuestionId(nextStep.questionId);
       if (nextStep.rowId) setHighlightedRowId(nextStep.rowId);
 
@@ -633,6 +681,7 @@ export function SheetProvider({
           action: "SPEAK_STEP",
           questionId: nextStep.questionId,
           coachSpeech: nextStep.coachSpeech,
+          translation: nextStep.translation,
         },
       });
     } else {
@@ -651,6 +700,7 @@ export function SheetProvider({
 
   const finishAiSessionOnTimeUp = useCallback(
     async (elapsedSec: number) => {
+      setIsAiSessionLive(false);
       const nextUsed = Math.min(
         MAX_VOICE_SECONDS,
         usedVoiceSeconds + elapsedSec,
@@ -700,6 +750,7 @@ export function SheetProvider({
       setUsedVoiceSeconds(0);
       setIsAiReviewFinished(false);
       setCurrentReviewStepIdx(0);
+      setIsStepSolved(false);
       if (typeof data.spriteEnergy === "number") {
         setSpriteEnergy(data.spriteEnergy);
       } else {
@@ -829,6 +880,7 @@ export function SheetProvider({
         setFocusedQuestionId(queue[0].questionId);
       }
       setIsSharedWithAi(true);
+      setActiveTab("WHITEBOARD");
       playSfx("spark");
     } catch (err: any) {
       toast.error(err?.message || "Failed to analyze answers");
@@ -927,8 +979,15 @@ export function SheetProvider({
       reviewSteps,
       currentReviewStepIdx,
       activeReviewStep,
+      selectReviewStep,
       acknowledgeAndAdvanceStep,
       finishAiSessionOnTimeUp,
+      isAiSessionLive,
+      setIsAiSessionLive,
+      isStepSolved,
+      setIsStepSolved,
+      whiteboardCoachCard,
+      setWhiteboardCoachCard,
       isSharedWithAi,
       isSharingAi,
       isSubmitting,
@@ -982,8 +1041,12 @@ export function SheetProvider({
       reviewSteps,
       currentReviewStepIdx,
       activeReviewStep,
+      selectReviewStep,
       acknowledgeAndAdvanceStep,
       finishAiSessionOnTimeUp,
+      isAiSessionLive,
+      isStepSolved,
+      whiteboardCoachCard,
       isSharedWithAi,
       isSharingAi,
       isSubmitting,

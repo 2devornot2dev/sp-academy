@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Flame,
   Printer,
+  Sparkles,
   Volume2,
 } from "lucide-react";
 import type { UserSheet } from "@/app/actions/spoon-sheet-actions";
@@ -20,6 +21,7 @@ import { SheetSubmitPanel } from "./sheet-submit-panel";
 import { VerbSheetRenderer } from "./verb-sheet-renderer";
 import { VerbPronunciationModal } from "./verb-pronunciation-modal";
 import { SheetAiSidebar } from "./sheet-ai-sidebar";
+import { SheetAiWhiteboard } from "./sheet-ai-whiteboard";
 
 export function SingleSheetPage({ sheet }: { sheet: UserSheet }) {
   if (!sheet) {
@@ -75,6 +77,7 @@ function SheetEngineShell() {
     isSharingAi,
     isSubmitting,
     isCompleted,
+    isAiSessionLive,
     checkAnswersAndUnlockAi,
     submitPhotoAndGrade,
     tryModalTarget,
@@ -122,7 +125,7 @@ function SheetEngineShell() {
               </div>
             </div>
 
-            {/* Center: Strictly Page-by-Page Tabs */}
+            {/* Center: Strictly Page-by-Page Tabs + Dedicated AI Whiteboard */}
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -143,6 +146,23 @@ function SheetEngineShell() {
                   {tab.label}
                 </button>
               ))}
+
+              {/* Dedicated Page 3: AI Whiteboard Tab */}
+              <button
+                type="button"
+                onClick={() => setActiveTab("WHITEBOARD")}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
+                  activeTab === "WHITEBOARD"
+                    ? "border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 text-white shadow-xs"
+                    : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>AI Whiteboard</span>
+                {isAiSessionLive && (
+                  <span className="ml-0.5 h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                )}
+              </button>
 
               <button
                 type="button"
@@ -198,10 +218,12 @@ function SheetEngineShell() {
             </div>
           </header>
 
-          {/* 2. MAIN FLEX-1 SPLIT: Pluggable Sheet Left + AI Sidebar Right */}
+          {/* 2. MAIN FLEX-1 SPLIT: Pluggable Sheet/Whiteboard Left + AI Sidebar Right */}
           <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
             <div className="min-h-0 flex-1 overflow-y-auto rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm">
-              {activeTab === "SUBMIT" ? (
+              {activeTab === "WHITEBOARD" ? (
+                <SheetAiWhiteboard />
+              ) : activeTab === "SUBMIT" ? (
                 <div className="p-5 sm:p-7">
                   <SheetSubmitPanel
                     uploadedFiles={uploadedFiles}
