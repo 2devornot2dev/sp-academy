@@ -95,25 +95,31 @@ export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
 export async function getSheet(sheetId: string) {
   const sessionUser = await requireUser();
 
-  const sheet = await prisma.spoonSheet.findUnique({
-    where: { id: sheetId },
-    include: {
-      results: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              firstName: true,
-              image: true,
-              avatarUrl: true,
-              username: true,
-              displayUsername: true,
+  const [sheet, spriteProfile] = await Promise.all([
+    prisma.spoonSheet.findUnique({
+      where: { id: sheetId },
+      include: {
+        results: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                firstName: true,
+                image: true,
+                avatarUrl: true,
+                username: true,
+                displayUsername: true,
+              },
             },
           },
         },
       },
-    },
-  });
+    }),
+    prisma.spriteProfile.findUnique({
+      where: { userId: sessionUser.id },
+      select: { energy: true },
+    }),
+  ]);
 
   if (!sheet) return null;
 
@@ -124,14 +130,22 @@ export async function getSheet(sheetId: string) {
   const userResult =
     sheet.results.find((r) => r.userId === sessionUser.id) ?? null;
 
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const resObj = (userResult?.result ?? {}) as Record<string, any>;
+  const voiceSecondsUsedToday =
+    resObj.voiceBudgetDate === todayKey
+      ? Math.max(0, Number(resObj.voiceSecondsUsed || 0))
+      : 0;
+
   return {
     ...sheet,
     pageUrls,
     currentUserId: sessionUser.id,
     userResult,
+    spriteEnergy: spriteProfile?.energy ?? 0,
+    voiceSecondsUsedToday,
   };
 }
-
 export type UserSheet = Awaited<ReturnType<typeof getSheet>>;
 
 export async function completeSpoonSheet(input: {

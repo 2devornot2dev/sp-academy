@@ -81,7 +81,7 @@ interface TryModalTarget {
   tense: string;
 }
 
-const MAX_VOICE_SECONDS = 600; // Hard 10-minute cap per sheet
+const MAX_VOICE_SECONDS = 600; // Hard 10-minute cap per sheet session
 
 interface SheetContextValue {
   sheet: NonNullable<UserSheet>;
@@ -123,6 +123,10 @@ interface SheetContextValue {
   isAiTimeExhausted: boolean;
   isAiReviewFinished: boolean;
   remainingVoiceSeconds: number;
+
+  spriteEnergy: number;
+  isRecharging: boolean;
+  rechargeWithEnergy: () => Promise<void>;
 
   highlightedRowId: string | null;
   setHighlightedRowId: (id: string | null) => void;
@@ -291,14 +295,25 @@ export function SheetProvider({
     gradedItems?: GradedSheetItem[];
     aiShared?: boolean;
     voiceSecondsUsed?: number;
+    voiceBudgetDate?: string;
     aiReviewFinished?: boolean;
   };
 
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const initialUsedToday =
+    typeof (sheet as any).voiceSecondsUsedToday === "number"
+      ? Number((sheet as any).voiceSecondsUsedToday)
+      : existingResultData.voiceBudgetDate === todayKey
+        ? Math.max(0, Number(existingResultData.voiceSecondsUsed || 0))
+        : 0;
+
+  const [spriteEnergy, setSpriteEnergy] = useState<number>(
+    Number((sheet as any).spriteEnergy ?? 0),
+  );
+  const [isRecharging, setIsRecharging] = useState<boolean>(false);
+
   const [usedVoiceSeconds, setUsedVoiceSeconds] = useState<number>(
-    Math.min(
-      MAX_VOICE_SECONDS,
-      Math.max(0, Number(existingResultData.voiceSecondsUsed || 0)),
-    ),
+    Math.min(MAX_VOICE_SECONDS, initialUsedToday),
   );
 
   const remainingVoiceSeconds = Math.max(
@@ -307,7 +322,6 @@ export function SheetProvider({
   );
   const isAiTimeExhausted = remainingVoiceSeconds < 10;
 
-  // Normalize saved answers so accent-only differences (like "etes" for "êtes") display with the clean canonical accent
   const normalizedInitialAnswers = useMemo(() => {
     const raw = existingResultData.answers || {};
     const out: Record<string, string> = { ...raw };
@@ -316,7 +330,7 @@ export function SheetProvider({
       const corr = (q.correctAnswer || "").trim();
       if (
         val &&
-         (foldAccents(val) === foldAccents(corr) ||
+        (foldAccents(val) === foldAccents(corr) ||
           isAiTimeExhausted ||
           existingResultData.aiReviewFinished)
       ) {
@@ -394,7 +408,6 @@ export function SheetProvider({
     (currentAnswers: Record<string, string>): GuidedReviewStep[] => {
       const steps: GuidedReviewStep[] = [];
 
-      // 1. Add MISTAKE_ENDING step ONLY for real wrong answers (using foldAccents so "etes" = "êtes" is right!)
       questions.forEach((q) => {
         const typed = (currentAnswers[q.id] || "").trim();
         const correct = (q.correctAnswer || "").trim();
@@ -428,7 +441,6 @@ export function SheetProvider({
         }
       });
 
-      // 2. Add 1 AVOIR practice step + 1 ÊTRE practice step
       const section1Q =
         questions.find((q) => (q.tableId || "t1") === "t1") || questions[0];
       const section2Q =
@@ -570,7 +582,6 @@ export function SheetProvider({
     setFocusedQuestionId(questionId);
   }, []);
 
-  // Resolves all answers on the sheet to their clean canonical form and marks the sheet COMPLETED
   const finalizeSheetCompletion = useCallback(
     async (currentAns: Record<string, string>) => {
       const perfected: Record<string, string> = { ...currentAns };
@@ -638,7 +649,6 @@ export function SheetProvider({
     finalizeSheetCompletion,
   ]);
 
-  // Called when the 10-minute timer runs out OR user ends the AI session
   const finishAiSessionOnTimeUp = useCallback(
     async (elapsedSec: number) => {
       const nextUsed = Math.min(
@@ -659,7 +669,6 @@ export function SheetProvider({
         });
       } catch {}
 
-      // If the 10-minute timer is up, the user is DONE with the AI Helper — finalize the sheet!
       if (MAX_VOICE_SECONDS - nextUsed < 10) {
         await finalizeSheetCompletion(answers);
         toast.success("10-Minute AI Session Complete! 🎉", {
@@ -670,6 +679,45 @@ export function SheetProvider({
     },
     [usedVoiceSeconds, sheet.id, finalizeSheetCompletion, answers],
   );
+
+  const rechargeWithEnergy = useCallback(async () => {
+    if (isRecharging) return;
+    setIsRecharging(true);
+    try {
+      const res = await fetch("/api/livekit/sheets-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheetId: sheet.id,
+          action: "RECHARGE",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Could not recharge AI session");
+      }
+
+      setUsedVoiceSeconds(0);
+      setIsAiReviewFinished(false);
+      setCurrentReviewStepIdx(0);
+      if (typeof data.spriteEnergy === "number") {
+        setSpriteEnergy(data.spriteEnergy);
+      } else {
+        setSpriteEnergy((prev) => Math.max(0, prev - 1));
+      }
+
+      const freshQueue = buildGuidedQueue(answers);
+      setReviewSteps(freshQueue);
+      playSfx("spark");
+      toast.success("Recharged +10m AI Session! ⚡", {
+        description: "1 Sprite Energy used. Ready to review with Vox!",
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to recharge session");
+    } finally {
+      setIsRecharging(false);
+    }
+  }, [isRecharging, sheet.id, buildGuidedQueue, answers]);
 
   const openTryModal = useCallback(
     (row: VerbRow, verb: string, tense: string) => {
@@ -740,7 +788,6 @@ export function SheetProvider({
         `Checking Section 2 (${sheet.targets?.[1] || "Verb 2"}) agreement...`,
       ]);
 
-      // Normalize accent-matching answers (e.g. "etes" -> "êtes") so they turn green immediately!
       const normalizedAnswers = { ...answers };
       questions.forEach((q) => {
         const val = (normalizedAnswers[q.id] || "").trim();
@@ -890,6 +937,9 @@ export function SheetProvider({
       isAiTimeExhausted,
       isAiReviewFinished,
       remainingVoiceSeconds,
+      spriteEnergy,
+      isRecharging,
+      rechargeWithEnergy,
       highlightedRowId,
       setHighlightedRowId,
       highlightRowFromAgent,
@@ -942,6 +992,9 @@ export function SheetProvider({
       isAiTimeExhausted,
       isAiReviewFinished,
       remainingVoiceSeconds,
+      spriteEnergy,
+      isRecharging,
+      rechargeWithEnergy,
       highlightedRowId,
       highlightRowFromAgent,
       focusedQuestionId,

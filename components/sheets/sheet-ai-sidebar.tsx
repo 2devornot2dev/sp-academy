@@ -89,15 +89,17 @@ function ConnectedOneOnOneStage({
     onDisconnect(elapsed);
   }, [onDisconnect]);
 
-  // Auto-disconnect cleanly as soon as the user finishes the last guided step!
   useEffect(() => {
-    if (!activeReviewStep && currentReviewStepIdx >= reviewSteps.length && reviewSteps.length > 0) {
+    if (
+      !activeReviewStep &&
+      currentReviewStepIdx >= reviewSteps.length &&
+      reviewSteps.length > 0
+    ) {
       const t = setTimeout(() => finishCall(), 800);
       return () => clearTimeout(t);
     }
   }, [activeReviewStep, currentReviewStepIdx, reviewSteps.length, finishCall]);
 
-  // Focus active step on the left sheet & have Vox speak the step's ending tip
   useEffect(() => {
     setPracticePicked(null);
     if (!activeReviewStep) return;
@@ -191,7 +193,7 @@ function ConnectedOneOnOneStage({
         </div>
       </div>
 
-      {/* 2. TOP/MIDDLE: 1-ON-1 AI SPRITE STAGE (Vox Portrait + Vox's Ending Explanation) */}
+      {/* 2. TOP/MIDDLE: 1-ON-1 AI SPRITE STAGE */}
       <div className="my-auto flex flex-col items-center py-3 text-center">
         <div className="relative mb-3">
           <div
@@ -350,6 +352,9 @@ export function SheetAiSidebar() {
     isAiTimeExhausted,
     isAiReviewFinished,
     remainingVoiceSeconds,
+    spriteEnergy,
+    isRecharging,
+    rechargeWithEnergy,
     checkAnswersAndUnlockAi,
     finishAiSessionOnTimeUp,
     activeChoiceHint,
@@ -491,7 +496,7 @@ export function SheetAiSidebar() {
                 </div>
               </div>
             ) : isDoneWithAiHelper ? (
-              /* AI HELPER SESSION COMPLETE (Either finished steps OR 10m limit reached) */
+              /* AI HELPER SESSION COMPLETE (10m limit reached or steps finished) */
               <div className="space-y-3 rounded-2xl border-2 border-b-4 border-emerald-300 bg-emerald-50/80 p-5 text-center">
                 <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
                 <div>
@@ -589,17 +594,51 @@ export function SheetAiSidebar() {
             )}
           </div>
 
-          {/* Bottom Action Button */}
+          {/* Bottom Action Dock */}
           <div className="space-y-2 border-t border-slate-200 pt-4">
             {isDoneWithAiHelper ? (
-              <button
-                type="button"
-                onClick={() => setActiveTab("SUBMIT")}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-300 bg-white px-4 py-3.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-50"
-              >
-                <Camera className="h-4 w-4 text-emerald-600" />
-                <span>Upload Paper Photo (Optional)</span>
-              </button>
+              <div className="space-y-2">
+                {spriteEnergy > 0 ? (
+                  <button
+                    type="button"
+                    disabled={isRecharging}
+                    onClick={() => void rechargeWithEnergy()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 py-3 text-xs sm:text-sm font-black text-slate-950 shadow-md transition hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:opacity-50"
+                  >
+                    {isRecharging ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Zap className="h-4 w-4 fill-current" />
+                    )}
+                    <span>
+                      {isRecharging
+                        ? "Recharging..."
+                        : `New 10m Session (1 ⚡ • ${spriteEnergy} left)`}
+                    </span>
+                  </button>
+                ) : (
+                  <a
+                    href="/conversation"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-indigo-800 bg-gradient-to-b from-indigo-500 to-purple-600 px-4 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105"
+                  >
+                    <Zap className="h-4 w-4 text-amber-300" />
+                    <span>0 ⚡ Left • Do 1 AI Chat to Refill 3 ⚡</span>
+                  </a>
+                )}
+
+                <p className="text-center text-[11px] font-bold text-slate-400">
+                  Free 10m allowance also resets automatically tomorrow.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("SUBMIT")}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-700 transition hover:bg-slate-50"
+                >
+                  <Camera className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Upload Paper Photo (Optional)</span>
+                </button>
+              </div>
             ) : isAiUnlocked ? (
               <button
                 type="button"

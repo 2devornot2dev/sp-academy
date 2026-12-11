@@ -9,7 +9,11 @@ import { requireUser } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { toLanguageCode } from "@/lib/languages";
 
-const MAX_SHEET_VOICE_SECONDS = 600; // 10 minutes per sheet
+const MAX_SHEET_VOICE_SECONDS = 600; // 10 minutes per day per sheet
+
+function getTodayDateKey(): string {
+  return new Date().toISOString().slice(0, 10); // e.g. "2026-12-11"
+}
 
 export async function POST(req: Request) {
   try {
@@ -17,7 +21,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const {
       sheetId,
-      action = "TOKEN", // "TOKEN" | "LOG_USAGE"
+      action = "TOKEN", // "TOKEN" | "LOG_USAGE" | "RECHARGE"
       elapsedSeconds = 0,
       nativeVoiceId,
       targetVoiceId,
@@ -25,13 +29,11 @@ export async function POST(req: Request) {
     } = body;
 
     if (!sheetId) {
-      return NextResponse.json(
-        { error: "Missing sheetId" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "Missing sheetId" }, { status: 400 });
     }
 
-    // 1. Check / record used voice seconds in SheetResult.result.voiceSecondsUsed
+    const todayKey = getTodayDateKey();
+
     const existingResult = await prisma.sheetResult.findUnique({
       where: { userId_sheetId: { userId: user.id, sheetId } },
     });
@@ -43,22 +45,100 @@ export async function POST(req: Request) {
         ? (existingResult.result as Record<string, any>)
         : {};
 
-    const usedSeconds = Math.max(0, Number(prevJson.voiceSecondsUsed || 0));
+    // AUTO NEXT-DAY RESET: if last voice usage wasn't today, start fresh at 0 used!
+    const isSameDay = prevJson.voiceBudgetDate === todayKey;
+    const usedSeconds = isSameDay
+      ? Math.max(0, Number(prevJson.voiceSecondsUsed || 0))
+      : 0;
 
-    // Action: Log elapsed seconds when user leaves/ends the voice session
+    // ----------------------------------------------------------------------
+    // ACTION 1: RECHARGE (+10m using 1 Sprite Energy ⚡)
+    // ----------------------------------------------------------------------
+    if (action === "RECHARGE") {
+      const spriteProfile = await prisma.spriteProfile.findUnique({
+        where: { userId: user.id },
+        select: { id: true, energy: true },
+      });
+
+      const currentEnergy = spriteProfile?.energy ?? 0;
+      if (currentEnergy < 1) {
+        return NextResponse.json(
+          {
+            error:
+              "Out of Sprite Energy! Complete a quick 3-Min AI Chat to refill 3 ⚡.",
+            energy: 0,
+          },
+          { status: 403 },
+        );
+      }
+
+      const nextEnergy = Math.max(0, currentEnergy - 1);
+
+      await prisma.$transaction([
+        prisma.spriteProfile.update({
+          where: { userId: user.id },
+          data: { energy: { decrement: 1 } },
+        }),
+        prisma.sheetResult.upsert({
+          where: { userId_sheetId: { userId: user.id, sheetId } },
+          update: {
+            result: {
+              ...prevJson,
+              voiceSecondsUsed: 0,
+              voiceBudgetDate: todayKey,
+              aiReviewFinished: false,
+            },
+          },
+          create: {
+            userId: user.id,
+            sheetId,
+            isCompleted: false,
+            photoVerified: false,
+            result: {
+              voiceSecondsUsed: 0,
+              voiceBudgetDate: todayKey,
+              aiReviewFinished: false,
+            },
+          },
+        }),
+      ]);
+
+      return NextResponse.json({
+        ok: true,
+        remainingSeconds: MAX_SHEET_VOICE_SECONDS,
+        voiceSecondsUsed: 0,
+        spriteEnergy: nextEnergy,
+      });
+    }
+
+    // ----------------------------------------------------------------------
+    // ACTION 2: LOG_USAGE (Record elapsed seconds on disconnect)
+    // ----------------------------------------------------------------------
     if (action === "LOG_USAGE") {
-      const addSec = Math.max(0, Math.min(600, Math.round(Number(elapsedSeconds) || 0)));
+      const addSec = Math.max(
+        0,
+        Math.min(600, Math.round(Number(elapsedSeconds) || 0)),
+      );
       const nextUsed = Math.min(MAX_SHEET_VOICE_SECONDS, usedSeconds + addSec);
 
       await prisma.sheetResult.upsert({
         where: { userId_sheetId: { userId: user.id, sheetId } },
         update: {
-          result: { ...prevJson, voiceSecondsUsed: nextUsed },
+          result: {
+            ...prevJson,
+            voiceSecondsUsed: nextUsed,
+            voiceBudgetDate: todayKey,
+          },
         },
         create: {
           userId: user.id,
           sheetId,
-          result: { voiceSecondsUsed: nextUsed },
+          isCompleted: false,
+          photoVerified: false,
+          result: {
+            voiceSecondsUsed: nextUsed,
+            voiceBudgetDate: todayKey,
+          },
         },
       });
 
@@ -69,12 +149,15 @@ export async function POST(req: Request) {
       });
     }
 
-    // Action: Mint LiveKit token if remaining time > 10s
+    // ----------------------------------------------------------------------
+    // ACTION 3: TOKEN (Mint LiveKit JWT if remaining time >= 10s)
+    // ----------------------------------------------------------------------
     const remainingSeconds = Math.max(0, MAX_SHEET_VOICE_SECONDS - usedSeconds);
     if (remainingSeconds < 10) {
       return NextResponse.json(
         {
-          error: "You have used your 10-minute live tutor budget for this sheet.",
+          error:
+            "You've used today's 10-minute AI Coach session for this sheet. Use 1 ⚡ Sprite Energy to recharge +10m or come back tomorrow!",
           remainingSeconds: 0,
         },
         { status: 403 },
@@ -114,36 +197,56 @@ export async function POST(req: Request) {
     const targetLangCode = toLanguageCode(sheet.targetLanguage || "French");
 
     const contentObj = (sheet.content ?? {}) as Record<string, any>;
-    const pages = Array.isArray(contentObj.pages) ? contentObj.pages : [];
-    const page1Body =
-      pages.find((p: any) => p.pageNumber === 1)?.klingBody ||
-      pages[0]?.klingBody ||
-      "";
+    const rawTables = Array.isArray(contentObj.tables) ? contentObj.tables : [];
     const rawQuestions = Array.isArray(contentObj.questions)
       ? contentObj.questions
       : [];
     const agentContext = contentObj.agentContext || {};
 
-    // Compact sheetContext so JWT stays lean and fast
     const sheetContext = {
       sheetId: sheet.id,
       title: sheet.title,
       type: sheet.type,
       targets: sheet.targets,
-      referenceBody: String(page1Body).slice(0, 1800),
+      tables: rawTables.slice(0, 2).map((t: any) => ({
+        id: t.id,
+        verb: t.verb,
+        meaning: t.meaning,
+        tense: t.tense,
+        rows: Array.isArray(t.rows)
+          ? t.rows.slice(0, 8).map((r: any) => ({
+              id: r.id,
+              subject: r.subject,
+              conjugation: r.conjugation,
+              translation: r.translation,
+              pronunciationTip: r.pronunciationTip || "",
+            }))
+          : [],
+      })),
       openingGreeting: agentContext.openingGreeting || "",
       coachingNotes: Array.isArray(agentContext.coachingNotes)
         ? agentContext.coachingNotes.slice(0, 4)
         : [],
       questions: rawQuestions.slice(0, 16).map((q: any) => ({
+        id: q.id,
         sectionTitle: q.sectionTitle || "",
+        tableId: q.tableId || "",
+        rowId: q.rowId || "",
         number: q.number,
         prompt: q.prompt || "",
         translation: q.translation || "",
         correctAnswer: q.correctAnswer || "",
+        distractorOption: q.distractorOption || "",
         fullAnswerSentence: q.fullAnswerSentence || "",
         hint: q.hint || "",
       })),
+      gradedItems: Array.isArray(prevJson.gradedItems)
+        ? prevJson.gradedItems
+        : [],
+      digitalAnswers:
+        prevJson.answers && typeof prevJson.answers === "object"
+          ? prevJson.answers
+          : {},
     };
 
     const roomName = `sheet-${user.id}-${sheet.id}-${Date.now()}`;
