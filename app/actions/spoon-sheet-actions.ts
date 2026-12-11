@@ -65,12 +65,16 @@ export async function getAllSheets() {
         equals: targetLanguage,
         mode: "insensitive",
       },
+      type: {
+        in: ["VERBS", "BOOK"],
+      },
     },
-    orderBy: {
-      createdAt: "asc", // Step 1 -> Step 2 -> Step 3 chronological path order
-    },
+    orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
     include: {
+      verbMeta: true,
+      bookMeta: true,
       results: {
+        where: { userId: sessionUser.id },
         include: {
           user: {
             select: {
@@ -87,7 +91,7 @@ export async function getAllSheets() {
     },
   });
 
-  // Resolve presigned cover image URLs (from verbIntros / verbImages / pageKeys) for the card headers
+  // Resolve presigned cover image URLs for the Primary Hero Card
   const enriched = await Promise.all(
     sheets.map(async (sheet) => {
       const contentObj = (sheet.content ?? {}) as {
@@ -95,8 +99,8 @@ export async function getAllSheets() {
         verbImages?: Record<string, string>;
       };
 
-      const rawImageKeys: string[] = [];
-      if (Array.isArray(contentObj.verbIntros)) {
+      const rawImageKeys: string[] = [...(sheet.coverImageKeys || [])];
+      if (rawImageKeys.length === 0 && Array.isArray(contentObj.verbIntros)) {
         for (const intro of contentObj.verbIntros) {
           if (intro?.imageKey) rawImageKeys.push(intro.imageKey);
         }
@@ -116,7 +120,9 @@ export async function getAllSheets() {
 
       const coverImages = (
         await Promise.all(
-          Array.from(new Set(rawImageKeys)).slice(0, 2).map((k) => resolveS3Key(k)),
+          Array.from(new Set(rawImageKeys))
+            .slice(0, 2)
+            .map((k) => resolveS3Key(k)),
         )
       ).filter((u): u is string => Boolean(u));
 
@@ -139,6 +145,8 @@ export async function getSheet(sheetId: string) {
     prisma.spoonSheet.findUnique({
       where: { id: sheetId },
       include: {
+        verbMeta: true,
+        bookMeta: true,
         results: {
           include: {
             user: {
@@ -206,7 +214,13 @@ export async function completeSpoonSheet(input: {
         sheetId: input.sheetId,
       },
     },
-    select: { isCompleted: true, photoVerified: true, result: true },
+    select: {
+      isCompleted: true,
+      photoVerified: true,
+      drillsCompleted: true,
+      aiReviewCompleted: true,
+      result: true,
+    },
   });
 
   const prevResult =
@@ -215,8 +229,15 @@ export async function completeSpoonSheet(input: {
       : {};
 
   const nowCompleted = Boolean(existing?.isCompleted || input.markCompleted);
+  const nowDrillsCompleted = Boolean(
+    existing?.drillsCompleted ||
+      (input.answers && Object.keys(input.answers).length > 0) ||
+      input.score !== undefined,
+  );
+  const nowAiReviewCompleted = Boolean(
+    existing?.aiReviewCompleted || input.markCompleted || prevResult.aiReviewFinished,
+  );
 
-  // If user is submitting digital answers and sheet had 600s used from a prior unfinished run, reset voice budget
   const prevVoiceUsed = Number(prevResult.voiceSecondsUsed || 0);
   const voiceSecondsUsed =
     !nowCompleted && prevVoiceUsed >= 540 ? 0 : prevVoiceUsed;
@@ -245,12 +266,16 @@ export async function completeSpoonSheet(input: {
     },
     update: {
       isCompleted: nowCompleted,
+      drillsCompleted: nowDrillsCompleted,
+      aiReviewCompleted: nowAiReviewCompleted,
       result: resultPayload,
     },
     create: {
       userId: sessionUser.id,
       sheetId: input.sheetId,
       isCompleted: nowCompleted,
+      drillsCompleted: nowDrillsCompleted,
+      aiReviewCompleted: nowAiReviewCompleted,
       photoVerified: false,
       result: resultPayload,
     },

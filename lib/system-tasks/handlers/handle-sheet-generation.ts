@@ -1,9 +1,51 @@
 // lib/system-tasks/handlers/handle-sheet-generation.ts
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { Prisma, SystemTask } from "@prisma/client";
+import { Prisma, SheetType, SystemTask, VerbCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SheetGenerationWebhookPayloadSchema } from "@/lib/schema/sheet-generation";
+
+const VALID_VERB_CATEGORIES = new Set<string>([
+  "CORE",
+  "MOTION",
+  "ACTION",
+  "INTENT",
+  "SOCIAL",
+  "MIND",
+  "SENSES",
+]);
+
+function resolveVerbCategory(
+  rawCat?: unknown,
+  targets?: string[],
+): VerbCategory {
+  const upper = String(rawCat || "")
+    .trim()
+    .toUpperCase();
+  if (VALID_VERB_CATEGORIES.has(upper)) {
+    return upper as VerbCategory;
+  }
+  const t = (targets || []).map((v) => v.toLowerCase());
+  if (t.some((v) => ["avoir", "être", "etre", "ser", "estar", "haber"].includes(v))) {
+    return VerbCategory.CORE;
+  }
+  if (t.some((v) => ["aller", "venir", "partir", "sortir", "ir"].includes(v))) {
+    return VerbCategory.MOTION;
+  }
+  if (t.some((v) => ["pouvoir", "vouloir", "devoir", "poder", "querer"].includes(v))) {
+    return VerbCategory.INTENT;
+  }
+  if (t.some((v) => ["parler", "dire", "demander", "aimer", "donner"].includes(v))) {
+    return VerbCategory.SOCIAL;
+  }
+  if (t.some((v) => ["savoir", "connaître", "penser", "croire", "comprendre"].includes(v))) {
+    return VerbCategory.MIND;
+  }
+  if (t.some((v) => ["voir", "regarder", "écouter", "entendre"].includes(v))) {
+    return VerbCategory.SENSES;
+  }
+  return VerbCategory.ACTION;
+}
 
 export async function handleSheetGeneration(
   task: SystemTask,
@@ -54,6 +96,10 @@ export async function handleSheetGeneration(
         id: true,
         key: true,
         title: true,
+        type: true,
+        targets: true,
+        lessonId: true,
+        bookId: true,
       },
     });
 
@@ -72,7 +118,7 @@ export async function handleSheetGeneration(
       );
     }
 
-    const contentObj = (payload.content ?? {}) as Record<string, unknown>;
+    const contentObj = (payload.content ?? {}) as Record<string, any>;
     const hasStructuredJson =
       (Array.isArray(contentObj.questions) && contentObj.questions.length > 0) ||
       (Array.isArray(contentObj.tables) && contentObj.tables.length > 0);
@@ -88,17 +134,119 @@ export async function handleSheetGeneration(
       );
     }
 
+    // Extract cropped coverImageKeys from verbIntros / verbImages
+    const coverImageKeys: string[] = [];
+    const verbIntros = Array.isArray(contentObj.verbIntros)
+      ? contentObj.verbIntros
+      : [];
+    for (const intro of verbIntros) {
+      if (intro?.imageKey && typeof intro.imageKey === "string") {
+        coverImageKeys.push(intro.imageKey);
+      }
+    }
+    if (
+      coverImageKeys.length === 0 &&
+      contentObj.verbImages &&
+      typeof contentObj.verbImages === "object"
+    ) {
+      Object.values(contentObj.verbImages).forEach((k) => {
+        if (typeof k === "string" && k) coverImageKeys.push(k);
+      });
+    }
+
+    const finalTargets =
+      payload.targets && payload.targets.length > 0
+        ? payload.targets
+        : sheet.targets;
+
+    const meanings = verbIntros
+      .map((i: any) => (typeof i?.meaning === "string" ? i.meaning.trim() : ""))
+      .filter(Boolean);
+
+    const summary =
+      typeof contentObj.summary === "string" && contentObj.summary.trim()
+        ? contentObj.summary.trim()
+        : verbIntros[0]?.whenToUse || null;
+
+    const tense =
+      contentObj.meta?.tense ||
+      contentObj.tables?.[0]?.tense ||
+      "Présent";
+
+    const isVerbs = (payload.type || sheet.type) === SheetType.VERBS;
+    const isBook = (payload.type || sheet.type) === SheetType.BOOK;
+
+    const verbCategory = resolveVerbCategory(
+      contentObj.category || contentObj.meta?.category,
+      finalTargets,
+    );
+
     const [updatedSheet] = await prisma.$transaction([
       prisma.spoonSheet.update({
         where: { id: sheet.id },
         data: {
           status: "READY",
           ...(payload.title ? { title: payload.title } : {}),
-          ...(payload.targets && payload.targets.length > 0
-            ? { targets: payload.targets }
-            : {}),
+          ...(summary ? { summary } : {}),
+          targets: finalTargets,
           pageKeys: payload.pageKeys,
+          ...(coverImageKeys.length > 0
+            ? { coverImageKeys: Array.from(new Set(coverImageKeys)) }
+            : {}),
           content: (payload.content ?? {}) as Prisma.InputJsonValue,
+          ...(isVerbs
+            ? {
+                verbMeta: {
+                  upsert: {
+                    create: {
+                      category: verbCategory,
+                      tense: String(tense),
+                      regularity: verbIntros.some((i: any) => i?.isIrregular)
+                        ? "IRREGULAR"
+                        : "REGULAR",
+                      verbs: finalTargets,
+                      meanings,
+                      lessonId: sheet.lessonId,
+                    },
+                    update: {
+                      category: verbCategory,
+                      tense: String(tense),
+                      regularity: verbIntros.some((i: any) => i?.isIrregular)
+                        ? "IRREGULAR"
+                        : "REGULAR",
+                      verbs: finalTargets,
+                      meanings,
+                      lessonId: sheet.lessonId,
+                    },
+                  },
+                },
+              }
+            : isBook
+              ? {
+                  bookMeta: {
+                    upsert: {
+                      create: {
+                        bookId: sheet.bookId,
+                        category: String(
+                          contentObj.meta?.category || "Story",
+                        ),
+                        levelBand: String(
+                          contentObj.meta?.levelBand || "EASY",
+                        ),
+                      },
+                      update: {
+                        bookId: sheet.bookId,
+                        category: String(
+                          contentObj.meta?.category || "Story",
+                        ),
+                        levelBand: String(
+                          contentObj.meta?.levelBand || "EASY",
+                        ),
+                      },
+                    },
+                  },
+                }
+              : {}),
         },
       }),
       prisma.systemTask.update({
@@ -108,7 +256,7 @@ export async function handleSheetGeneration(
     ]);
 
     console.log(
-      `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' jsonMode=${hasStructuredJson}`,
+      `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' coverImages=${coverImageKeys.length}`,
     );
 
     revalidatePath("/sheets");

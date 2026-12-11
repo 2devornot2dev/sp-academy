@@ -1,7 +1,7 @@
 // components/sheets/sheets-wrapper.tsx
 "use client";
 
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Scroll,
@@ -9,13 +9,15 @@ import {
   Sparkles,
   BookOpen,
   Trophy,
-  Flame,
-  Layers,
   Headphones,
   Camera,
 } from "lucide-react";
 import type { UserSheets } from "@/app/actions/spoon-sheet-actions";
-import { SheetCard, type EnrichedSheetItem } from "./sheet-card";
+import {
+  SheetPrimaryHero,
+  formatOneWordCategory,
+} from "./sheet-primary-hero";
+import { SheetCard } from "./sheet-card";
 
 type Props = {
   sheets: UserSheets;
@@ -24,8 +26,22 @@ type Props = {
 
 const COMING_SOON_MODE = false;
 
+const VERB_CATEGORIES = [
+  "Core",
+  "Motion",
+  "Action",
+  "Intent",
+  "Social",
+  "Mind",
+  "Senses",
+] as const;
+
 export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
-  const [filter, setFilter] = useState<"ALL" | "TODO" | "COMPLETED">("ALL");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "VERBS" | "BOOK">("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<
+    "ALL" | "TODO" | "COMPLETED"
+  >("ALL");
 
   const getUserResult = (sheet: UserSheets[number]) => {
     if (!sheet.results || sheet.results.length === 0) return null;
@@ -45,29 +61,96 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
     return Boolean(resJson.photoVerified || resJson.completedAt);
   };
 
-  const completedCount = useMemo(() => {
-    return sheets.filter((s) => isSheetTrulyDone(s)).length;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheets, currentUserId]);
+  // True sequential step number & lock status calculated against the full track
+  const indexedSheets = useMemo(() => {
+    const countByType: Record<string, number> = {};
+    const prevDoneByType: Record<string, boolean> = {};
 
-  const filteredSheets = useMemo(() => {
-    return sheets.filter((sheet) => {
+    return sheets.map((sheet) => {
+      const t = sheet.type === "BOOK" ? "BOOK" : "VERBS";
+      const stepNumber = (countByType[t] || 0) + 1;
+      countByType[t] = stepNumber;
+
       const isDone = isSheetTrulyDone(sheet);
-      if (filter === "TODO") return !isDone;
-      if (filter === "COMPLETED") return isDone;
-      return true;
+      const isLockedByPrev =
+        stepNumber > 1 && prevDoneByType[t] === false && !isDone;
+      prevDoneByType[t] = isDone;
+
+      return {
+        sheet,
+        stepNumber,
+        category: formatOneWordCategory(sheet),
+        isDone,
+        isLockedByPrev,
+        userResult: getUserResult(sheet),
+      };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheets, filter, currentUserId]);
+  }, [sheets, currentUserId]);
 
-  const featuredSheet = useMemo(() => {
+  const defaultSelected = useMemo(() => {
     return (
-      sheets.find((s) => s.status === "READY" && !isSheetTrulyDone(s)) ??
-      sheets.find((s) => s.status === "READY") ??
+      indexedSheets.find(
+        (i) => i.sheet.status === "READY" && !i.isDone && !i.isLockedByPrev,
+      ) ??
+      indexedSheets[0] ??
       null
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheets, currentUserId]);
+  }, [indexedSheets]);
+
+  const [selectedSheetId, setSelectedSheetId] = useState<string | null>(
+    defaultSelected?.sheet.id ?? null,
+  );
+
+  const selectedItem = useMemo(() => {
+    return (
+      indexedSheets.find((i) => i.sheet.id === selectedSheetId) ??
+      defaultSelected
+    );
+  }, [indexedSheets, selectedSheetId, defaultSelected]);
+
+  const completedCount = useMemo(
+    () => indexedSheets.filter((i) => i.isDone).length,
+    [indexedSheets],
+  );
+
+  const verbsCount = useMemo(
+    () => indexedSheets.filter((i) => i.sheet.type === "VERBS").length,
+    [indexedSheets],
+  );
+  const booksCount = useMemo(
+    () => indexedSheets.filter((i) => i.sheet.type === "BOOK").length,
+    [indexedSheets],
+  );
+
+  // Category counts for the active track
+  const availableCategories = useMemo(() => {
+    const map = new Map<string, { total: number; done: number }>();
+    if (typeFilter !== "BOOK") {
+      VERB_CATEGORIES.forEach((c) => map.set(c, { total: 0, done: 0 }));
+    }
+    indexedSheets.forEach((item) => {
+      if (typeFilter !== "ALL" && item.sheet.type !== typeFilter) return;
+      const prev = map.get(item.category) || { total: 0, done: 0 };
+      map.set(item.category, {
+        total: prev.total + 1,
+        done: prev.done + (item.isDone ? 1 : 0),
+      });
+    });
+    return Array.from(map.entries());
+  }, [indexedSheets, typeFilter]);
+
+  const filteredItems = useMemo(() => {
+    return indexedSheets.filter((item) => {
+      if (typeFilter !== "ALL" && item.sheet.type !== typeFilter) return false;
+      if (categoryFilter !== "ALL" && item.category !== categoryFilter) {
+        return false;
+      }
+      if (statusFilter === "TODO" && item.isDone) return false;
+      if (statusFilter === "COMPLETED" && !item.isDone) return false;
+      return true;
+    });
+  }, [indexedSheets, typeFilter, categoryFilter, statusFilter]);
 
   return (
     <div className="min-h-screen bg-slate-100/80 font-sans text-slate-900 selection:bg-indigo-100">
@@ -116,66 +199,13 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-b-4 border-indigo-200 bg-indigo-50 text-indigo-600 shadow-xs">
               <Scroll className="h-8 w-8" />
             </div>
-
-            <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1 text-[11px] font-black tracking-wider text-amber-900 uppercase ring-1 ring-amber-300">
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-              Coming Soon
-            </span>
-
-            <h2 className="mt-3 text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+            <h2 className="mt-4 text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
               Illustrated Paper Worksheets + Live AI Study Buddy
             </h2>
-            <p className="mx-auto mt-2.5 max-w-xl text-sm sm:text-base font-medium leading-relaxed text-slate-500">
-              We&apos;re putting the final polish on Spoon Sheets—2-page
-              illustrated verb &amp; story worksheets designed for real
-              pen-and-paper memory retention.
-            </p>
-
-            <div className="mx-auto mt-8 grid max-w-3xl grid-cols-1 gap-4 text-left sm:grid-cols-3">
-              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-blue-600">
-                  <BookOpen className="h-4 w-4" />
-                </div>
-                <h3 className="text-sm font-black text-slate-900">
-                  1. 2-Page Visual Sheets
-                </h3>
-                <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-500">
-                  Page 1 teaches clean conjugation tables &amp; story vocab;
-                  Page 2 tests you with fill-in-the-blank drills.
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600">
-                  <Headphones className="h-4 w-4" />
-                </div>
-                <h3 className="text-sm font-black text-slate-900">
-                  2. Live Voice Tutor
-                </h3>
-                <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-500">
-                  Ask your Sprite Coach questions out loud while you write your
-                  answers on paper or in a notebook.
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
-                  <Camera className="h-4 w-4" />
-                </div>
-                <h3 className="text-sm font-black text-slate-900">
-                  3. Snap &amp; Grade
-                </h3>
-                <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-500">
-                  Upload a quick photo of your handwritten answers for instant
-                  AI vision grading and feedback.
-                </p>
-              </div>
-            </div>
-
             <div className="mt-8 flex justify-center">
               <Link
                 href="/learning-hub"
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-7 py-3.5 text-sm font-black text-white shadow-lg transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-7 py-3.5 text-sm font-black text-white shadow-lg"
               >
                 <span>Back to Learning Hub</span>
                 <ArrowRight className="h-4 w-4" />
@@ -184,123 +214,177 @@ export function SpoonSheetsWrapper({ sheets, currentUserId }: Props) {
           </div>
         ) : (
           <>
-            {/* 1. FEATURED WEEKLY SHEET HERO CARD (Exact Original) */}
-            {featuredSheet && (
-              <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 p-6 sm:p-8 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]">
-                <div className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-cyan-300/25 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-16 left-16 h-48 w-48 rounded-full bg-indigo-300/20 blur-3xl" />
-
-                <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-                  <div className="space-y-3 max-w-2xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-white uppercase backdrop-blur-md">
-                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                        {isSheetTrulyDone(featuredSheet)
-                          ? "Completed Sheet"
-                          : "Featured Weekly Sheet"}
-                      </span>
-
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-cyan-100 backdrop-blur-md">
-                        <Layers className="h-3.5 w-3.5 text-cyan-200" />
-                        {featuredSheet.pageKeys.length || 2} Illustrated Pages
-                      </span>
-                    </div>
-
-                    <h2 className="text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-3xl">
-                      {featuredSheet.title}
-                    </h2>
-
-                    {featuredSheet.targets.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <span className="text-xs font-extrabold tracking-wider text-sky-100 uppercase">
-                          Targets:
-                        </span>
-                        {featuredSheet.targets.map((verb) => (
-                          <span
-                            key={verb}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/25 px-3 py-1 text-xs font-black text-amber-200 backdrop-blur-md"
-                          >
-                            <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                            {verb}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end justify-center gap-3">
-                    <Link
-                      href={`/sheets/${featuredSheet.id}`}
-                      className="inline-flex items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-300 via-emerald-400 to-teal-500 px-8 py-4 text-sm font-black text-slate-950 shadow-xl shadow-emerald-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-                    >
-                      <span>
-                        {isSheetTrulyDone(featuredSheet)
-                          ? "Review Completed Sheet"
-                          : "Start Spoon Sheet"}
-                      </span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </div>
-                </div>
-              </div>
+            {/* 1. PRIMARY SHEET HERO CARD (Shows Rich Info & Blended Image for Selected Sheet) */}
+            {selectedItem && (
+              <SheetPrimaryHero
+                sheet={selectedItem.sheet}
+                stepNumber={selectedItem.stepNumber}
+                userResult={selectedItem.userResult}
+                isCompleted={selectedItem.isDone}
+              />
             )}
 
-            {/* 2. FILTER TABS (Exact Original) */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-3 sm:px-5 shadow-xs">
-              <div className="flex items-center gap-1.5">
-                {(
-                  [
-                    { id: "ALL", label: `All Sheets (${sheets.length})` },
-                    {
-                      id: "TODO",
-                      label: `To Do (${sheets.length - completedCount})`,
-                    },
-                    {
-                      id: "COMPLETED",
-                      label: `Completed (${completedCount})`,
-                    },
-                  ] as const
-                ).map((tab) => (
+            {/* 2. FILTER BAR: Verbs vs Books + One-Word Categories + Status */}
+            <div className="space-y-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-3.5 sm:px-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Left: Only Verbs & Books Track Tabs */}
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
-                    key={tab.id}
                     type="button"
-                    onClick={() => setFilter(tab.id)}
+                    onClick={() => {
+                      setTypeFilter("ALL");
+                      setCategoryFilter("ALL");
+                    }}
                     className={`rounded-xl px-3.5 py-2 text-xs font-black transition ${
-                      filter === tab.id
+                      typeFilter === "ALL"
                         ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
                         : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                     }`}
                   >
-                    {tab.label}
+                    All Sheets ({sheets.length})
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTypeFilter("VERBS");
+                      setCategoryFilter("ALL");
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                      typeFilter === "VERBS"
+                        ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Verbs ({verbsCount})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTypeFilter("BOOK");
+                      setCategoryFilter("ALL");
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                      typeFilter === "BOOK"
+                        ? "border-b-2 border-purple-900 bg-gradient-to-b from-purple-500 to-indigo-600 text-white shadow-2xs"
+                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>Books ({booksCount})</span>
+                  </button>
+                </div>
+
+                {/* Right: Status Filter */}
+                <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-black">
+                  {(
+                    [
+                      { id: "ALL", label: `All (${sheets.length})` },
+                      {
+                        id: "TODO",
+                        label: `To Do (${sheets.length - completedCount})`,
+                      },
+                      {
+                        id: "COMPLETED",
+                        label: `Completed (${completedCount})`,
+                      },
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setStatusFilter(st.id)}
+                      className={`rounded-lg px-3 py-1.5 transition ${
+                        statusFilter === st.id
+                          ? "bg-white text-slate-900 shadow-2xs"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Second Row: One-Word Category Metric Pills (Core, Motion, Action, Intent...) */}
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                <span className="mr-1 text-[10px] font-black tracking-wider text-slate-400 uppercase">
+                  Category:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter("ALL")}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                    categoryFilter === "ALL"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  All Categories
+                </button>
+                {availableCategories.map(([cat, stats]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                      categoryFilter === cat
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span
+                      className={`rounded px-1 text-[10px] ${
+                        categoryFilter === cat
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-200/80 text-slate-500"
+                      }`}
+                    >
+                      {stats.done}/{stats.total}
+                    </span>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* 3. SHEETS GRID (Using the new compact Milestone-style SheetCard) */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredSheets.map((sheet, idx) => {
-                const userResult = getUserResult(sheet);
-                const isCompleted = isSheetTrulyDone(sheet);
-                const prevSheet = idx > 0 ? filteredSheets[idx - 1] : null;
-                const isLockedByPrev =
-                  prevSheet !== null &&
-                  !isSheetTrulyDone(prevSheet) &&
-                  !isCompleted;
-
-                return (
+            {/* 3. SHEETS SELECTOR GRID (No Images on Small Cards — Click to Preview in Primary Hero) */}
+            {filteredItems.length === 0 ? (
+              <div className="rounded-3xl border-2 border-dashed border-slate-200 bg-white p-10 text-center">
+                <p className="text-sm font-black text-slate-700">
+                  No sheets match this category filter yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTypeFilter("ALL");
+                    setCategoryFilter("ALL");
+                    setStatusFilter("ALL");
+                  }}
+                  className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                {filteredItems.map((item, idx) => (
                   <SheetCard
-                    key={sheet.id}
-                    sheet={sheet as EnrichedSheetItem}
-                    idx={idx}
-                    userResult={userResult}
-                    isCompleted={isCompleted}
-                    isLockedByPrev={isLockedByPrev}
+                    key={item.sheet.id}
+                    sheet={item.sheet}
+                    stepNumber={item.stepNumber}
+                    userResult={item.userResult}
+                    isCompleted={item.isDone}
+                    isLockedByPrev={item.isLockedByPrev}
+                    isSelected={selectedItem?.sheet.id === item.sheet.id}
+                    onSelect={() => setSelectedSheetId(item.sheet.id)}
                     delay={0.05 * (idx + 1)}
                   />
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
           </>
         )}
       </main>
