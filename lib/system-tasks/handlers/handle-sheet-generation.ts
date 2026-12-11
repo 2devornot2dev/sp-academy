@@ -96,6 +96,7 @@ export async function handleSheetGeneration(
         id: true,
         key: true,
         title: true,
+        summary: true,
         type: true,
         targets: true,
         lessonId: true,
@@ -166,7 +167,7 @@ export async function handleSheetGeneration(
     const summary =
       typeof contentObj.summary === "string" && contentObj.summary.trim()
         ? contentObj.summary.trim()
-        : verbIntros[0]?.whenToUse || null;
+        : sheet.summary || verbIntros[0]?.whenToUse || null;
 
     const tense =
       contentObj.meta?.tense ||
@@ -176,8 +177,9 @@ export async function handleSheetGeneration(
     const isVerbs = (payload.type || sheet.type) === SheetType.VERBS;
     const isBook = (payload.type || sheet.type) === SheetType.BOOK;
 
+    // Caller's explicit contextData.category wins over LLM fallback
     const verbCategory = resolveVerbCategory(
-      contentObj.category || contentObj.meta?.category,
+      contentObj.meta?.category || contentObj.category,
       finalTargets,
     );
 
@@ -256,7 +258,7 @@ export async function handleSheetGeneration(
     ]);
 
     console.log(
-      `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' coverImages=${coverImageKeys.length}`,
+      `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' category=${verbCategory} coverImages=${coverImageKeys.length}`,
     );
 
     revalidatePath("/sheets");
