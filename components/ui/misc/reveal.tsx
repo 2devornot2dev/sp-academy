@@ -30,33 +30,23 @@ type RevealProps = {
     | "aside";
   viewportMargin?: string;
   whileHover?: TargetAndTransition;
-  immediate?: boolean;
 };
 
 export function Reveal({
   children,
   delay = 0,
-  duration = 0.4,
+  duration = 0.65,
   x = 0,
-  y = 14,
-  scale = 1,
+  y = 24,
+  scale = 0.98,
   className,
   as = "div",
-  viewportMargin = "0px",
   whileHover,
-  immediate = true,
 }: RevealProps) {
   const reduceMotion = useReducedMotion();
 
   // @ts-ignore - motion dynamic tags are safe here
   const MotionTag = motion[as];
-
-  const target = {
-    opacity: 1,
-    x: 0,
-    y: 0,
-    scale: 1,
-  };
 
   return (
     <MotionTag
@@ -71,17 +61,13 @@ export function Reveal({
               scale,
             }
       }
-      animate={immediate ? target : undefined}
-      whileInView={immediate ? undefined : target}
+      animate={{
+        opacity: 1,
+        x: 0,
+        y: 0,
+        scale: 1,
+      }}
       whileHover={reduceMotion ? undefined : whileHover}
-      viewport={
-        immediate
-          ? undefined
-          : {
-              once: true,
-              margin: viewportMargin,
-            }
-      }
       transition={{
         duration,
         delay,

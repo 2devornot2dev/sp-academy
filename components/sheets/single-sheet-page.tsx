@@ -16,6 +16,7 @@ import type { UserSheet } from "@/app/actions/spoon-sheet-actions";
 import { PronunciationProvider } from "@/context/pronunciation-context";
 import { MatrixProvider } from "@/context/matrix-context";
 import { SheetProvider, useSheet } from "@/context/sheet-context";
+import { Reveal } from "@/components/ui/misc/reveal";
 import { SheetPagesViewer } from "./sheet-pages-viewer";
 import { SheetSubmitPanel } from "./sheet-submit-panel";
 import { VerbSheetRenderer } from "./verb-sheet-renderer";
@@ -93,31 +94,36 @@ function SheetEngineShell() {
       <div className="flex h-[100dvh] flex-col overflow-hidden animate-bg p-2.5 pb-4 font-sans text-slate-900 sm:p-4 sm:pb-5 print:hidden">
         <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3">
           {/* 1. DECOUPLED FULL-WIDTH TOP BAR */}
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 shadow-xs sm:px-5">
-            <div className="flex items-center gap-3">
+          <Reveal
+            as="header"
+            y={-22}
+            duration={0.55}
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3.5 py-2 shadow-xs lg:flex-nowrap sm:px-4"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
               <Link
                 href="/sheets"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                 title="Back to All Spoon Sheets"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-sm font-black text-slate-900 sm:text-base">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <h1 className="truncate text-sm font-black text-slate-900 sm:text-base">
                   {sheet.title}
                 </h1>
                 {sheet.targets?.map((t) => (
                   <span
                     key={t}
-                    className="inline-flex items-center gap-0.5 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900"
                   >
                     <Flame className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
                     {t}
                   </span>
                 ))}
                 {isCompleted && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
                     <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                     Verified
                   </span>
@@ -125,8 +131,8 @@ function SheetEngineShell() {
               </div>
             </div>
 
-            {/* Center: Strictly Page-by-Page Tabs + Dedicated AI Whiteboard */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            {/* Center: Page Tabs */}
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: "PAGE_1", label: "Page 1: Tables" },
@@ -137,7 +143,7 @@ function SheetEngineShell() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
+                  className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
                     activeTab === tab.id
                       ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -147,11 +153,10 @@ function SheetEngineShell() {
                 </button>
               ))}
 
-              {/* Dedicated Page 3: AI Whiteboard Tab */}
               <button
                 type="button"
                 onClick={() => setActiveTab("WHITEBOARD")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                   activeTab === "WHITEBOARD"
                     ? "border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 text-white shadow-xs"
                     : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
@@ -167,7 +172,7 @@ function SheetEngineShell() {
               <button
                 type="button"
                 onClick={() => setActiveTab("SUBMIT")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                   activeTab === "SUBMIT"
                     ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
                     : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
@@ -179,12 +184,12 @@ function SheetEngineShell() {
             </div>
 
             {/* Right: Simple Male/Female Voice Toggle + Print */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-black">
                 <button
                   type="button"
                   onClick={() => setVoiceGender("male")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
                     voiceGender === "male"
                       ? "bg-white text-blue-600 shadow-2xs"
                       : "text-slate-500 hover:text-slate-800"
@@ -196,7 +201,7 @@ function SheetEngineShell() {
                 <button
                   type="button"
                   onClick={() => setVoiceGender("female")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
                     voiceGender === "female"
                       ? "bg-white text-pink-600 shadow-2xs"
                       : "text-slate-500 hover:text-slate-800"
@@ -209,18 +214,23 @@ function SheetEngineShell() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
                 title="Print Clean Worksheet"
               >
                 <Printer className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Print</span>
               </button>
             </div>
-          </header>
+          </Reveal>
 
-          {/* 2. MAIN FLEX-1 SPLIT: Pluggable Sheet/Whiteboard Left + AI Sidebar Right */}
+          {/* 2. MAIN FLEX-1 SPLIT: Left Card (Reveals on mount & tab change) + Right AI Sidebar */}
           <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
-            <div className="min-h-0 flex-1 overflow-y-auto rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm">
+            <Reveal
+              key={activeTab}
+              y={24}
+              duration={0.55}
+              className="min-h-0 flex-1 overflow-y-auto rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm"
+            >
               {activeTab === "WHITEBOARD" ? (
                 <SheetAiWhiteboard />
               ) : activeTab === "SUBMIT" ? (
@@ -254,7 +264,7 @@ function SheetEngineShell() {
                   />
                 </div>
               )}
-            </div>
+            </Reveal>
 
             <SheetAiSidebar />
           </div>
