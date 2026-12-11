@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Camera,
   CheckCircle2,
-  Flame,
   Printer,
   Sparkles,
   Volume2,
@@ -23,6 +22,23 @@ import { VerbSheetRenderer } from "./verb-sheet-renderer";
 import { VerbPronunciationModal } from "./verb-pronunciation-modal";
 import { SheetAiSidebar } from "./sheet-ai-sidebar";
 import { SheetAiWhiteboard } from "./sheet-ai-whiteboard";
+
+function formatCleanHeaderTitle(title: string, targets?: string[] | null) {
+  // e.g. "French (Présent): avoir & être" -> prefix: "French · Présent", focus: "avoir & être"
+  const colonIdx = title.indexOf(":");
+  if (colonIdx !== -1) {
+    const left = title
+      .slice(0, colonIdx)
+      .replace(/\(([^)]+)\)/, "· $1")
+      .trim();
+    const right = title.slice(colonIdx + 1).trim();
+    return { prefix: left, focus: right };
+  }
+  if (targets && targets.length > 0) {
+    return { prefix: title, focus: targets.join(" & ") };
+  }
+  return { prefix: "", focus: title };
+}
 
 export function SingleSheetPage({ sheet }: { sheet: UserSheet }) {
   if (!sheet) {
@@ -88,6 +104,8 @@ function SheetEngineShell() {
     playRowAudio,
   } = useSheet();
 
+  const { prefix, focus } = formatCleanHeaderTitle(sheet.title, sheet.targets);
+
   return (
     <>
       {/* INTERACTIVE SCREEN WORKSPACE (Hidden when printing) */}
@@ -98,9 +116,10 @@ function SheetEngineShell() {
             as="header"
             y={-22}
             duration={0.55}
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3.5 py-2 shadow-xs lg:flex-nowrap sm:px-4"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 shadow-xs lg:flex-nowrap"
           >
-            <div className="flex min-w-0 items-center gap-2.5">
+            {/* Left: Back Arrow + Clean Editorial Title (Zero Flame Badge Clutter) */}
+            <div className="flex min-w-0 items-center gap-3">
               <Link
                 href="/sheets"
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
@@ -109,21 +128,17 @@ function SheetEngineShell() {
                 <ArrowLeft className="h-4 w-4" />
               </Link>
 
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <h1 className="truncate text-sm font-black text-slate-900 sm:text-base">
-                  {sheet.title}
-                </h1>
-                {sheet.targets?.map((t) => (
-                  <span
-                    key={t}
-                    className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900"
-                  >
-                    <Flame className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
-                    {t}
+              <div className="flex min-w-0 items-baseline gap-2">
+                {prefix && (
+                  <span className="shrink-0 text-xs font-bold tracking-wide text-slate-400 uppercase">
+                    {prefix}
                   </span>
-                ))}
+                )}
+                <h1 className="truncate font-serif text-base sm:text-lg font-black italic text-slate-900">
+                  {focus}
+                </h1>
                 {isCompleted && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
+                  <span className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                     Verified
                   </span>
@@ -223,7 +238,7 @@ function SheetEngineShell() {
             </div>
           </Reveal>
 
-          {/* 2. MAIN FLEX-1 SPLIT: Left Card (Reveals on mount & tab change) + Right AI Sidebar */}
+          {/* 2. MAIN FLEX-1 SPLIT */}
           <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
             <Reveal
               key={activeTab}
@@ -270,7 +285,6 @@ function SheetEngineShell() {
           </div>
         </div>
 
-        {/* "Try Me" Pronunciation Modal + Word Matrix Sync */}
         <VerbPronunciationModal
           isOpen={Boolean(tryModalTarget)}
           row={tryModalTarget?.row || null}

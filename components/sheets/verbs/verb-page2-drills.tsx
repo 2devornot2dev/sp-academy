@@ -9,6 +9,7 @@ import {
   Check,
   HelpCircle,
   Sparkles,
+  Volume2,
 } from "lucide-react";
 import { useSheet, foldAccents } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
@@ -16,6 +17,7 @@ import { Reveal } from "@/components/ui/misc/reveal";
 export function VerbPage2Drills() {
   const {
     sheet,
+    verbIntros,
     verbIntroImageUrls,
     tables,
     questions,
@@ -27,6 +29,7 @@ export function VerbPage2Drills() {
     setFocusedQuestionId,
     askCoachQuestion,
     checkAnswersAndUnlockAi,
+    speakText,
   } = useSheet();
 
   const activeQuestion = useMemo(() => {
@@ -43,23 +46,41 @@ export function VerbPage2Drills() {
     return idx >= 0 ? idx : 0;
   }, [questions, activeQuestion]);
 
-  const activeQuestionVerb = useMemo(() => {
-    if (!activeQuestion) return tables[0]?.verb || sheet.targets?.[0] || "";
-    const isT2 =
-      activeQuestion.tableId === "t2" ||
-      (activeQuestion.id || "").startsWith("s2");
-    const tbl = isT2 ? tables[1] || tables[0] : tables[0];
-    return (
-      tbl?.verb ||
-      sheet.targets?.[isT2 ? 1 : 0] ||
-      sheet.targets?.[0] ||
-      ""
-    );
-  }, [activeQuestion, tables, sheet.targets]);
+  // Which verb section is active (0 = Verb 1, 1 = Verb 2)
+  const activeSectionIdx = useMemo(() => {
+    if (!activeQuestion) return 0;
+    return activeQuestion.tableId === "t2" ||
+      (activeQuestion.id || "").startsWith("s2")
+      ? 1
+      : 0;
+  }, [activeQuestion]);
 
-  const activePage2ImageUrl = activeQuestionVerb
-    ? verbIntroImageUrls[activeQuestionVerb.toLowerCase()]
-    : Object.values(verbIntroImageUrls)[0];
+  // The ONE specific example sentence & image for this verb
+  const activeSceneData = useMemo(() => {
+    const tbl = tables[activeSectionIdx] || tables[0];
+    const verb =
+      tbl?.verb ||
+      sheet.targets?.[activeSectionIdx] ||
+      sheet.targets?.[0] ||
+      "avoir";
+    const intro =
+      verbIntros.find((i) => i.verb.toLowerCase() === verb.toLowerCase()) ||
+      verbIntros[activeSectionIdx] ||
+      verbIntros[0];
+
+    const imageUrl =
+      verbIntroImageUrls[verb.toLowerCase()] ||
+      Object.values(verbIntroImageUrls)[activeSectionIdx] ||
+      Object.values(verbIntroImageUrls)[0];
+
+    const sentence =
+      intro?.exampleTarget ||
+      `${tbl?.rows?.[0]?.subject || ""} ${tbl?.rows?.[0]?.conjugation || ""}`;
+    const translation =
+      intro?.exampleNative || tbl?.rows?.[0]?.translation || "";
+
+    return { verb, imageUrl, sentence, translation };
+  }, [activeSectionIdx, tables, sheet.targets, verbIntros, verbIntroImageUrls]);
 
   const advanceToNextQuestion = () => {
     if (questions.length === 0) return;
@@ -98,37 +119,37 @@ export function VerbPage2Drills() {
     : ["", ""];
 
   return (
-    <div className="flex h-full flex-col justify-between gap-5 p-5 sm:p-6">
+    <div className="flex h-full flex-col justify-between gap-4 p-5 sm:p-6">
       <div className="space-y-4">
-        {/* Page 2 Header */}
+        {/* 1. SINGLE-ROW TOP HEADER (No wrapping onto a second line) */}
         <Reveal
-          y={18}
+          y={16}
           delay={0.05}
-          className="flex flex-wrap items-center justify-between gap-2"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3"
         >
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
-              Page 2 of 2 • Drills ({answeredCount}/{questions.length})
+          <div className="flex items-center gap-2.5">
+            <span className="rounded-md bg-indigo-50 px-2.5 py-1 text-[11px] font-black tracking-wider text-indigo-700 uppercase">
+              Page 2 • Drills ({answeredCount}/{questions.length})
             </span>
-            <h2 className="text-base sm:text-lg font-black text-slate-900">
-              Type in the Spotlight Below (Auto-Fills Your Sheet!)
+            <h2 className="text-sm sm:text-base font-black text-slate-900">
+              Fill in the Blanks Below
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void checkAnswersAndUnlockAi()}
-              className="inline-flex items-center gap-1.5 rounded-xl border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 px-3.5 py-2 text-xs font-black text-white shadow-2xs transition hover:brightness-105"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-indigo-700"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Re-Check Answers &amp; Open AI</span>
+              <span>Re-Check &amp; Open AI</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("SUBMIT")}
-              className="inline-flex items-center gap-1.5 rounded-xl border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-500 to-teal-600 px-3.5 py-2 text-xs font-black text-white shadow-2xs transition hover:brightness-105"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
             >
               <Camera className="h-3.5 w-3.5" />
               <span>Upload Paper Photo</span>
@@ -136,43 +157,36 @@ export function VerbPage2Drills() {
           </div>
         </Reveal>
 
-        {/* Top Spotlight Bar (With ONE clean dynamic image on the left) */}
+        {/* 2. TOP EDITORIAL STRIP: Active Question Input Left | Single Visual Scene + Its Exact Sentence Right */}
         {activeQuestion && (
           <Reveal
             key={`spotlight-q-${activeQuestion.id}`}
-            y={22}
-            delay={0.12}
-            className="flex flex-col gap-4 rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/50 via-white to-sky-50/40 p-5 shadow-2xs sm:flex-row sm:items-center"
+            y={18}
+            delay={0.1}
+            className="grid grid-cols-1 items-center gap-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 px-5 py-4 lg:grid-cols-12 lg:gap-6"
           >
-            {activePage2ImageUrl && (
-              <img
-                src={activePage2ImageUrl}
-                alt={activeQuestionVerb}
-                className="h-24 w-24 shrink-0 rounded-2xl object-cover shadow-xs sm:h-28 sm:w-28"
-              />
-            )}
-
-            <div className="flex flex-1 flex-col justify-between gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="rounded-full bg-indigo-600 px-3 py-1 text-[10px] font-black tracking-wider text-white uppercase">
-                  Active Question {activeQuestionIdx + 1} of {questions.length}{" "}
-                  • {activeQuestion.sectionTitle || "Drill"} #
+            {/* Left 7 Cols: Active Drill Input */}
+            <div className="flex flex-col justify-between gap-2.5 lg:col-span-7">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold tracking-wider text-indigo-600 uppercase">
+                  Question {activeQuestionIdx + 1} of {questions.length} ·{" "}
+                  {activeQuestion.sectionTitle || "Drill"} #
                   {activeQuestion.number}
                 </span>
 
                 <button
                   type="button"
                   onClick={() => askCoachQuestion(activeQuestion)}
-                  className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-black text-indigo-700 transition hover:bg-indigo-50"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 transition hover:text-indigo-600"
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
                   <span>2-Choice Hint</span>
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xl sm:text-2xl font-black text-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2 text-lg sm:text-xl font-black text-slate-900">
                     <span>{splitPrompt[0]}</span>
                     <input
                       type="text"
@@ -186,13 +200,13 @@ export function VerbPage2Drills() {
                           advanceToNextQuestion();
                         }
                       }}
-                      placeholder="type verb..."
-                      className="w-36 rounded-2xl border-2 border-indigo-400 bg-white px-3 py-1.5 text-center text-lg font-black text-indigo-700 shadow-inner focus:border-blue-600 focus:outline-none"
+                      placeholder="verb..."
+                      className="w-28 rounded-xl border-2 border-indigo-400 bg-white px-2.5 py-1 text-center text-base font-black text-indigo-700 focus:border-blue-600 focus:outline-none"
                     />
                     <span>{splitPrompt[1]}</span>
                   </div>
                   {activeQuestion.translation && (
-                    <p className="text-xs font-semibold italic text-slate-400">
+                    <p className="text-xs font-medium italic text-slate-400">
                       &ldquo;{activeQuestion.translation}&rdquo;
                     </p>
                   )}
@@ -201,26 +215,59 @@ export function VerbPage2Drills() {
                 <button
                   type="button"
                   onClick={advanceToNextQuestion}
-                  className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-3 text-xs sm:text-sm font-black text-white shadow-sm transition hover:brightness-105"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-black text-white transition hover:bg-blue-700"
                 >
-                  <span>Next Question</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <span>Next</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </button>
+              </div>
+            </div>
+
+            {/* Right 5 Cols: Hairline Divider + ONE Visual Scene Paired With the EXACT Sentence It Illustrates */}
+            <div className="flex items-center gap-3.5 lg:col-span-5 lg:border-l lg:border-slate-200/80 lg:pl-6">
+              {activeSceneData.imageUrl && (
+                <img
+                  src={activeSceneData.imageUrl}
+                  alt={activeSceneData.verb}
+                  className="h-20 w-20 shrink-0 rounded-xl object-cover shadow-2xs"
+                />
+              )}
+
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+                    Pictured: {activeSceneData.verb}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => speakText(activeSceneData.sentence)}
+                    className="text-blue-600 hover:text-blue-800"
+                    title="Hear Pictured Sentence"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="truncate text-xs sm:text-sm font-black text-slate-900">
+                  &ldquo;{activeSceneData.sentence}&rdquo;
+                </p>
+                <p className="truncate text-[11px] font-medium italic text-slate-400">
+                  {activeSceneData.translation}
+                </p>
               </div>
             </div>
           </Reveal>
         )}
 
-        {/* 2 Columns of 6 Questions */}
+        {/* 3. TWO COLUMNS OF 6 QUESTIONS */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {sectionGroups.map((group, gIdx) => (
             <Reveal
               key={group.title}
-              y={26}
-              delay={0.18 + gIdx * 0.12}
-              className="overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xs"
+              y={22}
+              delay={0.16 + gIdx * 0.1}
+              className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
             >
-              <div className="border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-[11px] font-black tracking-wider text-indigo-900 uppercase">
+              <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2 text-[11px] font-black tracking-wider text-slate-700 uppercase">
                 {group.title}
               </div>
 
@@ -236,11 +283,11 @@ export function VerbPage2Drills() {
                   return (
                     <Reveal
                       key={q.id}
-                      y={12}
-                      delay={0.24 + gIdx * 0.1 + qIdx * 0.04}
+                      y={10}
+                      delay={0.2 + gIdx * 0.08 + qIdx * 0.03}
                       className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-xs transition ${
                         isFocused
-                          ? "bg-indigo-50/90 ring-2 ring-inset ring-indigo-500"
+                          ? "bg-indigo-50/70 ring-1 ring-inset ring-indigo-400"
                           : "hover:bg-slate-50"
                       }`}
                     >
@@ -286,9 +333,9 @@ export function VerbPage2Drills() {
 
       {/* Page 2 Footer */}
       <Reveal
-        y={14}
-        delay={0.4}
-        className="flex items-center justify-between border-t border-slate-100 pt-4"
+        y={12}
+        delay={0.35}
+        className="flex items-center justify-between border-t border-slate-100 pt-3"
       >
         <button
           type="button"
