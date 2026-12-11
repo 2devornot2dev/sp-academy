@@ -141,6 +141,7 @@ export async function completeSpoonSheet(input: {
   score?: number;
   total?: number;
   aiShared?: boolean;
+  markCompleted?: boolean;
 }) {
   const sessionUser = await requireUser();
 
@@ -151,7 +152,7 @@ export async function completeSpoonSheet(input: {
         sheetId: input.sheetId,
       },
     },
-    select: { result: true },
+    select: { isCompleted: true, photoVerified: true, result: true },
   });
 
   const prevResult =
@@ -159,14 +160,17 @@ export async function completeSpoonSheet(input: {
       ? (existing.result as Record<string, unknown>)
       : {};
 
+  const nowCompleted = Boolean(existing?.isCompleted || input.markCompleted);
+
   const resultPayload = {
     ...prevResult,
-    completedAt: new Date().toISOString(),
-    answers: input.answers ?? {},
-    uploadedFileNames: input.uploadedFileNames ?? [],
-    score: input.score ?? null,
-    total: input.total ?? null,
-    aiShared: Boolean(input.aiShared),
+    ...(input.answers ? { answers: input.answers } : {}),
+    ...(input.score !== undefined ? { digitalScore: input.score } : {}),
+    ...(input.total !== undefined ? { digitalTotal: input.total } : {}),
+    aiShared: Boolean(input.aiShared ?? prevResult.aiShared),
+    ...(nowCompleted
+      ? { completedAt: (prevResult.completedAt as string) || new Date().toISOString() }
+      : {}),
   };
 
   const saved = await prisma.sheetResult.upsert({
@@ -177,11 +181,14 @@ export async function completeSpoonSheet(input: {
       },
     },
     update: {
+      isCompleted: nowCompleted,
       result: resultPayload,
     },
     create: {
       userId: sessionUser.id,
       sheetId: input.sheetId,
+      isCompleted: nowCompleted,
+      photoVerified: false,
       result: resultPayload,
     },
   });
@@ -192,5 +199,6 @@ export async function completeSpoonSheet(input: {
   return {
     ok: true,
     resultId: saved.id,
+    isCompleted: saved.isCompleted,
   };
 }

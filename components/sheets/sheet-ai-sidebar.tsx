@@ -19,13 +19,13 @@ import {
   Sparkles,
   Volume2,
   CheckCircle2,
-  XCircle,
   Zap,
   Lock,
   Check,
+  ArrowRight,
+  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
-import { FoundationFreestyleChatBubble } from "@/components/foundation/foundation-freestye-chat-bubble";
 import { useSprite } from "@/context/sprite-context";
 import { getLockedSpriteVoices } from "@/lib/sprites/voices";
 import { toLanguageCode } from "@/lib/languages";
@@ -34,15 +34,7 @@ import { useSheet } from "@/context/sheet-context";
 
 const MAX_SECONDS = 600;
 
-interface CoachCardData {
-  id: number;
-  targetPhrase: string;
-  pronunciationTip?: string;
-  meaning?: string;
-  emoji: string;
-}
-
-function ConnectedSidebarInner({
+function ConnectedOneOnOneStage({
   coachName,
   coachAvatarUrl,
   remainingOnJoin,
@@ -55,28 +47,25 @@ function ConnectedSidebarInner({
 }) {
   const {
     pendingCommand,
-    activeChoiceHint,
-    setActiveChoiceHint,
-    highlightRowFromAgent,
+    reviewSteps,
+    currentReviewStepIdx,
+    activeReviewStep,
+    acknowledgeAndAdvanceStep,
     focusQuestionFromAgent,
     speakText,
+    isCompleted,
   } = useSheet();
 
   const { state: agentState } = useVoiceAssistant();
   const { localParticipant } = useLocalParticipant();
 
   const [secondsLeft, setSecondsLeft] = useState(remainingOnJoin);
-  const [coachCard, setCoachCard] = useState<CoachCardData | null>(null);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [streamingUserTurn, setStreamingUserTurn] = useState<{
-    text: string;
-    isFinal: boolean;
-  } | null>(null);
+  const [practicePicked, setPracticePicked] = useState<string | null>(null);
 
   const startedAtRef = useRef(Date.now());
   const endedRef = useRef(false);
   const lastSentCmdIdRef = useRef<number | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const announcedStepIdRef = useRef<string | null>(null);
 
   const sendToAgent = useCallback(
     async (payload: Record<string, unknown>) => {
@@ -93,6 +82,33 @@ function ConnectedSidebarInner({
     },
     [localParticipant],
   );
+
+  // Auto-focus current step on the left worksheet & have Vox speak the step's cue
+  useEffect(() => {
+    setPracticePicked(null);
+    if (!activeReviewStep) return;
+    focusQuestionFromAgent(activeReviewStep.questionId);
+
+    if (
+      localParticipant &&
+      announcedStepIdRef.current !== activeReviewStep.id
+    ) {
+      announcedStepIdRef.current = activeReviewStep.id;
+      const t = setTimeout(() => {
+        void sendToAgent({
+          action: "SPEAK_STEP",
+          questionId: activeReviewStep.questionId,
+          coachSpeech: activeReviewStep.coachSpeech,
+        });
+      }, 450);
+      return () => clearTimeout(t);
+    }
+  }, [
+    activeReviewStep,
+    localParticipant,
+    focusQuestionFromAgent,
+    sendToAgent,
+  ]);
 
   useEffect(() => {
     if (!pendingCommand || pendingCommand.id === lastSentCmdIdRef.current) {
@@ -126,336 +142,225 @@ function ConnectedSidebarInner({
     return () => clearInterval(t);
   }, [finishCall]);
 
+  // Also allow voice match to auto-acknowledge the active step if the user chooses to speak!
   useDataChannel("spoon-meta", (msg) => {
     try {
       const payload = JSON.parse(new TextDecoder().decode(msg.payload));
-
-      if (payload.type === "USER_TRANSCRIPT_STREAM" && payload.text) {
-        setStreamingUserTurn({
-          text: String(payload.text).trim(),
-          isFinal: Boolean(payload.isFinal),
-        });
-        return;
-      }
-
-      if (payload.type === "AGENT_TURN" && payload.text) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: Date.now() + Math.random(),
-            role: "assistant",
-            text: payload.text,
-            translation:
-              payload.translation ||
-              payload.nativeText ||
-              payload.englishTranslation ||
-              null,
-          },
-        ]);
-        return;
-      }
-
-      if (payload.type === "TURN_META" && payload.originalText) {
-        setStreamingUserTurn(null);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: Date.now() + Math.random(),
-            role: "user",
-            text: payload.originalText,
-            isAnalyzingPronunciation: false,
-          },
-        ]);
-        return;
-      }
-
-      if (payload.type === "SHEET_HIGHLIGHT_ROW" && payload.rowId) {
-        highlightRowFromAgent(payload.rowId);
-      } else if (
-        payload.type === "SHEET_FOCUS_QUESTION" &&
-        payload.questionId
+      if (
+        (payload.type === "USER_TRANSCRIPT_STREAM" ||
+          payload.type === "TURN_META") &&
+        activeReviewStep
       ) {
-        focusQuestionFromAgent(payload.questionId);
-      } else if (
-        payload.type === "SHEET_TWO_CHOICE_HINT" &&
-        Array.isArray(payload.options)
-      ) {
-        playSfx("tap");
-        focusQuestionFromAgent(payload.questionId);
-        setActiveChoiceHint({
-          questionId: payload.questionId,
-          number: payload.number,
-          sectionTitle: payload.sectionTitle,
-          promptCue: payload.promptCue || "Which one fits best?",
-          options: [payload.options[0], payload.options[1]],
-          correctAnswer: payload.correctAnswer,
-          fullAnswerSentence: payload.fullAnswerSentence,
-          emoji: payload.emoji || "⚡",
-          pickedOption: null,
-        });
-      } else if (payload.type === "SHEET_COACH_CARD" && payload.targetPhrase) {
-        setCoachCard({
-          id: Date.now(),
-          targetPhrase: payload.targetPhrase,
-          pronunciationTip: payload.pronunciationTip,
-          meaning: payload.meaning,
-          emoji: payload.emoji || "🗣️",
-        });
-      } else if (payload.type === "SHEET_TIME_WARNING") {
-        toast.info("1 minute left on this worksheet tutor session!");
+        const spoken = String(
+          payload.text || payload.originalText || "",
+        ).toLowerCase();
+        const targetAns = activeReviewStep.correctAnswer.toLowerCase();
+        if (spoken && targetAns && spoken.includes(targetAns)) {
+          void acknowledgeAndAdvanceStep();
+        }
       } else if (payload.type === "SHEET_TIME_UP") {
-        toast.success("10-minute sheet tutor session complete!");
         finishCall();
       }
     } catch {}
   });
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingUserTurn, agentState, activeChoiceHint, coachCard]);
-
-  const handlePickOption = (opt: string) => {
-    if (!activeChoiceHint || activeChoiceHint.pickedOption) return;
-    const isCorrect =
-      opt.trim().toLowerCase() ===
-      activeChoiceHint.correctAnswer.trim().toLowerCase();
-
-    playSfx(isCorrect ? "correct" : "wrong");
-    setActiveChoiceHint({ ...activeChoiceHint, pickedOption: opt });
-
-    void sendToAgent({
-      action: "HINT_CHOICE_PICKED",
-      questionId: activeChoiceHint.questionId,
-      chosen: opt,
-      isCorrect,
-      correctAnswer: activeChoiceHint.correctAnswer,
-      fullAnswerSentence: activeChoiceHint.fullAnswerSentence || "",
-    });
-  };
-
   const mins = Math.floor(secondsLeft / 60);
   const secs = String(secondsLeft % 60).padStart(2, "0");
+  const totalSteps = Math.max(1, reviewSteps.length);
+  const stepNum = Math.min(totalSteps, currentReviewStepIdx + 1);
 
   return (
-    <div className="flex h-full flex-col justify-between gap-2.5 p-3">
+    <div className="flex h-full flex-col justify-between p-4">
       <RoomAudioRenderer />
 
-      {/* 1. COMPACT TOP HEADER STRIP (Matches FoundationChat) */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 shadow-2xs ring-1 ring-slate-200/80">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border-2 border-b-[3px] border-sky-400 bg-slate-900">
-            <img
-              src={coachAvatarUrl}
-              alt={coachName}
-              className="h-full w-full object-cover object-top"
-            />
-          </div>
-          <div className="min-w-0">
-            <span className="block text-[10px] font-black tracking-wider text-blue-600 uppercase">
-              {coachName} • Study Buddy
-            </span>
-            <h3 className="truncate text-xs font-black text-slate-900 sm:text-sm">
-              Live Worksheet Review
-            </h3>
-          </div>
-        </div>
+      {/* 1. TOP STEP PROGRESS + TIMER BAR */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
+          <Sparkles className="h-3 w-3 text-indigo-600" />
+          {activeReviewStep
+            ? `Step ${stepNum} of ${totalSteps}`
+            : "Review Complete"}
+        </span>
 
-        <div
-          className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-black shadow-2xs ${
-            secondsLeft <= 60
-              ? "border-amber-300 bg-amber-50 text-amber-800"
-              : "border-slate-200 bg-slate-50 text-slate-800"
-          }`}
-        >
-          <Timer size={12} className="text-blue-600" />
+        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-black text-slate-700 shadow-2xs">
+          <Timer className="h-3.5 w-3.5 text-blue-600" />
           <span>
             {mins}:{secs}
           </span>
         </div>
       </div>
 
-      {/* 2. EXPANSIVE CHAT STREAM WITH FoundationFreestyleChatBubble + DOCKED CARDS */}
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border-2 border-slate-200/80 bg-slate-50/60 shadow-inner">
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          <div className="space-y-3">
-            {messages.length === 0 && !streamingUserTurn && (
-              <div className="flex min-h-[120px] flex-col items-center justify-center text-center">
-                <p className="text-xs font-bold text-slate-400">
-                  {agentState === "connecting"
-                    ? `Connecting voice review with ${coachName}...`
-                    : `${coachName} is listening! Ask about any question on the sheet.`}
-                </p>
-              </div>
-            )}
-
-            {messages.map((message) => (
-              <FoundationFreestyleChatBubble
-                key={message.id}
-                message={message}
-                aiAvatarUrl={coachAvatarUrl}
-                ttsStatus="idle"
-              />
-            ))}
-
-            {streamingUserTurn && (
-              <FoundationFreestyleChatBubble
-                key="streaming-user-turn"
-                message={{
-                  id: "streaming-user-turn",
-                  role: "user",
-                  text: streamingUserTurn.text,
-                  isAnalyzingPronunciation: streamingUserTurn.isFinal,
-                }}
-                aiAvatarUrl={coachAvatarUrl}
-                ttsStatus="idle"
-              />
-            )}
-
-            {agentState === "thinking" && (
-              <FoundationFreestyleChatBubble
-                message={{ id: "thinking", role: "assistant", text: "" }}
-                aiAvatarUrl={coachAvatarUrl}
-                ttsStatus="thinking"
-              />
-            )}
-
-            <div ref={messagesEndRef} className="h-1" />
+      {/* 2. CENTER 1-ON-1 SPRITE COACH STAGE (Vox Portrait + Concise Ending Card) */}
+      <div className="my-auto flex flex-col items-center py-3 text-center">
+        {/* Animated Sprite Coach Portrait */}
+        <div className="relative mb-3">
+          <div
+            className={`h-20 w-20 overflow-hidden rounded-[1.5rem] border-2 border-b-[5px] bg-white shadow-lg transition-all ${
+              agentState === "speaking"
+                ? "scale-105 border-blue-500 ring-4 ring-sky-400/25"
+                : "border-sky-400 border-b-blue-700"
+            }`}
+          >
+            <img
+              src={coachAvatarUrl}
+              alt={coachName}
+              className="h-full w-full object-cover object-top"
+            />
           </div>
+          <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-b-2 border-blue-900 bg-sky-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase shadow-xs">
+            {agentState === "speaking" ? `${coachName} Speaking` : coachName}
+          </span>
         </div>
 
-        {/* Docked Pronunciation Spotlight Card (Pinned above bottom bar) */}
-        {coachCard && (
-          <div
-            key={coachCard.id}
-            className="flex shrink-0 items-center justify-between gap-2 border-t border-sky-200/80 bg-sky-50/95 px-3 py-2 animate-in fade-in duration-150"
-          >
-            <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-black tracking-wider text-blue-700 uppercase">
-                {coachCard.emoji} Pronunciation Spotlight
-              </span>
-              <p className="truncate text-xs font-black text-slate-900 sm:text-sm">
-                &ldquo;{coachCard.targetPhrase}&rdquo;
-              </p>
-              {coachCard.pronunciationTip && (
-                <p className="truncate text-[11px] font-bold text-blue-800">
-                  💡 {coachCard.pronunciationTip}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => speakText(coachCard.targetPhrase)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-blue-600 shadow-2xs hover:bg-sky-100"
-            >
-              <Volume2 size={12} />
-              <span>Hear</span>
-            </button>
-          </div>
-        )}
-
-        {/* Docked 2-Choice Hint Card (Pinned above bottom bar) */}
-        {activeChoiceHint && (
-          <div className="shrink-0 border-t border-indigo-200/80 bg-white/95 p-3 animate-in slide-in-from-bottom-2 duration-150">
+        {activeReviewStep ? (
+          /* Active Coaching Card from Vox */
+          <div className="mt-2 w-full rounded-2xl border-2 border-b-4 border-slate-200 bg-white p-4 text-left shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-indigo-700 uppercase">
-                <Zap className="h-3 w-3 fill-indigo-600 text-indigo-600" />
-                {activeChoiceHint.sectionTitle || "Exercise"} #
-                {activeChoiceHint.number || ""}
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
+                  activeReviewStep.stepType === "MISTAKE_ENDING"
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-sky-100 text-blue-800"
+                }`}
+              >
+                {activeReviewStep.stepType === "MISTAKE_ENDING" ? (
+                  <>
+                    <Wrench className="h-3 w-3" />
+                    Fix #{activeReviewStep.number} Ending
+                  </>
+                ) : (
+                  <>
+                    <Zap className="h-3 w-3" />
+                    {activeReviewStep.verbLabel}
+                  </>
+                )}
               </span>
-              <span className="text-sm">{activeChoiceHint.emoji}</span>
+
+              <button
+                type="button"
+                onClick={() => speakText(activeReviewStep.fullSentence)}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-black text-blue-600 hover:bg-sky-100"
+              >
+                <Volume2 className="h-3 w-3" />
+                <span>Hear French</span>
+              </button>
             </div>
 
-            <p className="mt-1 text-xs font-black text-slate-800">
-              {activeChoiceHint.promptCue}
+            {activeReviewStep.stepType === "MISTAKE_ENDING" && (
+              <p className="mt-2 text-xs font-bold text-rose-600">
+                You typed:{" "}
+                <span className="line-through">
+                  &ldquo;{activeReviewStep.userTyped}&rdquo;
+                </span>
+              </p>
+            )}
+
+            <p className="mt-1.5 text-base font-black text-slate-900">
+              &ldquo;{activeReviewStep.fullSentence}&rdquo;
+            </p>
+            <p className="text-xs font-medium italic text-slate-400">
+              {activeReviewStep.translation}
             </p>
 
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {activeChoiceHint.options.map((opt, idx) => {
-                const picked = activeChoiceHint.pickedOption;
-                const isThisPicked = picked === opt;
-                const isRight =
-                  opt.trim().toLowerCase() ===
-                  activeChoiceHint.correctAnswer.trim().toLowerCase();
-
-                let btnClass =
-                  idx === 0
-                    ? "border-amber-400 border-b-amber-600 bg-gradient-to-b from-amber-300 to-amber-400 text-slate-950"
-                    : "border-indigo-500 border-b-indigo-800 bg-gradient-to-b from-indigo-500 to-purple-600 text-white";
-
-                if (picked) {
-                  if (isRight) {
-                    btnClass =
-                      "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white";
-                  } else if (isThisPicked && !isRight) {
-                    btnClass = "border-rose-400 bg-rose-50 text-rose-800";
-                  } else {
-                    btnClass =
-                      "border-slate-200 bg-slate-100 text-slate-400 opacity-50";
-                  }
-                }
-
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={Boolean(picked)}
-                    onClick={() => handlePickOption(opt)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 px-3 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-2 ${btnClass}`}
-                  >
-                    <span>{opt}</span>
-                    {picked && isRight && (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    {picked && isThisPicked && !isRight && (
-                      <XCircle className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
+            {/* Concise Ending Memory Rule */}
+            <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/70 p-2.5 text-xs font-bold leading-snug text-indigo-950">
+              💡 {activeReviewStep.endingTip}
             </div>
+          </div>
+        ) : (
+          /* All Steps Finished Card */
+          <div className="mt-2 w-full rounded-2xl border-2 border-b-4 border-emerald-300 bg-emerald-50/80 p-5 text-center">
+            <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+            <h4 className="mt-2 text-base font-black text-emerald-950">
+              Sheet Review Complete! 🎉
+            </h4>
+            <p className="mt-1 text-xs font-semibold text-emerald-800">
+              Every verb ending on your sheet is locked in and marked{" "}
+              <strong>Completed</strong>!
+            </p>
           </div>
         )}
       </div>
 
-      {/* 3. SINGLE-ROW BOTTOM LIVE STATUS & 3D ACTION BAR (Matches FoundationChat) */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 shadow-2xs ring-1 ring-slate-200/80">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-              agentState === "listening"
-                ? "animate-ping bg-emerald-500"
-                : agentState === "speaking"
-                  ? "animate-pulse bg-blue-500"
-                  : "bg-amber-400"
-            }`}
-          />
-          <span className="truncate text-xs font-black text-slate-800">
-            {streamingUserTurn && !streamingUserTurn.isFinal
-              ? `Hearing: "${streamingUserTurn.text}"`
-              : agentState === "listening"
-                ? `Listening (${coachName})...`
-                : agentState === "speaking"
-                  ? `${coachName} Speaking...`
-                  : "Connecting..."}
-          </span>
-        </div>
+      {/* 3. BOTTOM USER INTERACTION DOCK (Tap-to-Acknowledge or Tap-Option — Works even in noisy rooms!) */}
+      <div className="space-y-2.5 border-t border-slate-200 pt-3">
+        {activeReviewStep ? (
+          activeReviewStep.stepType === "MISTAKE_ENDING" ? (
+            <button
+              type="button"
+              onClick={() => void acknowledgeAndAdvanceStep()}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-4 py-3.5 text-xs sm:text-sm font-black text-white shadow-md transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+            >
+              <Check className="h-4 w-4 stroke-[3]" />
+              <span>
+                Got It — Fix #{activeReviewStep.number} to &ldquo;
+                {activeReviewStep.correctAnswer}&rdquo;
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            /* Practice Verb Step: 2-Option Tap OR Speak */
+            <div className="space-y-1.5">
+              <p className="text-center text-[11px] font-extrabold text-slate-500 uppercase">
+                Tap the right form (or say it out loud):
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  activeReviewStep.correctAnswer,
+                  activeReviewStep.distractorOption,
+                ].map((opt, idx) => {
+                  const isCorrect =
+                    opt.toLowerCase() ===
+                    activeReviewStep.correctAnswer.toLowerCase();
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setPracticePicked(opt);
+                        if (isCorrect) {
+                          speakText(activeReviewStep.fullSentence);
+                          void acknowledgeAndAdvanceStep();
+                        } else {
+                          playSfx("wrong");
+                          toast.info(
+                            `Try "${activeReviewStep.correctAnswer}" for this subject!`,
+                          );
+                        }
+                      }}
+                      className={`rounded-xl border-2 border-b-4 py-2.5 text-xs sm:text-sm font-black transition active:translate-y-0.5 active:border-b-2 ${
+                        practicePicked === opt && !isCorrect
+                          ? "border-rose-300 bg-rose-50 text-rose-700"
+                          : idx === 0
+                            ? "border-sky-400 border-b-blue-700 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
+                            : "border-indigo-400 border-b-indigo-800 bg-gradient-to-b from-indigo-500 to-purple-600 text-white"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        ) : null}
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {/* No duplicate <Mic /> icon inside TrackToggle! */}
+        {/* Optional Mic Toggle + End Call Row */}
+        <div className="flex items-center justify-between gap-2 pt-1">
           <TrackToggle
             source={Track.Source.Microphone}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-600 transition hover:bg-slate-100"
           >
-            <span>Mic</span>
+            <span>Optional Mic</span>
           </TrackToggle>
 
           <button
             type="button"
             onClick={finishCall}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-b-4 border-rose-800 bg-gradient-to-b from-rose-500 to-rose-600 px-3 py-1.5 text-xs font-black text-white shadow-xs transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-black text-rose-700 transition hover:bg-rose-100"
           >
             <PhoneOff size={13} />
-            <span>End</span>
+            <span>{isCompleted ? "Done" : "Close"}</span>
           </button>
         </div>
       </div>
@@ -467,6 +372,9 @@ export function SheetAiSidebar() {
   const {
     sheet,
     initialVoiceSecondsUsed,
+    isAnalyzingSheet,
+    analysisFeedLines,
+    reviewSteps,
     isAiUnlocked,
     isCompleted,
     checkAnswersAndUnlockAi,
@@ -490,6 +398,10 @@ export function SheetAiSidebar() {
 
   const remainingTotal = Math.max(0, MAX_SECONDS - usedSeconds);
   const remainingMins = Math.ceil(remainingTotal / 60);
+
+  const mistakesCount = reviewSteps.filter(
+    (s) => s.stepType === "MISTAKE_ENDING",
+  ).length;
 
   const handleStart = async () => {
     if (!isAiUnlocked) {
@@ -559,11 +471,11 @@ export function SheetAiSidebar() {
           serverUrl={liveSession.wsUrl}
           token={liveSession.token}
           connect={true}
-          audio={true}
+          audio={false} /* Starts mic muted so background TV noise never interrupts Vox! User can tap Optional Mic anytime */
           video={false}
           className="flex h-full flex-col"
         >
-          <ConnectedSidebarInner
+          <ConnectedOneOnOneStage
             coachName={coachName}
             coachAvatarUrl={coachAvatarUrl}
             remainingOnJoin={liveSession.remainingSeconds}
@@ -573,6 +485,7 @@ export function SheetAiSidebar() {
       ) : (
         <div className="flex h-full flex-col justify-between p-5">
           <div className="space-y-4">
+            {/* Coach Header */}
             <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
               <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl border-2 border-b-4 border-sky-400 bg-white shadow-sm">
                 <img
@@ -584,80 +497,64 @@ export function SheetAiSidebar() {
               <div>
                 <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-blue-600 uppercase">
                   <Sparkles className="h-3 w-3" />
-                  3-Phase Study Flow
+                  1-on-1 Guided Coach
                 </span>
                 <h3 className="text-base font-black text-slate-900">
-                  {coachName} • Worksheet Coach
+                  {coachName} • Worksheet Review
                 </h3>
               </div>
             </div>
 
-            <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                    isAiUnlocked
-                      ? "bg-emerald-500 text-white"
-                      : "bg-blue-600 text-white"
-                  }`}
-                >
-                  {isAiUnlocked ? <Check className="h-3 w-3 stroke-[3]" /> : "1"}
-                </span>
-                <span
-                  className={`font-black ${
-                    isAiUnlocked
-                      ? "text-slate-500 line-through"
-                      : "text-slate-900"
-                  }`}
-                >
-                  Phase 1: Try the Sheet First
-                </span>
+            {/* MINI ANALYZING FEED (While scanning answers) */}
+            {isAnalyzingSheet ? (
+              <div className="space-y-2.5 rounded-2xl border-2 border-indigo-200 bg-white p-4 shadow-xs animate-in fade-in duration-150">
+                <div className="flex items-center gap-2 text-xs font-black text-indigo-700">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Analyzing Your Worksheet...</span>
+                </div>
+                <div className="space-y-1.5 pt-1">
+                  {analysisFeedLines.map((line, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 text-xs font-bold text-slate-600 animate-in slide-in-from-left-2"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      <span>{line}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                    isAiUnlocked
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-200 text-slate-500"
-                  }`}
-                >
-                  2
+            ) : isAiUnlocked ? (
+              /* PRE-CALL REVIEW AGENDA CARD */
+              <div className="space-y-2.5 rounded-2xl border-2 border-emerald-200 bg-white p-4 shadow-2xs">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800 uppercase">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Analysis Ready • {reviewSteps.length} Guided Steps
                 </span>
-                <span
-                  className={`font-black ${
-                    isAiUnlocked ? "text-blue-700" : "text-slate-400"
-                  }`}
-                >
-                  Phase 2: Live AI Voice Review ({remainingMins}m)
-                </span>
+                <h4 className="text-sm font-black text-slate-900">
+                  {mistakesCount > 0
+                    ? `${mistakesCount} Ending${mistakesCount > 1 ? "s" : ""} to Fix + 2 Verb Rounds`
+                    : "Perfect Score! 2 Quick Verb Rounds"}
+                </h4>
+                <p className="text-xs font-semibold leading-relaxed text-slate-500">
+                  {coachName} will walk you through each step below. You can{" "}
+                  <strong>tap to acknowledge</strong> (even in a noisy room!) or
+                  speak out loud.
+                </p>
               </div>
-
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                    isCompleted
-                      ? "bg-emerald-500 text-white"
-                      : "bg-slate-200 text-slate-500"
-                  }`}
-                >
-                  {isCompleted ? (
-                    <Check className="h-3 w-3 stroke-[3]" />
-                  ) : (
-                    "3"
-                  )}
-                </span>
-                <span
-                  className={`font-black ${
-                    isCompleted ? "text-emerald-700" : "text-slate-400"
-                  }`}
-                >
-                  Phase 3: Upload Paper Photo = Done
-                </span>
+            ) : (
+              /* PHASE 1 INSTRUCTIONS */
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs font-semibold leading-relaxed text-slate-500">
+                1. Study the tables on <strong>Page 1</strong>.<br />
+                2. Fill in the 12 blanks on <strong>Page 2</strong>.<br />
+                3. Click <strong>Check &amp; Unlock AI</strong> to run the
+                sheet analyzer and start your guided review with{" "}
+                <strong>{coachName}</strong>!
               </div>
-            </div>
+            )}
 
-            {activeChoiceHint ? (
+            {/* Quick 2-Choice Hint Card (if user clicked ? Hint on Page 2) */}
+            {activeChoiceHint && !isAnalyzingSheet && (
               <div className="rounded-2xl border-2 border-b-4 border-indigo-300 bg-white p-4 shadow-2xs animate-in zoom-in-95 duration-150">
                 <span className="text-[10px] font-black tracking-wider text-indigo-600 uppercase">
                   {activeChoiceHint.emoji} Quick 2-Choice Hint (#
@@ -703,33 +600,16 @@ export function SheetAiSidebar() {
                   })}
                 </div>
               </div>
-            ) : (
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs font-semibold leading-relaxed text-slate-500">
-                {isAiUnlocked ? (
-                  <p className="text-slate-700">
-                    🎉 Your answers are ready! Click{" "}
-                    <strong>Start Live Voice Review</strong> below and{" "}
-                    <strong>{coachName}</strong> will walk through any missed
-                    questions and practice pronunciation with you.
-                  </p>
-                ) : (
-                  <p>
-                    Study <strong>Page 1</strong>, fill in your answers on{" "}
-                    <strong>Page 2</strong> (and on paper), then click{" "}
-                    <strong>Check &amp; Unlock AI</strong> to start your live
-                    review with <strong>{coachName}</strong>!
-                  </p>
-                )}
-              </div>
             )}
           </div>
 
+          {/* Bottom Launch Button */}
           <div className="space-y-2 border-t border-slate-200 pt-4">
             {isAiUnlocked ? (
               <button
                 type="button"
                 onClick={() => void handleStart()}
-                disabled={isConnecting || remainingTotal < 10}
+                disabled={isConnecting || isAnalyzingSheet || remainingTotal < 10}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs sm:text-sm font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {isConnecting ? (
@@ -740,13 +620,16 @@ export function SheetAiSidebar() {
                 ) : (
                   <>
                     <Headphones className="h-4 w-4" />
-                    <span>Start Live Voice Review ({remainingMins}m)</span>
+                    <span>
+                      Start 1-on-1 Review with {coachName} ({remainingMins}m)
+                    </span>
                   </>
                 )}
               </button>
             ) : (
               <button
                 type="button"
+                disabled={isAnalyzingSheet}
                 onClick={() => void checkAnswersAndUnlockAi()}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-300 bg-slate-100 px-4 py-3.5 text-xs font-black text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
               >

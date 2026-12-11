@@ -19,10 +19,6 @@ import {
 import { getPresignedUrls } from "@/app/actions/s3";
 import { playSfx } from "@/lib/sfx";
 import { useSpeak } from "@/hooks/use-speak";
-import {
-  WordAudioProvider,
-  useWordAudio,
-} from "@/context/word-audio-context";
 import { toLanguageCode } from "@/lib/languages";
 import type {
   SheetQuestionItem,
@@ -61,6 +57,24 @@ export interface GradedSheetItem {
   note?: string;
 }
 
+export interface GuidedReviewStep {
+  id: string;
+  stepType: "MISTAKE_ENDING" | "PRACTICE_VERB";
+  verbLabel: string;
+  questionId: string;
+  rowId?: string | null;
+  number: number;
+  sectionTitle: string;
+  prompt: string;
+  userTyped?: string;
+  correctAnswer: string;
+  distractorOption: string;
+  fullSentence: string;
+  translation: string;
+  coachSpeech: string;
+  endingTip: string;
+}
+
 interface TryModalTarget {
   row: VerbRow;
   verb: string;
@@ -91,6 +105,14 @@ interface SheetContextValue {
   gradedItems: GradedSheetItem[];
   gradedByQuestionId: Record<string, GradedSheetItem>;
 
+  // Analyzing Feed + Guided 1-on-1 Review Queue
+  isAnalyzingSheet: boolean;
+  analysisFeedLines: string[];
+  reviewSteps: GuidedReviewStep[];
+  currentReviewStepIdx: number;
+  activeReviewStep: GuidedReviewStep | null;
+  acknowledgeAndAdvanceStep: () => Promise<void>;
+
   isSharedWithAi: boolean;
   isSharingAi: boolean;
   isSubmitting: boolean;
@@ -98,7 +120,6 @@ interface SheetContextValue {
   isAiUnlocked: boolean;
   initialVoiceSecondsUsed: number;
 
-  // LiveKit Two-Way UI Spotlights & Hint Cards
   highlightedRowId: string | null;
   setHighlightedRowId: (id: string | null) => void;
   highlightRowFromAgent: (rowId: string) => void;
@@ -111,14 +132,12 @@ interface SheetContextValue {
   setActiveChoiceHint: (hint: TwoChoiceHintCardData | null) => void;
   pendingCommand: PendingSheetCommand | null;
 
-  // "Try Me" Pronunciation Modal
   tryModalTarget: TryModalTarget | null;
   openTryModal: (row: VerbRow, verb: string, tense: string) => void;
   closeTryModal: () => void;
   rowScores: Record<string, number>;
   saveRowScore: (rowId: string, score: number) => void;
 
-  // Actions
   speakText: (text: string, speed?: number) => void;
   playRowAudio: (row: VerbRow, phrase: string, speed?: number) => Promise<void>;
   askCoachQuestion: (q: SheetQuestionV2) => void;
@@ -128,13 +147,59 @@ interface SheetContextValue {
 
 const SheetContext = createContext<SheetContextValue | null>(null);
 
-const ensurePeriod = (raw: string) => {
-  const t = (raw || "").trim();
-  if (!t) return "";
-  return /[.!?]$/.test(t) ? t : `${t}.`;
-};
+/** Generates a crisp, memorable verb-ending rule for Vox to explain. */
+function buildEndingMemoryTrick(
+  prompt: string,
+  correct: string,
+  userTyped: string,
+  hint?: string | null,
+): { endingTip: string; coachSpeech: string } {
+  const c = correct.trim();
+  const u = (userTyped || "").trim();
+  const full = prompt.replace(/_{2,}/, c);
 
-function SheetProviderInner({
+  // Check if user only missed an accent (like "etes" vs "êtes")
+  const fold = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (u && fold(u) === fold(c) && u.toLowerCase() !== c.toLowerCase()) {
+    return {
+      endingTip: `Spelling is right! Just add the accent on "${c}".`,
+      coachSpeech: `You nailed the word on "${full}"! Just remember the little accent mark on "${c}" when you write it down.`,
+    };
+  }
+
+  const pLow = prompt.trim().toLowerCase();
+  if (pLow.startsWith("nous")) {
+    return {
+      endingTip: `With "Nous" (we), French verbs almost always end in "-ons" → ${c}!`,
+      coachSpeech: `Quick ending trick for "Nous": almost every verb with "Nous" ends in O-N-S, so it's "${full}". Tap Got It below to lock it in!`,
+    };
+  }
+  if (pLow.startsWith("vous")) {
+    return {
+      endingTip: `With "Vous" (you), match the "-ez" / "-es" ending → ${c}!`,
+      coachSpeech: `With "Vous", look for the E-Z or E-S ending: "${full}". Tap Got It below to update your sheet!`,
+    };
+  }
+  if (pLow.startsWith("tu")) {
+    return {
+      endingTip: `With "Tu" (informal you), French verbs always end in a silent "-s" → ${c}!`,
+      coachSpeech: `Memory hook for "Tu": it almost always takes a silent S at the end—"${full}". Tap Got It to fix it!`,
+    };
+  }
+  if (pLow.startsWith("ils") || pLow.startsWith("elles")) {
+    return {
+      endingTip: `With "Ils / Elles" (they), look for the "-ont" nasal ending → ${c}!`,
+      coachSpeech: `For plural "Ils" or "Elles", use the O-N-T ending: "${full}". Tap Got It below to repair it!`,
+    };
+  }
+  return {
+    endingTip: hint || `Match the subject pronoun to "${c}" → ${full}`,
+    coachSpeech: `For this one, the matching form is "${c}"—so the full sentence is "${full}". Tap Got It below to lock it in!`,
+  };
+}
+
+export function SheetProvider({
   sheet,
   children,
 }: {
@@ -144,8 +209,6 @@ function SheetProviderInner({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
-
-  const { playWord } = useWordAudio();
   const { speak } = useSpeak();
 
   const [voiceGender, setVoiceGender] = useState<"male" | "female">("male");
@@ -170,7 +233,6 @@ function SheetProviderInner({
   const isJsonSheet =
     tables.length > 0 || (questions.length > 0 && pageUrls.length === 0);
 
-  // Also presign any direct row.audioKeys from S3
   const [signedAudioUrls, setSignedAudioUrls] = useState<
     Record<string, string>
   >({});
@@ -228,6 +290,12 @@ function SheetProviderInner({
     ),
   );
 
+  // Mini Analyzing Feed + Guided 1-on-1 Review Steps
+  const [isAnalyzingSheet, setIsAnalyzingSheet] = useState<boolean>(false);
+  const [analysisFeedLines, setAnalysisFeedLines] = useState<string[]>([]);
+  const [reviewSteps, setReviewSteps] = useState<GuidedReviewStep[]>([]);
+  const [currentReviewStepIdx, setCurrentReviewStepIdx] = useState<number>(0);
+
   const [tryModalTarget, setTryModalTarget] = useState<TryModalTarget | null>(
     null,
   );
@@ -264,33 +332,116 @@ function SheetProviderInner({
     return map;
   }, [gradedItems]);
 
-  // Plays short words/verbs via WordAudioProvider S3 MP3s, and longer sentences via period-terminated speak()
+  // Build deterministic GuidedReviewSteps from current answers
+  const buildGuidedQueue = useCallback(
+    (currentAnswers: Record<string, string>): GuidedReviewStep[] => {
+      const steps: GuidedReviewStep[] = [];
+
+      // 1. Add a MISTAKE_ENDING step for any wrong/imperfect answer
+      questions.forEach((q) => {
+        const typed = (currentAnswers[q.id] || "").trim();
+        const correct = (q.correctAnswer || "").trim();
+        if (typed.toLowerCase() !== correct.toLowerCase()) {
+          const full =
+            q.fullAnswerSentence || q.prompt.replace(/_{2,}/, correct);
+          const { endingTip, coachSpeech } = buildEndingMemoryTrick(
+            q.prompt,
+            correct,
+            typed,
+            q.hint,
+          );
+          steps.push({
+            id: `repair-${q.id}`,
+            stepType: "MISTAKE_ENDING",
+            verbLabel: q.sectionTitle || "Verb Ending Tip",
+            questionId: q.id,
+            rowId: q.rowId,
+            number: q.number,
+            sectionTitle: q.sectionTitle || "Exercise",
+            prompt: q.prompt,
+            userTyped: typed || "blank",
+            correctAnswer: correct,
+            distractorOption:
+              q.distractorOption ||
+              (correct.toLowerCase() === "suis" ? "ai" : "suis"),
+            fullSentence: full,
+            translation: q.translation || "",
+            coachSpeech,
+            endingTip,
+          });
+        }
+      });
+
+      // 2. Always add 1 AVOIR practice step + 1 ÊTRE practice step (so they practice both verbs with Vox!)
+      const section1Q =
+        questions.find((q) => (q.tableId || "t1") === "t1") || questions[0];
+      const section2Q =
+        questions.find((q) => q.tableId === "t2") ||
+        questions[questions.length - 1];
+
+      const practiceCandidates = [section1Q, section2Q].filter(
+        (q): q is SheetQuestionV2 & SheetQuestionItem => Boolean(q),
+      );
+
+      practiceCandidates.forEach((q, idx) => {
+        const correct = (q.correctAnswer || "").trim();
+        const full =
+          q.fullAnswerSentence || q.prompt.replace(/_{2,}/, correct);
+        const targetVerb =
+          tables[idx]?.verb?.toUpperCase() ||
+          sheet.targets?.[idx]?.toUpperCase() ||
+          `VERB ${idx + 1}`;
+        steps.push({
+          id: `practice-${q.id}-${idx}`,
+          stepType: "PRACTICE_VERB",
+          verbLabel: `Practice ${targetVerb}`,
+          questionId: q.id,
+          rowId: q.rowId,
+          number: q.number,
+          sectionTitle: q.sectionTitle || targetVerb,
+          prompt: q.prompt,
+          correctAnswer: correct,
+          distractorOption:
+            q.distractorOption ||
+            (correct.toLowerCase() === "suis" ? "ai" : "suis"),
+          fullSentence: full,
+          translation: q.translation || "",
+          endingTip: `Lock in ${targetVerb}: "${full}" (${q.translation || ""})`,
+          coachSpeech: `Let's lock in ${targetVerb} together: "${full}". Tap the matching verb below or say it out loud!`,
+        });
+      });
+
+      return steps;
+    },
+    [questions, tables, sheet.targets],
+  );
+
+  // Initialize queue if already unlocked from a previous session
+  useEffect(() => {
+    if (isAiUnlocked && reviewSteps.length === 0 && questions.length > 0) {
+      setReviewSteps(buildGuidedQueue(answers));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAiUnlocked, questions.length]);
+
+  const activeReviewStep = reviewSteps[currentReviewStepIdx] || null;
+
   const speakText = useCallback(
     (text: string, speed = 0.92) => {
       if (!text) return;
-      const g = voiceGender === "female" ? "f" : "m";
-      if (text.trim().split(/\s+/).length <= 3) {
-        void playWord(text.trim(), g);
-      } else {
-        void speak(ensurePeriod(text), targetLangCode, speed, voiceGender);
-      }
+      void speak(text, targetLangCode, speed, voiceGender);
     },
-    [playWord, speak, targetLangCode, voiceGender],
+    [speak, targetLangCode, voiceGender],
   );
 
-  // Plays pre-recorded S3 MP3 for each verb row (checks row.audioKeys first, then WordAudioProvider)
   const playRowAudio = useCallback(
     async (row: VerbRow, phrase: string, speed = 0.95) => {
       setHighlightedRowId(row.id);
-      const g = voiceGender === "female" ? "f" : "m";
       const audioKeys = (row as any).audioKeys as
         | Record<string, string>
         | undefined;
-      const s3Key =
-        audioKeys?.[g] ||
-        audioKeys?.[voiceGender === "female" ? "vivi" : "vox"] ||
-        audioKeys?.m ||
-        audioKeys?.vox;
+      const voiceKey = voiceGender === "female" ? "vivi" : "vox";
+      const s3Key = audioKeys?.[voiceKey] || audioKeys?.vox;
       const signedUrl = s3Key ? signedAudioUrls[s3Key] : null;
 
       if (signedUrl) {
@@ -304,13 +455,12 @@ function SheetProviderInner({
           await audio.play();
           return;
         } catch {
-          // Fall through to WordAudioProvider
+          // Fallback to TTS
         }
       }
-
-      await playWord(phrase, g);
+      speakText(phrase, speed);
     },
-    [voiceGender, signedAudioUrls, playWord],
+    [voiceGender, signedAudioUrls, speakText],
   );
 
   const askCoachQuestion = useCallback((q: SheetQuestionV2) => {
@@ -335,15 +485,6 @@ function SheetProviderInner({
       emoji: "⚡",
       pickedOption: null,
     });
-
-    setPendingCommand({
-      id: Date.now(),
-      payload: {
-        action: "ASK_QUESTION",
-        questionId: q.id,
-        prompt: q.prompt,
-      },
-    });
   }, []);
 
   const highlightRowFromAgent = useCallback((rowId: string) => {
@@ -355,6 +496,67 @@ function SheetProviderInner({
     setActiveTab("PAGE_2");
     setFocusedQuestionId(questionId);
   }, []);
+
+  // Advances the 1-on-1 guided queue when user taps Acknowledge / Pick Option (or speaks)
+  const acknowledgeAndAdvanceStep = useCallback(async () => {
+    const step = reviewSteps[currentReviewStepIdx];
+    if (!step) return;
+
+    playSfx("correct");
+
+    // Auto-fix the input box on the left sheet if this was a mistake step!
+    const updatedAnswers = {
+      ...answers,
+      [step.questionId]: step.correctAnswer,
+    };
+    setAnswers(updatedAnswers);
+
+    const nextIdx = currentReviewStepIdx + 1;
+    if (nextIdx < reviewSteps.length) {
+      const nextStep = reviewSteps[nextIdx];
+      setCurrentReviewStepIdx(nextIdx);
+      setActiveTab("PAGE_2");
+      setFocusedQuestionId(nextStep.questionId);
+      if (nextStep.rowId) setHighlightedRowId(nextStep.rowId);
+
+      // Tell LiveKit agent to speak the next step's concise coaching cue
+      setPendingCommand({
+        id: Date.now(),
+        payload: {
+          action: "SPEAK_STEP",
+          questionId: nextStep.questionId,
+          coachSpeech: nextStep.coachSpeech,
+        },
+      });
+    } else {
+      // Finished all guided steps -> Officially mark sheet COMPLETED in Prisma!
+      setCurrentReviewStepIdx(nextIdx);
+      setIsCompleted(true);
+      playSfx("victory");
+
+      await completeSpoonSheet({
+        sheetId: sheet.id,
+        answers: updatedAnswers,
+        score: questions.length,
+        total: questions.length,
+        aiShared: true,
+        markCompleted: true,
+      });
+
+      toast.success("Spoon Sheet Completed! 🎉", {
+        description:
+          "All endings locked in and verified with Vox! You can upload a paper photo anytime for bonus credit.",
+      });
+      router.refresh();
+    }
+  }, [
+    reviewSteps,
+    currentReviewStepIdx,
+    answers,
+    sheet.id,
+    questions.length,
+    router,
+  ]);
 
   const openTryModal = useCallback(
     (row: VerbRow, verb: string, tense: string) => {
@@ -400,27 +602,48 @@ function SheetProviderInner({
     });
   }, []);
 
+  // Mini Analyzing Feed -> Builds Guided Review Queue -> Unlocks AI Coach
   const checkAnswersAndUnlockAi = useCallback(async () => {
-    if (isSharingAi) return;
+    if (isSharingAi || isAnalyzingSheet) return;
 
     if (answeredCount === 0 && !isCompleted) {
       toast.info("Try answering the questions on Page 2 first!", {
         description:
-          "Fill in your answers on Page 2 (or upload a photo of your handwritten page) to unlock your Live AI Coach.",
+          "Fill in your answers on Page 2 to run the AI sheet analyzer.",
       });
       setActiveTab("PAGE_2");
       return;
     }
 
     setIsSharingAi(true);
-    try {
-      let score = 0;
-      questions.forEach((q) => {
-        const userAns = (answers[q.id] || "").trim().toLowerCase();
-        const correct = (q.correctAnswer || "").trim().toLowerCase();
-        if (userAns && userAns === correct) score += 1;
-      });
+    setIsAnalyzingSheet(true);
+    setAnalysisFeedLines([
+      `Scanning Section 1 (${sheet.targets?.[0] || "Verb 1"}) endings...`,
+    ]);
 
+    try {
+      await new Promise((r) => setTimeout(r, 550));
+      setAnalysisFeedLines((prev) => [
+        ...prev,
+        `Checking Section 2 (${sheet.targets?.[1] || "Verb 2"}) agreement & accents...`,
+      ]);
+
+      await new Promise((r) => setTimeout(r, 550));
+      const queue = buildGuidedQueue(answers);
+      const mistakesCount = queue.filter(
+        (s) => s.stepType === "MISTAKE_ENDING",
+      ).length;
+
+      setAnalysisFeedLines((prev) => [
+        ...prev,
+        mistakesCount > 0
+          ? `Found ${mistakesCount} ending${mistakesCount > 1 ? "s" : ""} to polish + 2 verb practice rounds!`
+          : `12/12 endings spot-on! Prepared 2 quick verb mastery rounds.`,
+      ]);
+
+      await new Promise((r) => setTimeout(r, 500));
+
+      const score = questions.length - mistakesCount;
       await completeSpoonSheet({
         sheetId: sheet.id,
         answers,
@@ -429,71 +652,70 @@ function SheetProviderInner({
         aiShared: true,
       });
 
+      setReviewSteps(queue);
+      setCurrentReviewStepIdx(0);
+      if (queue[0]) {
+        setFocusedQuestionId(queue[0].questionId);
+      }
       setIsSharedWithAi(true);
       playSfx("spark");
-      toast.success(
-        `Score: ${score}/${questions.length} • Live AI Coach Unlocked! 🎙️`,
-        {
-          description:
-            "Click 'Start Live Voice Review' in the right sidebar to go over your sheet!",
-        },
-      );
     } catch (err: any) {
-      toast.error(err?.message || "Failed to check answers");
+      toast.error(err?.message || "Failed to analyze answers");
     } finally {
+      setIsAnalyzingSheet(false);
       setIsSharingAi(false);
     }
-  }, [isSharingAi, answeredCount, isCompleted, questions, answers, sheet.id]);
+  }, [
+    isSharingAi,
+    isAnalyzingSheet,
+    answeredCount,
+    isCompleted,
+    sheet.targets,
+    sheet.id,
+    buildGuidedQueue,
+    answers,
+    questions.length,
+  ]);
 
   const submitPhotoAndGrade = useCallback(async () => {
     if (isSubmitting) return;
 
-    if (rawFiles.length === 0 && !isCompleted) {
-      toast.error("Handwritten Photo Required!", {
-        description:
-          "Please select a photo of your handwritten worksheet or notebook page to verify and complete this sheet.",
-      });
+    if (rawFiles.length === 0) {
       openFilePicker();
       return;
     }
 
     setIsSubmitting(true);
     try {
-      if (rawFiles.length > 0) {
-        const formData = new FormData();
-        rawFiles.forEach((f) => formData.append("files", f));
+      const formData = new FormData();
+      rawFiles.forEach((f) => formData.append("files", f));
 
-        const res = await fetch(
-          `/api/users/${sheet.currentUserId}/sheets/${sheet.id}/grade`,
-          {
-            method: "POST",
-            body: formData,
-          },
+      const res = await fetch(
+        `/api/users/${sheet.currentUserId}/sheets/${sheet.id}/grade`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+      const data = await res.json();
+
+      if (!res.ok || !data.verified) {
+        throw new Error(
+          data.error || "Could not verify handwritten worksheet photo.",
         );
-        const data = await res.json();
-
-        if (!res.ok || !data.verified) {
-          throw new Error(
-            data.error || "Could not verify handwritten worksheet photo.",
-          );
-        }
-
-        setIsCompleted(true);
-        setIsSharedWithAi(true);
-        if (Array.isArray(data.gradedItems)) {
-          setGradedItems(data.gradedItems);
-        }
-        playSfx("victory");
-        toast.success(
-          `Worksheet Verified! Score: ${data.score}/${data.total} 🎉`,
-          {
-            description: data.summary,
-          },
-        );
-        router.refresh();
-      } else {
-        await checkAnswersAndUnlockAi();
       }
+
+      setIsCompleted(true);
+      setIsSharedWithAi(true);
+      if (Array.isArray(data.gradedItems)) {
+        setGradedItems(data.gradedItems);
+      }
+      playSfx("victory");
+      toast.success(
+        `Handwritten Photo Verified! Score: ${data.score}/${data.total} 🎉`,
+        { description: data.summary },
+      );
+      router.refresh();
     } catch (err: any) {
       toast.error(err?.message || "Failed to grade worksheet photo");
     } finally {
@@ -502,12 +724,10 @@ function SheetProviderInner({
   }, [
     isSubmitting,
     rawFiles,
-    isCompleted,
     openFilePicker,
     sheet.currentUserId,
     sheet.id,
     router,
-    checkAnswersAndUnlockAi,
   ]);
 
   const value = useMemo<SheetContextValue>(
@@ -530,6 +750,12 @@ function SheetProviderInner({
       removeUploadedFile,
       gradedItems,
       gradedByQuestionId,
+      isAnalyzingSheet,
+      analysisFeedLines,
+      reviewSteps,
+      currentReviewStepIdx,
+      activeReviewStep,
+      acknowledgeAndAdvanceStep,
       isSharedWithAi,
       isSharingAi,
       isSubmitting,
@@ -573,6 +799,12 @@ function SheetProviderInner({
       removeUploadedFile,
       gradedItems,
       gradedByQuestionId,
+      isAnalyzingSheet,
+      analysisFeedLines,
+      reviewSteps,
+      currentReviewStepIdx,
+      activeReviewStep,
+      acknowledgeAndAdvanceStep,
       isSharedWithAi,
       isSharingAi,
       isSubmitting,
@@ -610,25 +842,6 @@ function SheetProviderInner({
       />
       {children}
     </SheetContext.Provider>
-  );
-}
-
-export function SheetProvider({
-  sheet,
-  children,
-}: {
-  sheet: NonNullable<UserSheet>;
-  children: React.ReactNode;
-}) {
-  const contentObj = (sheet.content ?? {}) as Record<string, any>;
-
-  return (
-    <WordAudioProvider
-      wordAudio={contentObj.wordAudio}
-      targetLang={sheet.targetLanguage || "fr-FR"}
-    >
-      <SheetProviderInner sheet={sheet}>{children}</SheetProviderInner>
-    </WordAudioProvider>
   );
 }
 
