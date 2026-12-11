@@ -1,7 +1,7 @@
 // components/sheets/verb-sheet-renderer.tsx
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Volume2,
   BookOpen,
@@ -23,11 +23,6 @@ import {
 } from "./verb-intro";
 import { useSheet } from "@/context/sheet-context";
 
-/**
- * Clean single-line Verb Row:
- * - Visually separated Subject + Conjugation | Italic Translation (with clean badge for formal/plural)
- * - Soft, non-overpowering [🔊] and [🎙️ Try] buttons
- */
 function VerbRowItem({
   row,
   verb,
@@ -46,7 +41,6 @@ function VerbRowItem({
   const score = rowScores[row.id];
   const spokenPhrase = formatSpokenVerbRow(row.subject, row.conjugation);
 
-  // Extract parenthetical note like "(formal/plural)" so the translation never truncates!
   const rawTrans = (row.translation || "").trim();
   const parenMatch = rawTrans.match(/^(.*?)\s*\((.*?)\)\s*$/);
   const cleanTrans = parenMatch ? parenMatch[1].trim() : rawTrans;
@@ -61,7 +55,6 @@ function VerbRowItem({
           : "hover:bg-slate-50/90"
       }`}
     >
-      {/* Left: Subject + Conjugation | Italic Translation */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="w-14 shrink-0 text-xs font-bold text-slate-400 sm:w-16">
           {row.subject}
@@ -75,7 +68,6 @@ function VerbRowItem({
           {row.conjugation}
         </span>
 
-        {/* Visual separator + Italic translation */}
         <span className="h-3.5 w-px shrink-0 bg-slate-200" />
 
         <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
@@ -90,7 +82,6 @@ function VerbRowItem({
         </div>
       </div>
 
-      {/* Right: Soft, cohesive [🔊] + [🎙️ Try] buttons */}
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
@@ -136,12 +127,26 @@ export function VerbSheetRenderer() {
     isSharingAi,
     checkAnswersAndUnlockAi,
     focusedQuestionId,
+    setFocusedQuestionId,
     gradedByQuestionId,
     speakText,
     askCoachQuestion,
   } = useSheet();
 
   const touchStartXRef = useRef<number | null>(null);
+  const spotlightInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Active question index for the Big Top Spotlight on Page 2
+  const [activeQIndex, setActiveQIndex] = useState(0);
+
+  // Sync Top Spotlight when AI Coach or user focuses a specific questionId
+  useEffect(() => {
+    if (!focusedQuestionId) return;
+    const idx = questions.findIndex((q) => q.id === focusedQuestionId);
+    if (idx !== -1) {
+      setActiveQIndex(idx);
+    }
+  }, [focusedQuestionId, questions]);
 
   const sections = React.useMemo(() => {
     const map = new Map<string, SheetQuestionV2[]>();
@@ -153,6 +158,25 @@ export function VerbSheetRenderer() {
     }
     return Array.from(map.entries());
   }, [questions]);
+
+  const activeQuestion =
+    questions[activeQIndex] || questions[0] || null;
+
+  const advanceSpotlightQuestion = () => {
+    if (!questions.length) return;
+    // Prefer next unanswered question, otherwise next sequential question
+    const nextUnanswered = questions.findIndex(
+      (q, i) => i > activeQIndex && !answers[q.id]?.trim(),
+    );
+    const nextIdx =
+      nextUnanswered !== -1
+        ? nextUnanswered
+        : (activeQIndex + 1) % questions.length;
+
+    setActiveQIndex(nextIdx);
+    setFocusedQuestionId(questions[nextIdx].id);
+    setTimeout(() => spotlightInputRef.current?.focus(), 30);
+  };
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -174,7 +198,7 @@ export function VerbSheetRenderer() {
       className="flex h-full flex-col justify-between p-4 sm:p-5"
     >
       {/* =====================================================================
-          PAGE 1: INTERACTIVE VERB INTRO + SOFT-TINTED REFERENCE TABLES
+          PAGE 1: LARGE EDITORIAL VERB INTRO + REFERENCE TABLES
           ===================================================================== */}
       {activeTab === "PAGE_1" && (
         <div className="flex flex-1 flex-col justify-between">
@@ -191,12 +215,11 @@ export function VerbSheetRenderer() {
               </div>
 
               <span className="text-xs font-bold text-slate-400">
-                Tap any example or row to hear • Click &ldquo;Try&rdquo; to
-                practice speaking
+                Tap 🔊 to hear or &ldquo;Try&rdquo; to practice speaking
               </span>
             </div>
 
-            {/* Interactive Verb Intro Cards (Dopamine hit + usage + real examples) */}
+            {/* Single Large Editorial Verb Intro Showcase */}
             <VerbIntroBanner />
 
             {/* Soft-Tinted Reference Tables */}
@@ -220,7 +243,7 @@ export function VerbSheetRenderer() {
                     className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
                   >
                     <div
-                      className={`flex items-center justify-between px-4 py-2.5 ${headerStyle}`}
+                      className={`flex items-center justify-between px-4 py-2 ${headerStyle}`}
                     >
                       <div className="flex items-center gap-2">
                         <span
@@ -281,11 +304,12 @@ export function VerbSheetRenderer() {
       )}
 
       {/* =====================================================================
-          PAGE 2: SIDE-BY-SIDE DRILLS + QUICK REFLEX MINI-CHALLENGE
+          PAGE 2: BIG TOP ACTIVE QUESTION SPOTLIGHT + AUTO-FILLING GRID + LOCKED MINI-GAME
           ===================================================================== */}
       {activeTab === "PAGE_2" && (
         <div className="flex flex-1 flex-col justify-between">
           <div>
+            {/* Header Bar */}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
@@ -293,7 +317,7 @@ export function VerbSheetRenderer() {
                   Page 2 of 2 • Drills ({answeredCount}/{questions.length})
                 </span>
                 <h2 className="text-base font-black tracking-tight text-slate-900 sm:text-lg">
-                  Fill In the Blanks (On Paper &amp; Below)
+                  Type in the Spotlight Below (Auto-Fills Your Sheet!)
                 </h2>
               </div>
 
@@ -325,8 +349,81 @@ export function VerbSheetRenderer() {
               </div>
             </div>
 
+            {/* 1. BIG TOP ACTIVE QUESTION SPOTLIGHT STAGE */}
+            {activeQuestion && (
+              <div className="mb-3.5 rounded-2xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-50/70 via-white to-sky-50/70 p-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-white uppercase">
+                    Active Question {activeQIndex + 1} of {questions.length} •{" "}
+                    {activeQuestion.sectionTitle} #{activeQuestion.number}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => askCoachQuestion(activeQuestion)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-white px-2.5 py-1 text-xs font-black text-indigo-700 transition hover:bg-indigo-50"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    <span>2-Choice Hint</span>
+                  </button>
+                </div>
+
+                <div className="mt-2.5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <div className="flex flex-wrap items-baseline gap-2 text-lg font-black text-slate-900 sm:text-2xl">
+                      {(() => {
+                        const parts = (activeQuestion.prompt || "").split(
+                          /_{2,}/,
+                        );
+                        const val = answers[activeQuestion.id] || "";
+                        return parts.length > 1 ? (
+                          <>
+                            <span>{parts[0]}</span>
+                            <input
+                              ref={spotlightInputRef}
+                              type="text"
+                              value={val}
+                              onChange={(e) =>
+                                setAnswer(activeQuestion.id, e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  advanceSpotlightQuestion();
+                                }
+                              }}
+                              placeholder="type verb..."
+                              className="inline-block w-32 rounded-xl border-2 border-b-4 border-indigo-400 bg-white px-3 py-1 text-center text-base font-black text-blue-700 shadow-2xs focus:border-blue-600 focus:outline-none sm:w-40 sm:text-xl"
+                            />
+                            <span>{parts.slice(1).join(" ")}</span>
+                          </>
+                        ) : (
+                          <span>{activeQuestion.prompt}</span>
+                        );
+                      })()}
+                    </div>
+                    {activeQuestion.translation && (
+                      <p className="mt-1 text-xs font-medium italic text-slate-500 sm:text-sm">
+                        &ldquo;{activeQuestion.translation}&rdquo;
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={advanceSpotlightQuestion}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                  >
+                    <span>Next Question</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 2. AUTO-FILLING 2-COLUMN SHEET GRID (Click any row to load into Top Spotlight!) */}
             <div
-              className={`grid grid-cols-1 gap-4 ${
+              className={`grid grid-cols-1 gap-3.5 ${
                 sections.length > 1 ? "lg:grid-cols-2" : "mx-auto max-w-2xl"
               }`}
             >
@@ -342,23 +439,28 @@ export function VerbSheetRenderer() {
                     className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
                   >
                     <div
-                      className={`px-3.5 py-2 text-xs font-black tracking-wider uppercase ${secHeaderStyle}`}
+                      className={`px-3.5 py-1.5 text-[11px] font-black tracking-wider uppercase ${secHeaderStyle}`}
                     >
                       {sectionTitle}
                     </div>
 
                     <div className="divide-y divide-slate-100">
                       {sectionQuestions.map((q) => {
-                        const isFocused = focusedQuestionId === q.id;
+                        const globalIdx = questions.findIndex(
+                          (item) => item.id === q.id,
+                        );
+                        const isSpotlightActive =
+                          globalIdx === activeQIndex ||
+                          focusedQuestionId === q.id;
                         const graded = gradedByQuestionId[q.id];
-                        const val = answers[q.id] || "";
+                        const val = (answers[q.id] || "").trim();
                         const isDigitalMatch =
                           isAiUnlocked &&
-                          val.trim() &&
-                          val.trim().toLowerCase() ===
+                          val &&
+                          val.toLowerCase() ===
                             (q.correctAnswer || "").trim().toLowerCase();
                         const isDigitalWrong =
-                          isAiUnlocked && val.trim() && !isDigitalMatch;
+                          isAiUnlocked && val && !isDigitalMatch;
 
                         const parts = (q.prompt || "").split(/_{2,}/);
 
@@ -366,51 +468,59 @@ export function VerbSheetRenderer() {
                           <div
                             key={q.id}
                             id={`sheet-question-${q.id}`}
-                            className={`flex items-center justify-between gap-2 px-3 py-2 text-xs sm:text-sm ${
-                              isFocused
-                                ? "bg-indigo-50/80 ring-2 ring-inset ring-indigo-400"
+                            onClick={() => {
+                              if (globalIdx !== -1) setActiveQIndex(globalIdx);
+                              setFocusedQuestionId(q.id);
+                              setTimeout(
+                                () => spotlightInputRef.current?.focus(),
+                                20,
+                              );
+                            }}
+                            className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs transition-all sm:text-sm ${
+                              isSpotlightActive
+                                ? "bg-indigo-50/95 ring-2 ring-inset ring-indigo-500"
                                 : isDigitalMatch
                                   ? "bg-emerald-50/40"
                                   : isDigitalWrong
                                     ? "bg-amber-50/50"
-                                    : "hover:bg-slate-50/80"
+                                    : "hover:bg-slate-50/90"
                             }`}
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-baseline gap-1.5 font-black text-slate-900">
-                                <span className="text-xs font-extrabold text-slate-400">
+                                <span
+                                  className={`text-xs font-extrabold ${
+                                    isSpotlightActive
+                                      ? "text-indigo-600"
+                                      : "text-slate-400"
+                                  }`}
+                                >
                                   {q.number}.
                                 </span>
                                 {parts.length > 1 ? (
                                   <>
                                     <span>{parts[0]}</span>
-                                    <input
-                                      type="text"
-                                      value={val}
-                                      onChange={(e) =>
-                                        setAnswer(q.id, e.target.value)
-                                      }
-                                      placeholder="..."
-                                      className={`inline-block w-20 rounded-lg border-b-2 px-1.5 py-0.5 text-center text-xs font-black transition focus:outline-none sm:w-24 ${
+                                    <span
+                                      className={`inline-block min-w-16 rounded-lg border-b-2 px-2 py-0.5 text-center text-xs font-black ${
                                         isDigitalMatch
                                           ? "border-emerald-500 bg-emerald-100 text-emerald-900"
                                           : isDigitalWrong
                                             ? "border-amber-500 bg-amber-100 text-amber-950"
-                                            : "border-slate-300 bg-slate-50 text-blue-700 focus:border-blue-600 focus:bg-white"
+                                            : val
+                                              ? "border-blue-400 bg-sky-50 text-blue-700"
+                                              : isSpotlightActive
+                                                ? "border-indigo-400 bg-white text-indigo-500"
+                                                : "border-slate-200 bg-slate-50 text-slate-400"
                                       }`}
-                                    />
+                                    >
+                                      {val || "___"}
+                                    </span>
                                     <span>{parts.slice(1).join(" ")}</span>
                                   </>
                                 ) : (
                                   <span>{q.prompt}</span>
                                 )}
                               </div>
-
-                              {q.translation && (
-                                <p className="truncate pl-4 text-[11px] font-medium italic text-slate-400">
-                                  {q.translation}
-                                </p>
-                              )}
 
                               {graded && (
                                 <p
@@ -431,14 +541,9 @@ export function VerbSheetRenderer() {
                               {isDigitalMatch && (
                                 <Check className="h-4 w-4 stroke-[3] text-emerald-600" />
                               )}
-                              <button
-                                type="button"
-                                onClick={() => askCoachQuestion(q)}
-                                title="2-Choice Hint"
-                                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600"
-                              >
-                                <HelpCircle className="h-3.5 w-3.5" />
-                              </button>
+                              {val && !isAiUnlocked && (
+                                <span className="h-2 w-2 rounded-full bg-blue-500" />
+                              )}
                             </div>
                           </div>
                         );
@@ -449,22 +554,22 @@ export function VerbSheetRenderer() {
               })}
             </div>
 
-            {/* Fills the bottom space on Page 2 with a Quick Verb Reflex Warm-Up */}
+            {/* 3. LOCKED 4-ROUND REFLEX MINI-GAME (Unlocks once all 12 blanks are filled!) */}
             <VerbContrastMiniChallenge />
           </div>
 
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
             <button
               type="button"
               onClick={() => setActiveTab("PAGE_1")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-1.5 text-xs font-black text-slate-700 transition hover:bg-slate-100"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to Page 1: Tables</span>
             </button>
 
             <span className="text-xs font-extrabold text-slate-400">
-              Page 2 of 2 • Fill-in-the-Blank Drills
+              Click any row or press Enter to advance
             </span>
           </div>
         </div>

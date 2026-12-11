@@ -1,4 +1,4 @@
-// components/sheets/sheet-context.tsx
+// context/sheet-context.tsx
 "use client";
 
 import React, {
@@ -19,6 +19,10 @@ import {
 import { getPresignedUrls } from "@/app/actions/s3";
 import { playSfx } from "@/lib/sfx";
 import { useSpeak } from "@/hooks/use-speak";
+import {
+  WordAudioProvider,
+  useWordAudio,
+} from "@/context/word-audio-context";
 import { toLanguageCode } from "@/lib/languages";
 import type {
   SheetQuestionItem,
@@ -124,7 +128,13 @@ interface SheetContextValue {
 
 const SheetContext = createContext<SheetContextValue | null>(null);
 
-export function SheetProvider({
+const ensurePeriod = (raw: string) => {
+  const t = (raw || "").trim();
+  if (!t) return "";
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+};
+
+function SheetProviderInner({
   sheet,
   children,
 }: {
@@ -134,6 +144,8 @@ export function SheetProvider({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+
+  const { playWord } = useWordAudio();
   const { speak } = useSpeak();
 
   const [voiceGender, setVoiceGender] = useState<"male" | "female">("male");
@@ -158,7 +170,7 @@ export function SheetProvider({
   const isJsonSheet =
     tables.length > 0 || (questions.length > 0 && pageUrls.length === 0);
 
-  // Presign pre-baked S3 audio keys on VerbRows
+  // Also presign any direct row.audioKeys from S3
   const [signedAudioUrls, setSignedAudioUrls] = useState<
     Record<string, string>
   >({});
@@ -252,22 +264,33 @@ export function SheetProvider({
     return map;
   }, [gradedItems]);
 
+  // Plays short words/verbs via WordAudioProvider S3 MP3s, and longer sentences via period-terminated speak()
   const speakText = useCallback(
     (text: string, speed = 0.92) => {
       if (!text) return;
-      void speak(text, targetLangCode, speed, voiceGender);
+      const g = voiceGender === "female" ? "f" : "m";
+      if (text.trim().split(/\s+/).length <= 3) {
+        void playWord(text.trim(), g);
+      } else {
+        void speak(ensurePeriod(text), targetLangCode, speed, voiceGender);
+      }
     },
-    [speak, targetLangCode, voiceGender],
+    [playWord, speak, targetLangCode, voiceGender],
   );
 
+  // Plays pre-recorded S3 MP3 for each verb row (checks row.audioKeys first, then WordAudioProvider)
   const playRowAudio = useCallback(
     async (row: VerbRow, phrase: string, speed = 0.95) => {
       setHighlightedRowId(row.id);
+      const g = voiceGender === "female" ? "f" : "m";
       const audioKeys = (row as any).audioKeys as
         | Record<string, string>
         | undefined;
-      const voiceKey = voiceGender === "female" ? "vivi" : "vox";
-      const s3Key = audioKeys?.[voiceKey] || audioKeys?.vox;
+      const s3Key =
+        audioKeys?.[g] ||
+        audioKeys?.[voiceGender === "female" ? "vivi" : "vox"] ||
+        audioKeys?.m ||
+        audioKeys?.vox;
       const signedUrl = s3Key ? signedAudioUrls[s3Key] : null;
 
       if (signedUrl) {
@@ -281,12 +304,13 @@ export function SheetProvider({
           await audio.play();
           return;
         } catch {
-          // Fallback to TTS
+          // Fall through to WordAudioProvider
         }
       }
-      speakText(phrase, speed);
+
+      await playWord(phrase, g);
     },
-    [voiceGender, signedAudioUrls, speakText],
+    [voiceGender, signedAudioUrls, playWord],
   );
 
   const askCoachQuestion = useCallback((q: SheetQuestionV2) => {
@@ -586,6 +610,25 @@ export function SheetProvider({
       />
       {children}
     </SheetContext.Provider>
+  );
+}
+
+export function SheetProvider({
+  sheet,
+  children,
+}: {
+  sheet: NonNullable<UserSheet>;
+  children: React.ReactNode;
+}) {
+  const contentObj = (sheet.content ?? {}) as Record<string, any>;
+
+  return (
+    <WordAudioProvider
+      wordAudio={contentObj.wordAudio}
+      targetLang={sheet.targetLanguage || "fr-FR"}
+    >
+      <SheetProviderInner sheet={sheet}>{children}</SheetProviderInner>
+    </WordAudioProvider>
   );
 }
 
