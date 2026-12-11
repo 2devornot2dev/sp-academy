@@ -67,7 +67,7 @@ export async function getAllSheets() {
       },
     },
     orderBy: {
-      createdAt: "desc",
+      createdAt: "asc", // Step 1 -> Step 2 -> Step 3 chronological path order
     },
     include: {
       results: {
@@ -87,7 +87,47 @@ export async function getAllSheets() {
     },
   });
 
-  return sheets;
+  // Resolve presigned cover image URLs (from verbIntros / verbImages / pageKeys) for the card headers
+  const enriched = await Promise.all(
+    sheets.map(async (sheet) => {
+      const contentObj = (sheet.content ?? {}) as {
+        verbIntros?: Array<{ imageKey?: string | null }>;
+        verbImages?: Record<string, string>;
+      };
+
+      const rawImageKeys: string[] = [];
+      if (Array.isArray(contentObj.verbIntros)) {
+        for (const intro of contentObj.verbIntros) {
+          if (intro?.imageKey) rawImageKeys.push(intro.imageKey);
+        }
+      }
+      if (
+        rawImageKeys.length === 0 &&
+        contentObj.verbImages &&
+        typeof contentObj.verbImages === "object"
+      ) {
+        Object.values(contentObj.verbImages).forEach((k) => {
+          if (typeof k === "string" && k) rawImageKeys.push(k);
+        });
+      }
+      if (rawImageKeys.length === 0 && sheet.pageKeys?.length) {
+        rawImageKeys.push(sheet.pageKeys[0]);
+      }
+
+      const coverImages = (
+        await Promise.all(
+          Array.from(new Set(rawImageKeys)).slice(0, 2).map((k) => resolveS3Key(k)),
+        )
+      ).filter((u): u is string => Boolean(u));
+
+      return {
+        ...sheet,
+        coverImages,
+      };
+    }),
+  );
+
+  return enriched;
 }
 
 export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
