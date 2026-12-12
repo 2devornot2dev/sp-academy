@@ -52,12 +52,12 @@ export function VerbPage1Spotlight() {
   return (
     <Reveal
       key={`spotlight-${activeTable.id}`}
-      y={16}
+      y={14}
       delay={0.1}
-      className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-slate-50/50 px-6 py-4 lg:h-[236px]"
+      className="flex h-full flex-1 flex-col justify-between rounded-3xl border-2 border-slate-200/90 bg-slate-50/50 px-6 py-5"
     >
-      {/* 1. TOP BAR: Only Switcher Controls Above the Horizontal Line */}
-      <div className="flex items-center justify-between gap-4 border-b border-slate-200/80 pb-2.5">
+      {/* 1. TOP BAR: Switcher Controls Above the Horizontal Line */}
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 pb-3">
         <div className="inline-flex rounded-lg bg-slate-200/70 p-0.5">
           {tables.map((t, idx) => (
             <button
@@ -101,21 +101,19 @@ export function VerbPage1Spotlight() {
         </div>
       </div>
 
-      {/* 2. BODY BELOW HORIZONTAL LINE */}
+      {/* 2. BODY BELOW HORIZONTAL LINE (Fills Full Remaining Height) */}
       {introSlide === "MEANING" ? (
-        <div className="flex flex-1 flex-col justify-between pt-3">
+        <div className="flex flex-1 flex-col justify-between pt-4">
           {/* Top Section: Double-Layered Cursive/Serif Verb Title + Usage & Tip */}
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             <div className="relative flex items-baseline gap-3 pt-1">
-              {/* Background Larger Watermark Text */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-2.5 left-1 select-none font-serif text-5xl font-black italic tracking-tight text-slate-200/80 sm:text-6xl"
+                className="pointer-events-none absolute -top-3 left-1 select-none font-serif text-5xl font-black italic tracking-tight text-slate-200/85 sm:text-6xl"
               >
                 {activeTable.verb}
               </span>
 
-              {/* Foreground Primary Blue Title */}
               <h3 className="relative z-10 font-serif text-3xl font-black italic tracking-tight text-blue-600 sm:text-4xl">
                 {activeTable.verb}
               </h3>
@@ -125,13 +123,13 @@ export function VerbPage1Spotlight() {
               </span>
             </div>
 
-            <p className="text-[13px] font-medium leading-relaxed text-slate-700 sm:text-sm">
+            <p className="text-sm font-medium leading-relaxed text-slate-700">
               {activeIntro?.whenToUse ||
                 `Use ${activeTable.verb} (${verbMeaning}) to build core everyday sentences in ${sheet.targetLanguage}.`}
             </p>
 
             {activeIntro?.proTip && (
-              <p className="text-xs leading-snug text-slate-500">
+              <p className="text-xs leading-relaxed text-slate-500">
                 <span className="mr-1.5 font-black tracking-wider text-indigo-600 uppercase">
                   Tip:
                 </span>
@@ -140,17 +138,17 @@ export function VerbPage1Spotlight() {
             )}
           </div>
 
-          {/* Bottom Section Under Native Text: Full-Width Example in Context (Never Truncates!) */}
-          <div className="mt-2.5 flex items-center justify-between gap-4 border-t border-slate-200/70 pt-2.5">
+          {/* Bottom Section Under Native Text: Full-Width Example in Context */}
+          <div className="mt-3 flex items-center justify-between gap-4 border-t border-slate-200/70 pt-3">
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <span className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase">
-                  Example in Context:
-                </span>
-                <p className="text-sm font-black tracking-tight text-slate-900 sm:text-base">
+              <span className="block text-[10px] font-extrabold tracking-widest text-slate-400 uppercase">
+                Example in Context
+              </span>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <p className="text-base font-black tracking-tight text-slate-900 sm:text-lg">
                   &ldquo;{exampleSentence}&rdquo;
                 </p>
-                <span className="text-xs font-medium italic text-slate-400">
+                <span className="text-xs font-medium italic text-slate-400 sm:text-sm">
                   — {exampleTranslation}
                 </span>
               </div>
@@ -159,7 +157,7 @@ export function VerbPage1Spotlight() {
             <button
               type="button"
               onClick={() => speakText(exampleSentence)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 transition hover:bg-blue-100"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 transition hover:bg-blue-100"
               title="Hear Example"
             >
               <Volume2 className="h-4 w-4" />
@@ -167,15 +165,15 @@ export function VerbPage1Spotlight() {
           </div>
         </div>
       ) : (
-        /* SLIDE 2: Ending Pattern (Cleanly Formatted Inside Same Height) */
+        /* SLIDE 2: Ending Pattern (Fills Same Full Height) */
         patternData && (
-          <div className="flex flex-1 flex-col justify-between pt-3">
+          <div className="flex flex-1 flex-col justify-between pt-4">
             {/* Top Row: Double-Layered Verb Title Left | 6 Conjugated Forms Right */}
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <div className="relative flex items-baseline gap-3 pt-1">
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -top-2.5 left-1 select-none font-serif text-5xl font-black italic tracking-tight text-slate-200/80 sm:text-6xl"
+                  className="pointer-events-none absolute -top-3 left-1 select-none font-serif text-5xl font-black italic tracking-tight text-slate-200/85 sm:text-6xl"
                 >
                   {activeTable.verb}
                 </span>
@@ -187,11 +185,10 @@ export function VerbPage1Spotlight() {
                 </span>
               </div>
 
-              {/* Clean Inline Form Sequence */}
               <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-700">
                 {formsList.map((form, i) => (
                   <React.Fragment key={i}>
-                    <span className="rounded bg-white px-2 py-0.5 font-mono text-indigo-700 shadow-2xs ring-1 ring-slate-200/80">
+                    <span className="rounded-md bg-white px-2.5 py-1 font-mono text-indigo-700 shadow-2xs ring-1 ring-slate-200/80">
                       {form}
                     </span>
                     {i < formsList.length - 1 && (
@@ -203,11 +200,11 @@ export function VerbPage1Spotlight() {
             </div>
 
             {/* Bottom 2-Column Split: 3 Pattern Rules Left | Sound & Ear Shortcut Right */}
-            <div className="grid grid-cols-1 items-center gap-4 border-t border-slate-200/70 pt-3 lg:grid-cols-12 lg:gap-7">
-              <ul className="space-y-1.5 text-xs leading-snug text-slate-700 lg:col-span-7">
+            <div className="grid grid-cols-1 items-center gap-4 border-t border-slate-200/70 pt-3.5 lg:grid-cols-12 lg:gap-7">
+              <ul className="space-y-2 text-xs leading-relaxed text-slate-700 lg:col-span-7 sm:text-[13px]">
                 {patternData.rules.slice(0, 3).map((rule, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 font-mono text-[11px] font-black text-indigo-500">
+                    <span className="mt-0.5 font-mono text-xs font-black text-indigo-500">
                       0{idx + 1}
                     </span>
                     <span className="font-medium text-slate-700">{rule}</span>
@@ -215,7 +212,7 @@ export function VerbPage1Spotlight() {
                 ))}
               </ul>
 
-              <div className="space-y-1 lg:col-span-5 lg:border-l lg:border-slate-200/80 lg:pl-6">
+              <div className="space-y-1.5 lg:col-span-5 lg:border-l lg:border-slate-200/80 lg:pl-6">
                 <span className="block text-[10px] font-extrabold tracking-widest text-indigo-500 uppercase">
                   Sound &amp; Ear Shortcut
                 </span>
