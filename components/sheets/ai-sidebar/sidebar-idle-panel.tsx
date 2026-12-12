@@ -2,21 +2,21 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   Camera,
   CheckCircle2,
   Headphones,
   HelpCircle,
   Loader2,
-  Lock,
   Sparkles,
   Zap,
 } from "lucide-react";
 import { playSfx } from "@/lib/sfx";
 import { useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
-import Link from "next/link";
 
 export function SidebarIdlePanel({
   coachName,
@@ -31,7 +31,10 @@ export function SidebarIdlePanel({
 }) {
   const {
     sheet,
+    activeTab,
     setActiveTab,
+    questions,
+    answeredCount,
     isAnalyzingSheet,
     analysisFeedLines,
     reviewSteps,
@@ -42,7 +45,6 @@ export function SidebarIdlePanel({
     spriteEnergy,
     isRecharging,
     rechargeWithEnergy,
-    checkAnswersAndUnlockAi,
     activeChoiceHint,
     setActiveChoiceHint,
     speakText,
@@ -138,19 +140,24 @@ export function SidebarIdlePanel({
           >
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800 uppercase">
               <CheckCircle2 className="h-3 w-3" />
-              Analysis Ready • {reviewSteps.length} Guided Steps
+              Analysis Ready • 4-Phase Guided Review
             </span>
             <h4 className="text-sm font-black text-slate-900">
               {mistakesCount > 0
-                ? `${mistakesCount} Ending${mistakesCount > 1 ? "s" : ""} to Review + 2 Verb Rounds`
-                : "12/12 Correct! 2 Quick Verb Rounds"}
+                ? `${mistakesCount} Ending${mistakesCount > 1 ? "s" : ""} to Fix + Pronunciation Rounds`
+                : "12/12 Correct! Ready for Pronunciation & Q&A"}
             </h4>
             <p className="text-xs font-semibold leading-relaxed text-slate-500">
-              Start your 1-on-1 session below. {coachName} will open the{" "}
-              <strong>AI Whiteboard</strong> and practice{" "}
-              <strong>{sheet.targets?.[0] || "avoir"}</strong> &amp;{" "}
-              <strong>{sheet.targets?.[1] || "être"}</strong> with live
-              subtitles!
+              Start your 1-on-1 session below. {coachName} will review your
+              sheet, practice{" "}
+              <strong className="text-blue-600">
+                {sheet.targets?.[0] || "Verb 1"}
+              </strong>{" "}
+              &amp;{" "}
+              <strong className="text-purple-600">
+                {sheet.targets?.[1] || "Verb 2"}
+              </strong>{" "}
+              pronunciation, and answer your worksheet questions!
             </p>
           </Reveal>
         ) : (
@@ -158,14 +165,20 @@ export function SidebarIdlePanel({
             key="locked"
             y={18}
             delay={0.14}
-            className="rounded-2xl border border-slate-200 bg-white p-4 text-xs font-semibold leading-relaxed text-slate-500"
+            className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 text-xs font-semibold leading-relaxed text-slate-500"
           >
-            1. Study the tables on <strong>Page 1</strong>.<br />
-            2. Fill in the 12 blanks on <strong>Page 2</strong> (or write them on
-            your printed sheet).<br />
-            3. Review with <strong>{coachName}</strong> and{" "}
-            <strong>upload your handwritten paper photo</strong> to complete the
-            sheet!
+            <div className="flex items-center justify-between text-[11px] font-black text-slate-400 uppercase">
+              <span>How to Unlock {coachName}</span>
+              <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-600">
+                {answeredCount}/{questions.length} Filled
+              </span>
+            </div>
+            <p>
+              1. Study the tables on <strong>Page 1</strong>.<br />
+              2. Fill in all 12 blanks in the <strong>Page 2 Spotlight</strong>{" "}
+              to unlock your live review with <strong>{coachName}</strong>.<br />
+              3. Upload your handwritten paper photo to complete the sheet!
+            </p>
           </Reveal>
         )}
 
@@ -211,8 +224,8 @@ export function SidebarIdlePanel({
                           ? "border-emerald-700 bg-emerald-500 text-white"
                           : "border-slate-200 bg-slate-100 text-slate-400"
                         : idx === 0
-                          ? "border-amber-500 bg-amber-300 text-slate-950"
-                          : "border-indigo-700 bg-indigo-600 text-white"
+                          ? "border-sky-500 bg-sky-400 text-white"
+                          : "border-purple-700 bg-purple-600 text-white"
                     }`}
                   >
                     {opt}
@@ -232,9 +245,6 @@ export function SidebarIdlePanel({
       >
         {isDoneWithAiHelper ? (
           <div className="space-y-2.5">
-            {/* Primary Required Completion Step: Upload Paper Photo */}
-
-            {/* Back to All Spoon Sheets Button */}
             <Link
               href="/sheets"
               className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 text-xs font-black text-slate-700 transition hover:bg-slate-50"
@@ -246,7 +256,7 @@ export function SidebarIdlePanel({
             <button
               type="button"
               onClick={() => setActiveTab("SUBMIT")}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-4 py-3.5 text-xs sm:text-sm font-black text-white shadow-md transition hover:brightness-105"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-4 py-3.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
             >
               <Camera className="h-4 w-4" />
               <span>Upload Paper Photo to Complete Sheet</span>
@@ -290,7 +300,7 @@ export function SidebarIdlePanel({
               type="button"
               onClick={onStartSession}
               disabled={isConnecting || isAnalyzingSheet}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs sm:text-sm font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-40"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-40 sm:text-sm"
             >
               {isConnecting ? (
                 <>
@@ -318,15 +328,16 @@ export function SidebarIdlePanel({
           </div>
         ) : (
           <div className="space-y-2">
-            <button
-              type="button"
-              disabled={isAnalyzingSheet}
-              onClick={() => void checkAnswersAndUnlockAi()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-300 bg-slate-100 px-4 py-3.5 text-xs font-black text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>Check Answers First to Unlock AI</span>
-            </button>
+            {activeTab !== "PAGE_2" && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("PAGE_2")}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:brightness-105"
+              >
+                <span>Go to Page 2 Drills ({answeredCount}/{questions.length})</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
 
             <button
               type="button"
