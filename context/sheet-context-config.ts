@@ -292,6 +292,8 @@ export function buildEndingMemoryTrick(
   };
 }
 
+// Replace buildGuidedReviewQueue at the bottom of context/sheet-context-config.ts
+
 export function buildGuidedReviewQueue({
   questions,
   tables,
@@ -303,7 +305,7 @@ export function buildGuidedReviewQueue({
   targets?: string[] | null;
   currentAnswers: Record<string, string>;
 }): GuidedReviewStep[] {
-  const steps: GuidedReviewStep[] = [];
+  const mistakeSteps: GuidedReviewStep[] = [];
 
   questions.forEach((q) => {
     const typed = (currentAnswers[q.id] || "").trim();
@@ -315,7 +317,7 @@ export function buildGuidedReviewQueue({
         correct,
         q.hint,
       );
-      steps.push({
+      mistakeSteps.push({
         id: `repair-${q.id}`,
         stepType: "MISTAKE_ENDING",
         verbLabel: q.sectionTitle || "Verb Ending Rule",
@@ -337,15 +339,29 @@ export function buildGuidedReviewQueue({
     }
   });
 
-  const section1Q =
-    questions.find((q) => (q.tableId || "t1") === "t1") || questions[0];
-  const section2Q =
-    questions.find((q) => q.tableId === "t2") ||
-    questions[questions.length - 1];
+  // Pick 2 practice sentences from Section 1 (Verb 1) + 2 from Section 2 (Verb 2) = 4 rounds
+  const t1Questions = questions.filter((q) => (q.tableId || "t1") === "t1");
+  const t2Questions = questions.filter((q) => q.tableId === "t2");
 
-  [section1Q, section2Q]
-    .filter((q): q is SheetQuestionV2 & SheetQuestionItem => Boolean(q))
-    .forEach((q, idx) => {
+  const pickedPractice: Array<{
+    q: SheetQuestionV2 & SheetQuestionItem;
+    verbIdx: number;
+  }> = [];
+
+  t1Questions.slice(0, 2).forEach((q) => pickedPractice.push({ q, verbIdx: 0 }));
+  t2Questions.slice(0, 2).forEach((q) => pickedPractice.push({ q, verbIdx: 1 }));
+
+  if (pickedPractice.length === 0) {
+    questions
+      .slice(0, 4)
+      .forEach((q, i) => pickedPractice.push({ q, verbIdx: i < 2 ? 0 : 1 }));
+  }
+
+  const v1Name = tables[0]?.verb || targets?.[0] || "Verb 1";
+  const v2Name = tables[1]?.verb || targets?.[1] || "Verb 2";
+
+  const practiceSteps: GuidedReviewStep[] = pickedPractice.map(
+    ({ q, verbIdx }, idx) => {
       const correct = (q.correctAnswer || "").trim();
       const distractor =
         q.distractorOption ||
@@ -354,12 +370,12 @@ export function buildGuidedReviewQueue({
       const subjectWord =
         (q.prompt || "").split(/_{2,}/)[0]?.trim() || "this subject";
       const targetVerb =
-        tables[idx]?.verb?.toUpperCase() ||
-        targets?.[idx]?.toUpperCase() ||
-        `VERB ${idx + 1}`;
+        tables[verbIdx]?.verb?.toUpperCase() ||
+        targets?.[verbIdx]?.toUpperCase() ||
+        `VERB ${verbIdx + 1}`;
       const { endingTip } = buildEndingMemoryTrick(q.prompt, correct, q.hint);
 
-      steps.push({
+      return {
         id: `practice-${q.id}-${idx}`,
         stepType: "PRACTICE_VERB",
         verbLabel: `Practice ${targetVerb}`,
@@ -373,11 +389,29 @@ export function buildGuidedReviewQueue({
         fullSentence: full,
         translation: q.translation || "",
         endingTip,
-        coachSpeech: `Let's practice ${targetVerb}! To say "${
+        coachSpeech: `Round ${idx + 1} of ${pickedPractice.length}: To say "${
           q.translation || full
-        }", which form goes with "${subjectWord}": "${correct}" or "${distractor}"?`,
-      });
-    });
+        }", pick "${correct}" or "${distractor}" for "${subjectWord}" and say the sentence out loud once!`,
+      };
+    },
+  );
 
-  return steps;
+  const allSteps = [...mistakeSteps, ...practiceSteps];
+
+  // Ascertain the learner's score on Step 1's opening speech!
+  if (allSteps.length > 0) {
+    if (mistakeSteps.length === 0) {
+      allSteps[0].coachSpeech = `Awesome job getting all ${questions.length} answers right on ${v1Name} and ${v2Name}! Let's lock them in with 4 quick pronunciation rounds. ${allSteps[0].coachSpeech}`;
+    } else {
+      allSteps[0].coachSpeech = `Nice work on the drills! You got ${
+        questions.length - mistakeSteps.length
+      } out of ${questions.length} right. Let's quickly review ${
+        mistakeSteps.length
+      } ending${mistakeSteps.length > 1 ? "s" : ""} first. ${
+        allSteps[0].coachSpeech
+      }`;
+    }
+  }
+
+  return allSteps;
 }

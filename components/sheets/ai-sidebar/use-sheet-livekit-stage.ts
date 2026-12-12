@@ -9,7 +9,10 @@ import {
 } from "@livekit/components-react";
 import { toast } from "sonner";
 import { playSfx } from "@/lib/sfx";
-import { useSheet } from "@/context/sheet-context";
+import { useSheet, foldAccents } from "@/context/sheet-context";
+import { useMatrix } from "@/context/matrix-context";
+
+export type AiSessionPhase = "REVIEW" | "PRACTICE" | "QA" | "OUTRO";
 
 export function useSheetLivekitStage({
   remainingOnJoin,
@@ -19,6 +22,8 @@ export function useSheetLivekitStage({
   onDisconnect: (elapsedSec: number) => void;
 }) {
   const {
+    sheet,
+    targetLangCode,
     pendingCommand,
     reviewSteps,
     currentReviewStepIdx,
@@ -28,9 +33,11 @@ export function useSheetLivekitStage({
     isStepSolved,
     setIsStepSolved,
     setWhiteboardCoachCard,
+    saveRowScore,
     speakText,
   } = useSheet();
 
+  const { trackInteraction, syncCart } = useMatrix();
   const { state: agentState } = useVoiceAssistant();
   const { localParticipant } = useLocalParticipant();
 
@@ -39,12 +46,21 @@ export function useSheetLivekitStage({
   const [agentSubtitle, setAgentSubtitle] = useState("");
   const [agentTranslation, setAgentTranslation] = useState("");
   const [userLiveTranscript, setUserLiveTranscript] = useState("");
+  const [lastSpokenScore, setLastSpokenScore] = useState<number | null>(null);
   const [typedInput, setTypedInput] = useState("");
+  const [agentReady, setAgentReady] = useState(false);
+
+  // Explicit 4-phase state: REVIEW -> PRACTICE -> QA -> OUTRO
+  const [aiPhase, setAiPhase] = useState<AiSessionPhase>(() =>
+    reviewSteps[0]?.stepType === "MISTAKE_ENDING" ? "REVIEW" : "PRACTICE",
+  );
 
   const startedAtRef = useRef(Date.now());
   const endedRef = useRef(false);
   const lastSentCmdIdRef = useRef<number | null>(null);
   const announcedStepIdRef = useRef<string | null>(null);
+  const qaStartedRef = useRef(false);
+  const outroStartedRef = useRef(false);
 
   const sendToAgent = useCallback(
     async (payload: Record<string, unknown>) => {
@@ -70,23 +86,100 @@ export function useSheetLivekitStage({
     onDisconnect(elapsed);
   }, [onDisconnect]);
 
-  // Auto-end when all steps finish
+  // Mark agent ready when LiveKit voice assistant transitions to listening/speaking
   useEffect(() => {
-    if (
-      !activeReviewStep &&
-      currentReviewStepIdx >= reviewSteps.length &&
-      reviewSteps.length > 0
-    ) {
-      const t = setTimeout(() => finishCall(), 800);
-      return () => clearTimeout(t);
+    if (agentState === "listening" || agentState === "speaking") {
+      setAgentReady(true);
     }
-  }, [activeReviewStep, currentReviewStepIdx, reviewSteps.length, finishCall]);
+  }, [agentState]);
 
-  // Announce active step
+  // Record Word Matrix interactions (verb + phrase words) and flush cart
+  const recordMatrixForStep = useCallback(
+    (
+      step: NonNullable<typeof activeReviewStep>,
+      opts: {
+        tappedCorrect?: number;
+        tappedWrong?: number;
+        spokenAttempt?: boolean;
+        spokenScore?: number;
+      },
+    ) => {
+      const targetVerb = step.correctAnswer.trim().toLowerCase();
+      if (targetVerb) {
+        trackInteraction(targetVerb, {
+          seen: 1,
+          heard: 1,
+          ...opts,
+        });
+      }
+
+      // Also track subject + verb chunk & individual words from the full sentence
+      const cleanWords = (step.fullSentence || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s']/gu, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 2);
+
+      cleanWords.slice(0, 6).forEach((w) => {
+        if (w !== targetVerb) {
+          trackInteraction(w, {
+            seen: 1,
+            heard: 1,
+            ...(opts.spokenAttempt
+              ? { spokenAttempt: true, spokenScore: opts.spokenScore }
+              : {}),
+          });
+        }
+      });
+
+      if (sheet.currentUserId) {
+        void syncCart(sheet.currentUserId, targetLangCode);
+      }
+    },
+    [trackInteraction, syncCart, sheet.currentUserId, targetLangCode],
+  );
+
+  // Sync phase when activeReviewStep changes, OR transition to Phase 3 (QA) when steps finish!
+  useEffect(() => {
+    if (activeReviewStep) {
+      const nextPhase: AiSessionPhase =
+        activeReviewStep.stepType === "MISTAKE_ENDING" ? "REVIEW" : "PRACTICE";
+      setAiPhase(nextPhase);
+    } else if (
+      currentReviewStepIdx >= reviewSteps.length &&
+      reviewSteps.length > 0 &&
+      !qaStartedRef.current
+    ) {
+      // All review & practice steps finished -> Enter Phase 3: Worksheet Q&A!
+      qaStartedRef.current = true;
+      setAiPhase("QA");
+      const vLabel = (sheet.targets || ["these verbs"]).join(" and ");
+      setAgentSubtitle(
+        `Awesome job on those pronunciation rounds! Before we wrap up, do you have any questions about ${vLabel} on this worksheet?`,
+      );
+      setAgentTranslation(
+        "Ask Vox any question about the worksheet, or tap 'No Questions — Finish'.",
+      );
+      void sendToAgent({
+        action: "START_QA_PHASE",
+        targets: sheet.targets || [],
+      });
+    }
+  }, [
+    activeReviewStep,
+    currentReviewStepIdx,
+    reviewSteps.length,
+    sheet.targets,
+    sendToAgent,
+  ]);
+
+  // Announce active step to agent ONLY once agentReady is true so Step 1 speech NEVER drops!
   useEffect(() => {
     setPracticePicked(null);
     setIsStepSolved(false);
     setUserLiveTranscript("");
+    setLastSpokenScore(null);
+
     if (!activeReviewStep) return;
 
     focusQuestionFromAgent(activeReviewStep.questionId);
@@ -100,35 +193,41 @@ export function useSheetLivekitStage({
 
     if (
       localParticipant &&
+      agentReady &&
       announcedStepIdRef.current !== activeReviewStep.id
     ) {
       announcedStepIdRef.current = activeReviewStep.id;
-      const t = setTimeout(() => {
-        void sendToAgent({
-          action: "SPEAK_STEP",
-          questionId: activeReviewStep.questionId,
-          coachSpeech: defaultSpeech,
-          translation: activeReviewStep.translation,
-        });
-      }, 400);
-      return () => clearTimeout(t);
+      void sendToAgent({
+        action: "SPEAK_STEP",
+        questionId: activeReviewStep.questionId,
+        coachSpeech: defaultSpeech,
+        translation: activeReviewStep.translation,
+        targetSentence: activeReviewStep.fullSentence,
+        phase:
+          activeReviewStep.stepType === "MISTAKE_ENDING"
+            ? "REVIEW"
+            : "PRACTICE",
+      });
     }
   }, [
     activeReviewStep,
     localParticipant,
+    agentReady,
     focusQuestionFromAgent,
     sendToAgent,
     setIsStepSolved,
   ]);
 
-  // Forward pending commands from context
+  // Forward pending commands from context (only when not transitioning into QA/OUTRO)
   useEffect(() => {
     if (!pendingCommand || pendingCommand.id === lastSentCmdIdRef.current) {
       return;
     }
     lastSentCmdIdRef.current = pendingCommand.id;
-    void sendToAgent(pendingCommand.payload);
-  }, [pendingCommand, sendToAgent]);
+    if (agentReady) {
+      void sendToAgent(pendingCommand.payload);
+    }
+  }, [pendingCommand, agentReady, sendToAgent]);
 
   // 10m countdown timer
   useEffect(() => {
@@ -145,32 +244,111 @@ export function useSheetLivekitStage({
     return () => clearInterval(t);
   }, [finishCall]);
 
-  const handleCorrectAnswer = useCallback(() => {
-    if (!activeReviewStep || isStepSolved) return;
-    setIsStepSolved(true);
-    playSfx("correct");
-    speakText(activeReviewStep.fullSentence);
+  // Complete a Practice / Review step (Single attempt — no forced retry!)
+  const completeCurrentStep = useCallback(
+    (opts?: { spokenAttempt?: boolean; spokenScore?: number; tapped?: boolean }) => {
+      if (!activeReviewStep || isStepSolved) return;
+      setIsStepSolved(true);
+      playSfx("correct");
+
+      if (opts?.spokenScore !== undefined) {
+        setLastSpokenScore(opts.spokenScore);
+        if (activeReviewStep.rowId) {
+          saveRowScore(activeReviewStep.rowId, opts.spokenScore);
+        }
+      }
+
+      // Sync to Word Matrix
+      recordMatrixForStep(activeReviewStep, {
+        tappedCorrect: opts?.tapped ? 1 : 0,
+        spokenAttempt: Boolean(opts?.spokenAttempt),
+        spokenScore: opts?.spokenScore,
+      });
+
+      speakText(activeReviewStep.fullSentence);
+
+      const isFinalStep = currentReviewStepIdx + 1 >= reviewSteps.length;
+      setTimeout(() => {
+        if (isFinalStep) {
+          // Move into Phase 3 (QA) instead of ending the call immediately!
+          qaStartedRef.current = true;
+          setAiPhase("QA");
+          const vLabel = (sheet.targets || ["these verbs"]).join(" and ");
+          setAgentSubtitle(
+            `Awesome job on those 4 pronunciation rounds! Before we wrap up, do you have any questions about ${vLabel} on this worksheet?`,
+          );
+          setAgentTranslation(
+            "Ask Vox any worksheet question, or tap 'No Questions — Finish'.",
+          );
+          void sendToAgent({
+            action: "START_QA_PHASE",
+            targets: sheet.targets || [],
+          });
+        } else {
+          void acknowledgeAndAdvanceStep();
+        }
+      }, 1050);
+    },
+    [
+      activeReviewStep,
+      isStepSolved,
+      setIsStepSolved,
+      saveRowScore,
+      recordMatrixForStep,
+      speakText,
+      currentReviewStepIdx,
+      reviewSteps.length,
+      sheet.targets,
+      sendToAgent,
+      acknowledgeAndAdvanceStep,
+    ],
+  );
+
+  // Trigger Phase 4 (OUTRO) -> encouragement + paper reminder -> finish
+  const triggerOutroPhase = useCallback(() => {
+    if (outroStartedRef.current) return;
+    outroStartedRef.current = true;
+    setAiPhase("OUTRO");
+
+    const vLabel = (sheet.targets || ["your verbs"]).join(" and ");
+    setAgentSubtitle(
+      `Great work locking in ${vLabel} today! Keep practicing those endings out loud, and remember to write out your answers on your paper worksheet and upload a photo to complete the sheet!`,
+    );
+    setAgentTranslation(
+      "Session complete! Write out your verbs on paper and upload your photo.",
+    );
+
+    void sendToAgent({
+      action: "START_OUTRO_PHASE",
+      targets: sheet.targets || [],
+    });
+
+    // Fallback auto-close after 9s in case SHEET_OUTRO_DONE packet is delayed
     setTimeout(() => {
-      void acknowledgeAndAdvanceStep();
-    }, 950);
-  }, [
-    activeReviewStep,
-    isStepSolved,
-    setIsStepSolved,
-    speakText,
-    acknowledgeAndAdvanceStep,
-  ]);
+      finishCall();
+    }, 9000);
+  }, [sheet.targets, sendToAgent, finishCall]);
 
   // LiveKit DataChannel listener
   useDataChannel("spoon-meta", (msg) => {
     try {
       const payload = JSON.parse(new TextDecoder().decode(msg.payload));
 
-      if (payload.type === "AGENT_TURN" && payload.text) {
+      if (payload.type === "SHEET_AGENT_READY") {
+        setAgentReady(true);
+      } else if (payload.type === "AGENT_TURN" && payload.text) {
         setAgentSubtitle(String(payload.text));
         if (payload.translation) {
           setAgentTranslation(String(payload.translation));
         }
+        if (payload.phase && ["REVIEW", "PRACTICE", "QA", "OUTRO"].includes(payload.phase)) {
+          setAiPhase(payload.phase as AiSessionPhase);
+        }
+      } else if (payload.type === "SHEET_PHASE_CHANGE" && payload.phase === "OUTRO") {
+        setAiPhase("OUTRO");
+        setTimeout(() => finishCall(), 7500);
+      } else if (payload.type === "SHEET_OUTRO_DONE") {
+        setTimeout(() => finishCall(), 800);
       } else if (
         payload.type === "SHEET_COACH_CARD" &&
         payload.targetPhrase
@@ -190,10 +368,40 @@ export function useSheetLivekitStage({
         ).trim();
         if (spokenRaw) setUserLiveTranscript(spokenRaw);
 
-        if (activeReviewStep) {
-          const targetAns = activeReviewStep.correctAnswer.toLowerCase();
-          if (spokenRaw && targetAns && spokenRaw.toLowerCase().includes(targetAns)) {
-            handleCorrectAnswer();
+        const pronScore =
+          typeof payload.pronunciation?.accuracyScore === "number"
+            ? Math.round(payload.pronunciation.accuracyScore)
+            : typeof payload.pronunciation?.overallScore === "number"
+              ? Math.round(payload.pronunciation.overallScore)
+              : undefined;
+
+        // In Phase 1 (REVIEW) or Phase 2 (PRACTICE): Single spoken attempt advances immediately (NO forced retry!)
+        if (
+          (aiPhase === "REVIEW" || aiPhase === "PRACTICE") &&
+          activeReviewStep &&
+          spokenRaw
+        ) {
+          if (activeReviewStep.stepType === "MISTAKE_ENDING") {
+            const low = spokenRaw.toLowerCase();
+            if (
+              low.includes("got it") ||
+              low.includes("ok") ||
+              low.includes("next") ||
+              foldAccents(low).includes(foldAccents(activeReviewStep.correctAnswer))
+            ) {
+              completeCurrentStep({ spokenAttempt: true, spokenScore: pronScore ?? 90 });
+            }
+          } else if (
+            payload.type === "TURN_META" ||
+            foldAccents(spokenRaw).includes(
+              foldAccents(activeReviewStep.correctAnswer),
+            )
+          ) {
+            // Single pronunciation attempt -> record score to Word Matrix & advance!
+            completeCurrentStep({
+              spokenAttempt: true,
+              spokenScore: pronScore ?? 88,
+            });
           }
         }
       } else if (payload.type === "SHEET_TIME_UP") {
@@ -206,15 +414,34 @@ export function useSheetLivekitStage({
     (opt: string, isCorrect: boolean) => {
       setPracticePicked(opt);
       if (isCorrect) {
-        handleCorrectAnswer();
+        completeCurrentStep({ tapped: true });
       } else {
         playSfx("wrong");
+        if (activeReviewStep) {
+          recordMatrixForStep(activeReviewStep, { tappedWrong: 1 });
+        }
         toast.info(
           `Use "${activeReviewStep?.correctAnswer}" for this subject!`,
         );
       }
     },
-    [activeReviewStep, handleCorrectAnswer],
+    [activeReviewStep, completeCurrentStep, recordMatrixForStep],
+  );
+
+  const askWorksheetQuestion = useCallback(
+    (questionText: string) => {
+      const cleaned = questionText.trim();
+      if (!cleaned) return;
+      setUserLiveTranscript(cleaned);
+      void sendToAgent({
+        action: "USER_TEXT_INPUT",
+        text: cleaned,
+        phase: aiPhase,
+        targets: sheet.targets || [],
+        questionId: activeReviewStep?.questionId || "",
+      });
+    },
+    [aiPhase, sheet.targets, activeReviewStep, sendToAgent],
   );
 
   const handleTypedSubmit = useCallback(
@@ -226,56 +453,53 @@ export function useSheetLivekitStage({
       setUserLiveTranscript(cleaned);
       setTypedInput("");
 
-      if (activeReviewStep) {
-        const target = activeReviewStep.correctAnswer.trim().toLowerCase();
-        const fullSent = activeReviewStep.fullSentence.trim().toLowerCase();
-        const inputLower = cleaned.toLowerCase();
+      if (
+        (aiPhase === "REVIEW" || aiPhase === "PRACTICE") &&
+        activeReviewStep
+      ) {
+        const target = foldAccents(activeReviewStep.correctAnswer);
+        const fullSent = foldAccents(activeReviewStep.fullSentence);
+        const inputFolded = foldAccents(cleaned);
 
         if (
-          inputLower === target ||
-          inputLower === fullSent ||
-          inputLower.split(/\s+/).includes(target)
+          inputFolded === target ||
+          inputFolded === fullSent ||
+          inputFolded.split(/\s+/).includes(target)
         ) {
-          handleCorrectAnswer();
-          return;
-        }
-
-        if (
-          activeReviewStep.distractorOption &&
-          inputLower === activeReviewStep.distractorOption.trim().toLowerCase()
-        ) {
-          setPracticePicked(activeReviewStep.distractorOption);
-          playSfx("wrong");
-          toast.info(
-            `Not quite! Use "${activeReviewStep.correctAnswer}" for this subject.`,
-          );
+          completeCurrentStep({ tapped: true });
           return;
         }
       }
 
-      void sendToAgent({
-        action: "USER_TEXT_INPUT",
-        text: cleaned,
-        questionId: activeReviewStep?.questionId || "",
-      });
+      askWorksheetQuestion(cleaned);
     },
-    [typedInput, activeReviewStep, handleCorrectAnswer, sendToAgent],
+    [
+      typedInput,
+      aiPhase,
+      activeReviewStep,
+      completeCurrentStep,
+      askWorksheetQuestion,
+    ],
   );
 
   const replayCurrentStepSpeech = useCallback(() => {
-    if (!activeReviewStep) return;
     void sendToAgent({
       action: "SPEAK_STEP",
-      questionId: activeReviewStep.questionId,
-      coachSpeech: agentSubtitle || activeReviewStep.coachSpeech,
-      translation: activeReviewStep.translation,
+      questionId: activeReviewStep?.questionId || "",
+      coachSpeech: agentSubtitle || activeReviewStep?.coachSpeech || "",
+      translation: agentTranslation || activeReviewStep?.translation || "",
+      phase: aiPhase,
     });
-  }, [activeReviewStep, agentSubtitle, sendToAgent]);
+  }, [activeReviewStep, agentSubtitle, agentTranslation, aiPhase, sendToAgent]);
 
   return {
+    aiPhase,
     isSpeaking: agentState === "speaking",
     secondsLeft,
-    stepNum: Math.min(Math.max(1, reviewSteps.length), currentReviewStepIdx + 1),
+    stepNum: Math.min(
+      Math.max(1, reviewSteps.length),
+      currentReviewStepIdx + 1,
+    ),
     totalSteps: Math.max(1, reviewSteps.length),
     activeReviewStep,
     isStepSolved,
@@ -283,12 +507,16 @@ export function useSheetLivekitStage({
     agentSubtitle,
     agentTranslation,
     userLiveTranscript,
+    lastSpokenScore,
     typedInput,
     setTypedInput,
+    targets: sheet.targets || ["avoir", "être"],
     handlePickOption,
     handleTypedSubmit,
+    askWorksheetQuestion,
+    triggerOutroPhase,
     replayCurrentStepSpeech,
-    acknowledgeAndAdvanceStep,
+    acknowledgeAndAdvanceStep: () => completeCurrentStep({ tapped: true }),
     speakText,
     finishCall,
   };
