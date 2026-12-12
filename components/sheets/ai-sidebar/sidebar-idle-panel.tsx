@@ -2,9 +2,7 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
   Camera,
   CheckCircle2,
@@ -125,9 +123,8 @@ export function SidebarIdlePanel({
                 AI Review Complete! 🎉
               </h4>
               <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-800">
-                Now write down your answers on your physical worksheet and{" "}
-                <strong>upload your paper photo below</strong> to fully complete
-                this sheet!
+                Upload your handwritten paper photo on the left stage to verify
+                and finish this worksheet!
               </p>
             </div>
           </Reveal>
@@ -237,37 +234,20 @@ export function SidebarIdlePanel({
         )}
       </div>
 
-      {/* Bottom Action Dock */}
+      {/* Bottom Action Dock (Single Clean Action When Completed — Zero 3-Button Clutter!) */}
       <Reveal
         y={18}
         delay={0.22}
         className="space-y-2 border-t border-slate-200 pt-4"
       >
         {isDoneWithAiHelper ? (
-          <div className="space-y-2.5">
-            <Link
-              href="/sheets"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 text-xs font-black text-slate-700 transition hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to All Spoon Sheets</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("SUBMIT")}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-4 py-3.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
-            >
-              <Camera className="h-4 w-4" />
-              <span>Upload Paper Photo to Complete Sheet</span>
-            </button>
-
+          <div className="space-y-2">
             {spriteEnergy > 0 ? (
               <button
                 type="button"
                 disabled={isRecharging}
                 onClick={() => void rechargeWithEnergy()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm transition hover:brightness-105 disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 py-3 text-xs font-black text-slate-950 shadow-sm transition hover:brightness-105 disabled:opacity-50"
               >
                 {isRecharging ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -277,7 +257,7 @@ export function SidebarIdlePanel({
                 <span>
                   {isRecharging
                     ? "Recharging..."
-                    : `New 10m AI Session (1 ⚡ • ${spriteEnergy} left)`}
+                    : `Replay 10m AI Session (1 ⚡ • ${spriteEnergy} left)`}
                 </span>
               </button>
             ) : (
@@ -295,58 +275,49 @@ export function SidebarIdlePanel({
             </p>
           </div>
         ) : isAiUnlocked ? (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onStartSession}
-              disabled={isConnecting || isAnalyzingSheet}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-40 sm:text-sm"
-            >
-              {isConnecting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Connecting {coachName}...</span>
-                </>
-              ) : (
-                <>
-                  <Headphones className="h-4 w-4" />
-                  <span>
-                    Start 1-on-1 Review with {coachName} ({remainingMins}m)
-                  </span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("SUBMIT")}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
-            >
-              <Camera className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Upload Paper Photo to Complete Sheet</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onStartSession}
+            disabled={isConnecting || isAnalyzingSheet}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-40 sm:text-sm"
+          >
+            {isConnecting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Connecting {coachName}...</span>
+              </>
+            ) : (
+              <>
+                <Headphones className="h-4 w-4" />
+                <span>
+                  Start 1-on-1 Review with {coachName} ({remainingMins}m)
+                </span>
+              </>
+            )}
+          </button>
         ) : (
           <div className="space-y-2">
-            {activeTab !== "PAGE_2" && (
+            {activeTab !== "PAGE_2" ? (
               <button
                 type="button"
                 onClick={() => setActiveTab("PAGE_2")}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:brightness-105"
               >
-                <span>Go to Page 2 Drills ({answeredCount}/{questions.length})</span>
+                <span>
+                  Go to Page 2 Drills ({answeredCount}/{questions.length})
+                </span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab("SUBMIT")}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
+              >
+                <Camera className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Upload Paper Photo to Complete Sheet</span>
+              </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("SUBMIT")}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
-            >
-              <Camera className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Upload Paper Photo to Complete Sheet</span>
-            </button>
           </div>
         )}
       </Reveal>

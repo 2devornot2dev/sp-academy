@@ -99,13 +99,11 @@ export function VerbPage2Drills() {
   const advanceToNextQuestion = () => {
     if (questions.length === 0) return;
 
-    // If all 12 are answered and user hits Next on the final question (or any completed pass), show the in-spotlight Check stage!
     if (allAnswered && activeQuestionIdx === questions.length - 1) {
       setShowCompletionSpotlight(true);
       return;
     }
 
-    // Otherwise jump to next unanswered question first, or next sequential question
     const nextSequentialIdx = (activeQuestionIdx + 1) % questions.length;
     const nextQ = questions[nextSequentialIdx];
     if (nextQ) {
@@ -145,11 +143,11 @@ export function VerbPage2Drills() {
     : ["", ""];
 
   return (
-    <div className="flex h-full flex-col gap-4 p-5 sm:p-6">
-      {/* 1. SINGLE-ROW TOP HEADER (Removed duplicate Re-Check button) */}
+    <div className="flex h-full flex-col justify-between gap-3 p-4 sm:p-5">
+      {/* 1. SINGLE-ROW TOP HEADER */}
       <Reveal
-        y={14}
-        delay={0.05}
+        y={12}
+        delay={0.04}
         className="flex shrink-0 flex-wrap items-center justify-between gap-2"
       >
         <div className="flex items-center gap-2.5">
@@ -184,13 +182,13 @@ export function VerbPage2Drills() {
         </div>
       </Reveal>
 
-      {/* 2. TOP STAGE (flex-1) */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* LEFT 5 COLS: Illustrative Frame (Blue for Verb 1, Purple for Verb 2) */}
+      {/* 2. TOP STAGE (flex-1 — Zero inner horizontal lines) */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-12">
+        {/* LEFT 5 COLS: Illustrative Frame */}
         <Reveal
-          y={16}
-          delay={0.1}
-          className={`group relative flex min-h-[200px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] p-3.5 shadow-xs transition-colors duration-300 lg:col-span-5 ${
+          y={14}
+          delay={0.08}
+          className={`group relative flex min-h-[180px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] p-3.5 shadow-xs transition-colors duration-300 lg:col-span-5 ${
             isSecondSceneVerb
               ? "border-purple-200 border-b-purple-400 bg-purple-100"
               : "border-sky-200 border-b-blue-300 bg-sky-100"
@@ -207,7 +205,6 @@ export function VerbPage2Drills() {
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600" />
           )}
 
-          {/* Subtle Color-Matched Bottom Mask */}
           <div
             className={`pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t to-transparent ${
               isSecondSceneVerb
@@ -216,7 +213,6 @@ export function VerbPage2Drills() {
             }`}
           />
 
-          {/* Top Bar Over Image */}
           <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="inline-flex rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/90 p-0.5 shadow-sm backdrop-blur-md">
               {tables.map((t, idx) => (
@@ -249,9 +245,8 @@ export function VerbPage2Drills() {
             </button>
           </div>
 
-          {/* Bottom 3D Frosted Pill Card */}
           <div
-            className={`relative z-10 rounded-2xl border border-b-[4px] border-white/90 bg-white/95 px-3.5 py-2.5 text-slate-900 shadow-md backdrop-blur-md ${
+            className={`relative z-10 rounded-2xl border border-b-[4px] border-white/90 bg-white/95 px-3.5 py-2 text-slate-900 shadow-md backdrop-blur-md ${
               isSecondSceneVerb
                 ? "border-b-purple-200/90"
                 : "border-b-sky-200/90"
@@ -280,19 +275,19 @@ export function VerbPage2Drills() {
           </div>
         </Reveal>
 
-        {/* RIGHT 7 COLS: Either In-Spotlight 12/12 Check Completion Stage OR Active Question Stage */}
+        {/* RIGHT 7 COLS: In-Spotlight Completion Stage OR Active Question Stage (No Inner Horizontal Lines!) */}
         {showCompletionSpotlight && allAnswered ? (
           <Reveal
             key="completion-spotlight"
-            y={14}
-            className="relative flex flex-col items-center justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/50 px-6 py-6 text-center lg:col-span-7"
+            y={12}
+            className="relative flex flex-col items-center justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/50 px-6 py-5 text-center lg:col-span-7"
           >
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               <span>All 12 Drills Filled In!</span>
             </div>
 
-            <div className="my-auto max-w-md space-y-2 py-2">
+            <div className="my-auto max-w-md space-y-1.5">
               <h3 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
                 Ready to Check Your Answers with Vox?
               </h3>
@@ -305,11 +300,11 @@ export function VerbPage2Drills() {
                 <strong className="text-purple-600">
                   {tables[1]?.verb || "Verb 2"}
                 </strong>{" "}
-                endings and open your interactive AI Whiteboard review!
+                endings and launch your live AI Whiteboard session!
               </p>
             </div>
 
-            <div className="flex w-full flex-wrap items-center justify-center gap-3 pt-2">
+            <div className="flex w-full flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowCompletionSpotlight(false)}
@@ -322,7 +317,7 @@ export function VerbPage2Drills() {
                 type="button"
                 disabled={isAnalyzingSheet}
                 onClick={() => void checkAnswersAndUnlockAi()}
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-50 sm:text-sm"
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-50 sm:text-sm"
               >
                 {isAnalyzingSheet ? (
                   <>
@@ -342,15 +337,14 @@ export function VerbPage2Drills() {
         ) : (
           activeQuestion && (
             <Reveal
-              y={16}
-              delay={0.14}
-              className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 px-6 py-5 transition-colors duration-300 lg:col-span-7 ${
+              y={14}
+              delay={0.12}
+              className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 px-6 py-4 transition-colors duration-300 lg:col-span-7 ${
                 isSecondQuestionVerb
                   ? "border-purple-200/90 bg-purple-50/25"
                   : "border-sky-200/90 bg-sky-50/25"
               }`}
             >
-              {/* Ghosted Question Number Watermark */}
               <span
                 aria-hidden="true"
                 className={`pointer-events-none absolute right-5 bottom-2 select-none font-serif text-7xl font-black italic tracking-tighter sm:text-8xl ${
@@ -362,8 +356,8 @@ export function VerbPage2Drills() {
                 #{String(activeQuestionIdx + 1).padStart(2, "0")}
               </span>
 
-              {/* Single-Row Clean Top Header */}
-              <div className="relative z-10 flex flex-nowrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
+              {/* Top Row (No horizontal line underneath) */}
+              <div className="relative z-10 flex flex-nowrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span
                     className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-black ${
@@ -394,10 +388,9 @@ export function VerbPage2Drills() {
                 </button>
               </div>
 
-              {/* Center: FORCED 2-LINE SENTENCE BREAK (Line 1: Subject + Verb Input | Line 2: Rest of Sentence) */}
-              <div className="relative z-10 my-auto py-3">
+              {/* Center: Forced 2-Line Sentence Break */}
+              <div className="relative z-10 my-auto py-1">
                 <div className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-                  {/* Line 1: Subject + Verb Input */}
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span>{splitPrompt[0]}</span>
                     <input
@@ -421,23 +414,22 @@ export function VerbPage2Drills() {
                     />
                   </div>
 
-                  {/* Line 2: Predicate / Rest of Sentence Always on Line Underneath */}
                   {splitPrompt[1]?.trim() && (
-                    <div className="mt-1.5 block w-full text-slate-900">
+                    <div className="mt-1 block w-full text-slate-900">
                       {splitPrompt[1].trim()}
                     </div>
                   )}
                 </div>
 
                 {activeQuestion.translation && (
-                  <p className="mt-2 text-sm font-medium italic text-slate-500">
+                  <p className="mt-1.5 text-sm font-medium italic text-slate-500">
                     &ldquo;{activeQuestion.translation}&rdquo;
                   </p>
                 )}
               </div>
 
-              {/* Bottom Controls Row */}
-              <div className="relative z-10 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3">
+              {/* Bottom Controls Row (No horizontal line above) */}
+              <div className="relative z-10 flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-slate-400">
                   Press{" "}
                   <strong className="font-bold text-slate-600">Enter</strong> to
@@ -468,19 +460,19 @@ export function VerbPage2Drills() {
         )}
       </div>
 
-      {/* 3. TWO COLUMNS OF 6 QUESTIONS (Section 1 = Blue accent, Section 2 = Purple accent) */}
-      <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* 3. TWO COLUMNS OF 6 QUESTIONS */}
+      <div className="grid shrink-0 grid-cols-1 gap-3.5 lg:grid-cols-2">
         {sectionGroups.map((group, gIdx) => {
           const isSecondGroup = gIdx === 1;
           return (
             <Reveal
               key={group.title}
-              y={20}
-              delay={0.18 + gIdx * 0.08}
+              y={16}
+              delay={0.16 + gIdx * 0.06}
               className="overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xs"
             >
               <div
-                className={`border-b border-slate-100 px-4 py-2 text-[11px] font-black tracking-wider uppercase ${
+                className={`border-b border-slate-100 px-4 py-1.5 text-[11px] font-black tracking-wider uppercase ${
                   isSecondGroup
                     ? "bg-purple-50/70 text-purple-900"
                     : "bg-sky-50/70 text-blue-900"
@@ -502,9 +494,9 @@ export function VerbPage2Drills() {
                   return (
                     <Reveal
                       key={q.id}
-                      y={8}
-                      delay={0.22 + gIdx * 0.06 + qIdx * 0.025}
-                      className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-2 text-xs transition ${
+                      y={6}
+                      delay={0.2 + gIdx * 0.05 + qIdx * 0.02}
+                      className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-1.5 text-xs transition ${
                         isFocused
                           ? isSecondGroup
                             ? "bg-purple-50/70 ring-1 ring-inset ring-purple-400"
@@ -558,16 +550,16 @@ export function VerbPage2Drills() {
         })}
       </div>
 
-      {/* 4. PAGE 2 FOOTER */}
+      {/* 4. PAGE 2 FOOTER (No horizontal line above) */}
       <Reveal
-        y={12}
-        delay={0.32}
-        className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-3"
+        y={10}
+        delay={0.28}
+        className="flex shrink-0 items-center justify-between pt-0.5"
       >
         <button
           type="button"
           onClick={() => setActiveTab("PAGE_1")}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-100"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Page 1: Tables</span>
