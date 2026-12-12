@@ -61,8 +61,9 @@ export function SheetAiWhiteboard() {
 
   const displayedStep =
     activeReviewStep ||
-    reviewSteps[currentReviewStepIdx] ||
-    reviewSteps[0] ||
+    reviewSteps[
+      Math.min(currentReviewStepIdx, Math.max(0, reviewSteps.length - 1))
+    ] ||
     null;
 
   const isSecondVerbStep = Boolean(

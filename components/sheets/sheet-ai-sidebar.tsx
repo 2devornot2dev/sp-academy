@@ -1,7 +1,7 @@
 // components/sheets/sheet-ai-sidebar.tsx
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LiveKitRoom } from "@livekit/components-react";
 import { toast } from "sonner";
 import { useSprite } from "@/context/sprite-context";
@@ -15,7 +15,9 @@ import { SidebarIdlePanel } from "./ai-sidebar/sidebar-idle-panel";
 export function SheetAiSidebar() {
   const {
     sheet,
+    activeTab,
     setActiveTab,
+    isAnalyzingSheet,
     isAiUnlocked,
     isAiTimeExhausted,
     isAiReviewFinished,
@@ -36,14 +38,15 @@ export function SheetAiSidebar() {
     remainingSeconds: number;
   } | null>(null);
 
+  const autoStartedRef = useRef(false);
   const isDoneWithAiHelper = isAiTimeExhausted || isAiReviewFinished;
 
-  const handleStart = async () => {
+  const handleStart = useCallback(async () => {
     if (!isAiUnlocked) {
       await checkAnswersAndUnlockAi();
       return;
     }
-    if (isConnecting || isDoneWithAiHelper) return;
+    if (isConnecting || liveSession || isDoneWithAiHelper) return;
     setIsConnecting(true);
 
     try {
@@ -85,7 +88,47 @@ export function SheetAiSidebar() {
     } finally {
       setIsConnecting(false);
     }
-  };
+  }, [
+    isAiUnlocked,
+    isConnecting,
+    liveSession,
+    isDoneWithAiHelper,
+    sheet.nativeLanguage,
+    sheet.targetLanguage,
+    sheet.id,
+    profile?.sprite?.slug,
+    profile?.nativeVoiceId,
+    profile?.targetVoiceId,
+    coachName,
+    checkAnswersAndUnlockAi,
+    finishAiSessionOnTimeUp,
+    setIsAiSessionLive,
+    setActiveTab,
+  ]);
+
+  // Auto-start Vox as soon as the user unlocks AI and lands on the Whiteboard!
+  useEffect(() => {
+    if (
+      activeTab === "WHITEBOARD" &&
+      isAiUnlocked &&
+      !isAnalyzingSheet &&
+      !isDoneWithAiHelper &&
+      !liveSession &&
+      !isConnecting &&
+      !autoStartedRef.current
+    ) {
+      autoStartedRef.current = true;
+      void handleStart();
+    }
+  }, [
+    activeTab,
+    isAiUnlocked,
+    isAnalyzingSheet,
+    isDoneWithAiHelper,
+    liveSession,
+    isConnecting,
+    handleStart,
+  ]);
 
   const handleDisconnect = useCallback(
     async (elapsedSec: number) => {

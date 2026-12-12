@@ -494,6 +494,7 @@ export function useSheetLivekitStage({
 
   return {
     aiPhase,
+    agentState,
     isSpeaking: agentState === "speaking",
     secondsLeft,
     stepNum: Math.min(
