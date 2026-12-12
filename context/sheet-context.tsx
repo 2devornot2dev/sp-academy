@@ -392,7 +392,7 @@ export function SheetProvider({
     [questions, sheet.id, router],
   );
 
-  const acknowledgeAndAdvanceStep = useCallback(async () => {
+const acknowledgeAndAdvanceStep = useCallback(async () => {
     const step = reviewSteps[currentReviewStepIdx];
     if (!step) return;
 
@@ -408,22 +408,9 @@ export function SheetProvider({
       setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
       setFocusedQuestionId(nextStep.questionId);
       if (nextStep.rowId) setHighlightedRowId(nextStep.rowId);
-
-      setPendingCommand({
-        id: Date.now(),
-        payload: {
-          action: "SPEAK_STEP",
-          questionId: nextStep.questionId,
-          coachSpeech: nextStep.coachSpeech,
-          translation: nextStep.translation,
-        },
-      });
     } else {
       setCurrentReviewStepIdx(nextIdx);
       await finalizeSheetCompletion(updatedAnswers);
-      toast.success("AI Coaching Session Complete! 🎉", {
-        description: "All verb endings locked in and sheet marked Completed!",
-      });
     }
   }, [reviewSteps, currentReviewStepIdx, answers, finalizeSheetCompletion]);
 
