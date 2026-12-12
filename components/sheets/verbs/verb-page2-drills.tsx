@@ -46,8 +46,6 @@ export function VerbPage2Drills() {
     return idx >= 0 ? idx : 0;
   }, [questions, activeQuestion]);
 
-  // Automatically sync the illustrated scene with the active question's section (0 = Verb 1, 1 = Verb 2),
-  // while also letting the user manually toggle between Verb 1 & Verb 2 scenes.
   const questionSectionIdx = useMemo(() => {
     if (!activeQuestion) return 0;
     return activeQuestion.tableId === "t2" ||
@@ -127,7 +125,7 @@ export function VerbPage2Drills() {
 
   return (
     <div className="flex h-full flex-col gap-4 p-5 sm:p-6">
-      {/* 1. SINGLE-ROW TOP HEADER (shrink-0) */}
+      {/* 1. SINGLE-ROW TOP HEADER */}
       <Reveal
         y={14}
         delay={0.05}
@@ -163,15 +161,13 @@ export function VerbPage2Drills() {
         </div>
       </Reveal>
 
-      {/* 2. TOP STAGE (flex-1 — Fills all vertical height above the 2 drill tables):
-             LEFT: Standalone Full-Bleed Visual Illustration Frame (Decoupled from question changes!)
-             RIGHT: Clean Editorial Active Question Input Stage */}
+      {/* 2. TOP STAGE (flex-1) */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* LEFT 5 COLS: Full-Bleed Illustrative Scene Showcase */}
+        {/* LEFT 5 COLS: Bright Illustrative Frame with 3D Pill Overlay (No Dark Scrim!) */}
         <Reveal
           y={16}
           delay={0.1}
-          className="group relative flex min-h-[190px] flex-col justify-between overflow-hidden rounded-3xl bg-slate-900 p-4 text-white shadow-sm lg:col-span-5"
+          className="group relative flex min-h-[200px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-sky-200 border-b-blue-300 bg-sky-100 p-3.5 shadow-xs lg:col-span-5"
         >
           {activeSceneData.imageUrl ? (
             <img
@@ -181,25 +177,24 @@ export function VerbPage2Drills() {
               className="pointer-events-none absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
           ) : (
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-900 via-blue-900 to-slate-900" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600" />
           )}
 
-          {/* Top & Bottom Cinematic Gradient Scrims so text is always crisp over the artwork */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-slate-950/65 to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent" />
+          {/* Subtle Primary Blue Bottom Mask (No heavy black overlay) */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-blue-900/45 via-blue-700/15 to-transparent" />
 
-          {/* Top Bar Over Image: Scene Switcher Left | Audio Button Right */}
+          {/* Top Bar Over Image: 3D Pill Switcher Left | 3D Audio Pill Right */}
           <div className="relative z-10 flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-xl border border-white/20 bg-slate-950/55 p-0.5 backdrop-blur-md">
+            <div className="inline-flex rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/90 p-0.5 shadow-sm backdrop-blur-md">
               {tables.map((t, idx) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setSceneIdx(idx)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                  className={`rounded-lg px-3 py-1 text-xs font-black transition ${
                     sceneIdx === idx
-                      ? "bg-white text-slate-900 shadow-2xs"
-                      : "text-white/80 hover:text-white"
+                      ? "bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <span className="font-serif italic">{t.verb}</span>
@@ -210,29 +205,29 @@ export function VerbPage2Drills() {
             <button
               type="button"
               onClick={() => speakText(activeSceneData.sentence)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-slate-950/55 text-white backdrop-blur-md transition hover:bg-white hover:text-slate-900"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/95 text-blue-600 shadow-sm backdrop-blur-md transition hover:scale-105 hover:bg-white"
               title="Hear Illustrated Sentence"
             >
               <Volume2 className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Bottom Caption Over Image: Full Sentence & Translation (Zero Truncation!) */}
-          <div className="relative z-10 space-y-0.5 pt-6">
-            <div className="flex items-baseline gap-2">
-              <span className="font-serif text-lg font-black italic text-sky-300">
+          {/* Bottom 3D Frosted Pill Card Floating Over Image */}
+          <div className="relative z-10 rounded-2xl border border-b-[4px] border-white/90 border-b-sky-200/90 bg-white/95 px-3.5 py-2.5 text-slate-900 shadow-md backdrop-blur-md">
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-serif text-base font-black italic text-blue-600">
                 {activeSceneData.verb}
               </span>
               {activeSceneData.meaning && (
-                <span className="text-[11px] font-medium italic text-white/70">
+                <span className="text-[11px] font-semibold italic text-slate-400">
                   — &ldquo;{activeSceneData.meaning}&rdquo;
                 </span>
               )}
             </div>
-            <p className="text-sm font-black leading-snug text-white drop-shadow-2xs sm:text-[15px]">
+            <p className="mt-0.5 text-xs font-black leading-snug text-slate-900 sm:text-[13px]">
               &ldquo;{activeSceneData.sentence}&rdquo;
             </p>
-            <p className="text-xs font-medium italic text-white/80">
+            <p className="text-[11px] font-medium italic text-slate-500">
               {activeSceneData.translation}
             </p>
           </div>
@@ -245,7 +240,7 @@ export function VerbPage2Drills() {
             delay={0.14}
             className="relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-slate-200/90 bg-slate-50/50 px-6 py-5 lg:col-span-7"
           >
-            {/* Subtle Ghosted Question Number Watermark in Background */}
+            {/* Ghosted Question Number Watermark */}
             <span
               aria-hidden="true"
               className="pointer-events-none absolute right-5 bottom-2 select-none font-serif text-7xl font-black italic tracking-tighter text-slate-200/70 sm:text-8xl"
@@ -253,14 +248,13 @@ export function VerbPage2Drills() {
               #{String(activeQuestionIdx + 1).padStart(2, "0")}
             </span>
 
-            {/* Top Meta Row: Active Question Label Left | 2-Choice Hint Right */}
-            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black tracking-wider text-indigo-600 uppercase">
-                  Question {activeQuestionIdx + 1} of {questions.length}
+            {/* Single-Row Clean Top Header: "7 of 12 · SECTION 2 — PRENDRE #1" */}
+            <div className="relative z-10 flex flex-nowrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-black text-indigo-700">
+                  {activeQuestionIdx + 1} of {questions.length}
                 </span>
-                <span className="text-slate-300">·</span>
-                <span className="text-xs font-bold text-slate-500 uppercase">
+                <span className="truncate text-xs font-bold tracking-wide text-slate-500 uppercase">
                   {activeQuestion.sectionTitle || "Drill"} #
                   {activeQuestion.number}
                 </span>
@@ -269,7 +263,7 @@ export function VerbPage2Drills() {
               <button
                 type="button"
                 onClick={() => askCoachQuestion(activeQuestion)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-600 shadow-2xs ring-1 ring-slate-200/90 transition hover:text-indigo-600 hover:ring-indigo-300"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600"
               >
                 <HelpCircle className="h-3.5 w-3.5 text-indigo-500" />
                 <span>2-Choice Hint</span>
@@ -305,7 +299,7 @@ export function VerbPage2Drills() {
               )}
             </div>
 
-            {/* Bottom Controls Row: Quick Subject Clue Left | Next Question Button Right */}
+            {/* Bottom Controls Row */}
             <div className="relative z-10 flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3">
               <span className="text-xs font-medium text-slate-400">
                 Press <strong className="font-bold text-slate-600">Enter</strong>{" "}
@@ -325,7 +319,7 @@ export function VerbPage2Drills() {
         )}
       </div>
 
-      {/* 3. TWO COLUMNS OF 6 QUESTIONS (shrink-0 anchored cleanly above footer) */}
+      {/* 3. TWO COLUMNS OF 6 QUESTIONS */}
       <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
         {sectionGroups.map((group, gIdx) => (
           <Reveal
@@ -397,7 +391,7 @@ export function VerbPage2Drills() {
         ))}
       </div>
 
-      {/* 4. PAGE 2 FOOTER (shrink-0) */}
+      {/* 4. PAGE 2 FOOTER */}
       <Reveal
         y={12}
         delay={0.32}

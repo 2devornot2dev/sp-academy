@@ -59,7 +59,6 @@ export function SheetAiWhiteboard() {
   const { spriteName } = useSprite();
   const coachName = spriteName || "Vox";
 
-  // Even if the 10m session finished, still display the current/first review step on the whiteboard!
   const displayedStep =
     activeReviewStep ||
     reviewSteps[currentReviewStepIdx] ||
@@ -110,19 +109,19 @@ export function SheetAiWhiteboard() {
         className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-sm">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-sm">
             <Sparkles className="h-5 w-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-black tracking-wider text-indigo-600 uppercase">
+              <span className="text-[11px] font-black tracking-wider text-blue-600 uppercase">
                 {coachName}&apos;s Interactive AI Whiteboard
               </span>
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800 uppercase">
                 Live Teaching Stage
               </span>
             </div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900">
+            <h2 className="text-base font-black text-slate-900 sm:text-lg">
               {displayedStep
                 ? `Step ${stepNum} of ${totalSteps}: ${
                     displayedStep.stepType === "MISTAKE_ENDING"
@@ -134,7 +133,6 @@ export function SheetAiWhiteboard() {
           </div>
         </div>
 
-        {/* Step Navigation Pills */}
         {reviewSteps.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             {reviewSteps.map((s, idx) => {
@@ -147,7 +145,7 @@ export function SheetAiWhiteboard() {
                   onClick={() => selectReviewStep(idx)}
                   className={`flex h-8 items-center gap-1 rounded-xl px-3 text-xs font-black transition ${
                     isCurrent
-                      ? "bg-indigo-600 text-white shadow-xs"
+                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-xs"
                       : isPast
                         ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                         : "bg-slate-100 text-slate-500 hover:bg-slate-200"
@@ -162,20 +160,20 @@ export function SheetAiWhiteboard() {
         )}
       </Reveal>
 
-      {/* 2. MAIN CHALKBOARD STAGE: CLOZE SENTENCE BUILDER */}
+      {/* 2. MAIN WHITEBOARD STAGE: BRIGHT 3D LIGHT/SKY SURFACE (No Dark Background!) */}
       {displayedStep && masked ? (
         <Reveal
           key={displayedStep.id}
           y={14}
           duration={0.35}
-          className="relative overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-800 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-5 sm:p-7 text-white shadow-md"
+          className="relative overflow-hidden rounded-3xl border-2 border-b-[6px] border-sky-200 border-b-blue-300 bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/60 p-5 text-slate-900 shadow-sm sm:p-7"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-black uppercase ${
                 displayedStep.stepType === "MISTAKE_ENDING"
-                  ? "border border-amber-400/30 bg-amber-400/20 text-amber-300"
-                  : "border border-sky-400/30 bg-sky-400/20 text-sky-300"
+                  ? "border border-amber-300 bg-amber-100 text-amber-900"
+                  : "border border-sky-200 bg-sky-100 text-blue-800"
               }`}
             >
               {displayedStep.stepType === "MISTAKE_ENDING" ? (
@@ -200,7 +198,7 @@ export function SheetAiWhiteboard() {
                     : displayedStep.correctAnswer,
                 )
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-black text-sky-200 transition hover:bg-white/20"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-3 py-1.5 text-xs font-black text-blue-600 shadow-2xs transition hover:bg-sky-50"
             >
               <Volume2 className="h-3.5 w-3.5" />
               <span>Hear Audio</span>
@@ -208,15 +206,15 @@ export function SheetAiWhiteboard() {
           </div>
 
           {/* SENTENCE WITH CLOZE BLANK */}
-          <div className="mt-6 flex flex-wrap items-center gap-3 text-2xl sm:text-4xl font-black tracking-tight">
+          <div className="mt-6 flex flex-wrap items-center gap-3 text-2xl font-black tracking-tight text-slate-900 sm:text-4xl">
             <span>{masked.before}</span>
             {revealAnswer ? (
-              <span className="inline-flex items-center gap-2 rounded-2xl border-2 border-emerald-400 bg-emerald-500/20 px-5 py-1.5 text-emerald-300 shadow-inner">
-                <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+              <span className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-400 border-b-emerald-600 bg-emerald-50 px-5 py-1.5 font-serif italic text-emerald-700 shadow-xs">
+                <CheckCircle2 className="h-6 w-6 text-emerald-600" />
                 {masked.blank}
               </span>
             ) : (
-              <span className="inline-flex min-w-[120px] items-center justify-center rounded-2xl border-2 border-dashed border-sky-400 bg-sky-500/15 px-5 py-1.5 text-sky-300">
+              <span className="inline-flex min-w-[120px] items-center justify-center rounded-2xl border-2 border-dashed border-indigo-400 bg-white px-5 py-1.5 text-indigo-600 shadow-inner">
                 ?
               </span>
             )}
@@ -224,17 +222,17 @@ export function SheetAiWhiteboard() {
           </div>
 
           {/* ENGLISH TRANSLATION SUBTITLE */}
-          <p className="mt-3 text-base font-bold text-slate-300">
-            🇬🇧 English Meaning:{" "}
-            <span className="italic text-white">
+          <p className="mt-3 text-base font-bold text-slate-500">
+            English Meaning:{" "}
+            <span className="italic text-slate-800">
               &ldquo;{displayedStep.translation}&rdquo;
             </span>
           </p>
 
           {/* INTERACTIVE WHITEBOARD CONTROLS OR MEMORY RULE */}
-          <div className="mt-6 flex flex-col gap-4 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white/10 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-200">
-              <Lightbulb className="h-4 w-4 shrink-0 text-amber-400" />
+          <div className="mt-6 flex flex-col gap-4 border-t border-slate-200/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="inline-flex items-center gap-2.5 rounded-2xl border border-indigo-100 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-2xs sm:text-sm">
+              <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
               <span>
                 {revealAnswer
                   ? displayedStep.endingTip
@@ -246,7 +244,7 @@ export function SheetAiWhiteboard() {
               <button
                 type="button"
                 onClick={() => void acknowledgeAndAdvanceStep()}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3 text-xs sm:text-sm font-black text-white shadow-md transition hover:brightness-105"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
               >
                 <Check className="h-4 w-4 stroke-[3]" />
                 <span>Got It — Next Step</span>
@@ -332,11 +330,11 @@ export function SheetAiWhiteboard() {
         </Reveal>
       )}
 
-      {/* 3. FULL VERB CONJUGATION LADDERS */}
+      {/* 3. FULL VERB CONJUGATION LADDERS (Highlights ONLY the exact active row!) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-black tracking-wider text-slate-500 uppercase">
-            <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
+            <BookOpen className="h-3.5 w-3.5 text-blue-600" />
             <span>
               Full Verb Conjugation Reference (Active Subject Highlighted)
             </span>
@@ -368,12 +366,9 @@ export function SheetAiWhiteboard() {
 
               <div className="divide-y divide-slate-200/70">
                 {(table.rows || []).map((row) => {
-                  const isRowHighlighted =
-                    highlightedRowId === row.id ||
-                    (displayedStep &&
-                      (displayedStep.rowId === row.id ||
-                        row.conjugation?.toLowerCase() ===
-                          displayedStep.correctAnswer?.toLowerCase()));
+                  const isRowHighlighted = displayedStep?.rowId
+                    ? displayedStep.rowId === row.id
+                    : highlightedRowId === row.id;
 
                   return (
                     <button
@@ -387,16 +382,14 @@ export function SheetAiWhiteboard() {
                       }
                       className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-xs transition ${
                         isRowHighlighted
-                          ? "bg-indigo-600 font-black text-white"
+                          ? "bg-blue-600 font-black text-white"
                           : "font-bold text-slate-700 hover:bg-white"
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <span
                           className={`w-16 ${
-                            isRowHighlighted
-                              ? "text-indigo-100"
-                              : "text-slate-500"
+                            isRowHighlighted ? "text-sky-100" : "text-slate-500"
                           }`}
                         >
                           {row.subject}
@@ -404,8 +397,8 @@ export function SheetAiWhiteboard() {
                         <span
                           className={`rounded-lg px-2.5 py-0.5 text-xs font-black ${
                             isRowHighlighted
-                              ? "bg-white text-indigo-950 shadow-2xs"
-                              : "bg-indigo-50 text-indigo-700"
+                              ? "bg-white text-blue-700 shadow-2xs"
+                              : "bg-sky-50 text-blue-700"
                           }`}
                         >
                           {row.conjugation}
@@ -415,9 +408,7 @@ export function SheetAiWhiteboard() {
                       <div className="flex items-center gap-2">
                         <span
                           className={
-                            isRowHighlighted
-                              ? "text-indigo-100"
-                              : "text-slate-400"
+                            isRowHighlighted ? "text-sky-100" : "text-slate-400"
                           }
                         >
                           {row.translation}

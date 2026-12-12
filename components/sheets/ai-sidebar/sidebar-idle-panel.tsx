@@ -3,6 +3,7 @@
 
 import React from "react";
 import {
+  ArrowLeft,
   Camera,
   CheckCircle2,
   Headphones,
@@ -15,6 +16,7 @@ import {
 import { playSfx } from "@/lib/sfx";
 import { useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
+import Link from "next/link";
 
 export function SidebarIdlePanel({
   coachName,
@@ -231,6 +233,16 @@ export function SidebarIdlePanel({
         {isDoneWithAiHelper ? (
           <div className="space-y-2.5">
             {/* Primary Required Completion Step: Upload Paper Photo */}
+
+            {/* Back to All Spoon Sheets Button */}
+            <Link
+              href="/sheets"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 text-xs font-black text-slate-700 transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to All Spoon Sheets</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => setActiveTab("SUBMIT")}
