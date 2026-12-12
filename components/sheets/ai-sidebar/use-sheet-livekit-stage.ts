@@ -50,7 +50,6 @@ export function useSheetLivekitStage({
   const [typedInput, setTypedInput] = useState("");
   const [agentReady, setAgentReady] = useState(false);
 
-  // Explicit 4-phase state: REVIEW -> PRACTICE -> QA -> OUTRO
   const [aiPhase, setAiPhase] = useState<AiSessionPhase>(() =>
     reviewSteps[0]?.stepType === "MISTAKE_ENDING" ? "REVIEW" : "PRACTICE",
   );
@@ -86,14 +85,12 @@ export function useSheetLivekitStage({
     onDisconnect(elapsed);
   }, [onDisconnect]);
 
-  // Mark agent ready when LiveKit voice assistant transitions to listening/speaking
   useEffect(() => {
     if (agentState === "listening" || agentState === "speaking") {
       setAgentReady(true);
     }
   }, [agentState]);
 
-  // Record Word Matrix interactions (verb + phrase words) and flush cart
   const recordMatrixForStep = useCallback(
     (
       step: NonNullable<typeof activeReviewStep>,
@@ -113,7 +110,6 @@ export function useSheetLivekitStage({
         });
       }
 
-      // Also track subject + verb chunk & individual words from the full sentence
       const cleanWords = (step.fullSentence || "")
         .toLowerCase()
         .replace(/[^\p{L}\p{N}\s']/gu, " ")
@@ -139,7 +135,6 @@ export function useSheetLivekitStage({
     [trackInteraction, syncCart, sheet.currentUserId, targetLangCode],
   );
 
-  // Sync phase when activeReviewStep changes, OR transition to Phase 3 (QA) when steps finish!
   useEffect(() => {
     if (activeReviewStep) {
       const nextPhase: AiSessionPhase =
@@ -150,7 +145,6 @@ export function useSheetLivekitStage({
       reviewSteps.length > 0 &&
       !qaStartedRef.current
     ) {
-      // All review & practice steps finished -> Enter Phase 3: Worksheet Q&A!
       qaStartedRef.current = true;
       setAiPhase("QA");
       const vLabel = (sheet.targets || ["these verbs"]).join(" and ");
@@ -173,7 +167,6 @@ export function useSheetLivekitStage({
     sendToAgent,
   ]);
 
-  // Announce active step to agent ONLY once agentReady is true so Step 1 speech NEVER drops!
   useEffect(() => {
     setPracticePicked(null);
     setIsStepSolved(false);
@@ -218,18 +211,16 @@ export function useSheetLivekitStage({
     setIsStepSolved,
   ]);
 
-  // Forward pending commands from context (only when not transitioning into QA/OUTRO)
   useEffect(() => {
     if (!pendingCommand || pendingCommand.id === lastSentCmdIdRef.current) {
       return;
     }
     lastSentCmdIdRef.current = pendingCommand.id;
-    if (agentReady) {
+    if (agentReady && !qaStartedRef.current && !outroStartedRef.current) {
       void sendToAgent(pendingCommand.payload);
     }
   }, [pendingCommand, agentReady, sendToAgent]);
 
-  // 10m countdown timer
   useEffect(() => {
     const t = setInterval(() => {
       setSecondsLeft((prev) => {
@@ -244,9 +235,12 @@ export function useSheetLivekitStage({
     return () => clearInterval(t);
   }, [finishCall]);
 
-  // Complete a Practice / Review step (Single attempt — no forced retry!)
   const completeCurrentStep = useCallback(
-    (opts?: { spokenAttempt?: boolean; spokenScore?: number; tapped?: boolean }) => {
+    (opts?: {
+      spokenAttempt?: boolean;
+      spokenScore?: number;
+      tapped?: boolean;
+    }) => {
       if (!activeReviewStep || isStepSolved) return;
       setIsStepSolved(true);
       playSfx("correct");
@@ -258,7 +252,6 @@ export function useSheetLivekitStage({
         }
       }
 
-      // Sync to Word Matrix
       recordMatrixForStep(activeReviewStep, {
         tappedCorrect: opts?.tapped ? 1 : 0,
         spokenAttempt: Boolean(opts?.spokenAttempt),
@@ -270,7 +263,6 @@ export function useSheetLivekitStage({
       const isFinalStep = currentReviewStepIdx + 1 >= reviewSteps.length;
       setTimeout(() => {
         if (isFinalStep) {
-          // Move into Phase 3 (QA) instead of ending the call immediately!
           qaStartedRef.current = true;
           setAiPhase("QA");
           const vLabel = (sheet.targets || ["these verbs"]).join(" and ");
@@ -304,7 +296,6 @@ export function useSheetLivekitStage({
     ],
   );
 
-  // Trigger Phase 4 (OUTRO) -> encouragement + paper reminder -> finish
   const triggerOutroPhase = useCallback(() => {
     if (outroStartedRef.current) return;
     outroStartedRef.current = true;
@@ -323,7 +314,6 @@ export function useSheetLivekitStage({
       targets: sheet.targets || [],
     });
 
-    // Fallback auto-close after 9s in case SHEET_OUTRO_DONE packet is delayed
     setTimeout(() => {
       finishCall();
     }, 9000);
@@ -337,14 +327,28 @@ export function useSheetLivekitStage({
       if (payload.type === "SHEET_AGENT_READY") {
         setAgentReady(true);
       } else if (payload.type === "AGENT_TURN" && payload.text) {
-        setAgentSubtitle(String(payload.text));
-        if (payload.translation) {
-          setAgentTranslation(String(payload.translation));
+        // Ignore late practice/review packets if we already moved to QA or OUTRO
+        if (
+          (qaStartedRef.current || outroStartedRef.current) &&
+          (payload.phase === "PRACTICE" || payload.phase === "REVIEW")
+        ) {
+          return;
         }
-        if (payload.phase && ["REVIEW", "PRACTICE", "QA", "OUTRO"].includes(payload.phase)) {
+        setAgentSubtitle(String(payload.text));
+        if (payload.translation !== undefined) {
+          setAgentTranslation(String(payload.translation || ""));
+        }
+        if (
+          payload.phase &&
+          ["REVIEW", "PRACTICE", "QA", "OUTRO"].includes(payload.phase)
+        ) {
           setAiPhase(payload.phase as AiSessionPhase);
         }
-      } else if (payload.type === "SHEET_PHASE_CHANGE" && payload.phase === "OUTRO") {
+      } else if (
+        payload.type === "SHEET_PHASE_CHANGE" &&
+        payload.phase === "OUTRO"
+      ) {
+        outroStartedRef.current = true;
         setAiPhase("OUTRO");
         setTimeout(() => finishCall(), 7500);
       } else if (payload.type === "SHEET_OUTRO_DONE") {
@@ -375,7 +379,6 @@ export function useSheetLivekitStage({
               ? Math.round(payload.pronunciation.overallScore)
               : undefined;
 
-        // In Phase 1 (REVIEW) or Phase 2 (PRACTICE): Single spoken attempt advances immediately (NO forced retry!)
         if (
           (aiPhase === "REVIEW" || aiPhase === "PRACTICE") &&
           activeReviewStep &&
@@ -387,9 +390,14 @@ export function useSheetLivekitStage({
               low.includes("got it") ||
               low.includes("ok") ||
               low.includes("next") ||
-              foldAccents(low).includes(foldAccents(activeReviewStep.correctAnswer))
+              foldAccents(low).includes(
+                foldAccents(activeReviewStep.correctAnswer),
+              )
             ) {
-              completeCurrentStep({ spokenAttempt: true, spokenScore: pronScore ?? 90 });
+              completeCurrentStep({
+                spokenAttempt: true,
+                spokenScore: pronScore ?? 90,
+              });
             }
           } else if (
             payload.type === "TURN_META" ||
@@ -397,7 +405,6 @@ export function useSheetLivekitStage({
               foldAccents(activeReviewStep.correctAnswer),
             )
           ) {
-            // Single pronunciation attempt -> record score to Word Matrix & advance!
             completeCurrentStep({
               spokenAttempt: true,
               spokenScore: pronScore ?? 88,
