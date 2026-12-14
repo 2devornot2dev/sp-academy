@@ -39,8 +39,19 @@ const BOSS_THEME = {
   icon: "text-amber-300",
   accentText: "text-fuchsia-200",
   avatarBorder: "border-white/80 border-b-4 shadow-purple-900/40",
-  button3D:
-    "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/30",
+} as const;
+
+const HERO_BUTTON =
+  "inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 bg-white px-8 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0";
+
+const HERO_BUTTON_THEME = {
+  spoon: "border-blue-900 text-blue-700 shadow-blue-950/25 hover:bg-sky-50",
+  hard: "border-rose-950 text-rose-700 shadow-rose-950/30 hover:bg-rose-50",
+  bridge:
+    "border-orange-900 text-orange-700 shadow-orange-950/25 hover:bg-orange-50",
+  sheet:
+    "border-emerald-900 text-teal-700 shadow-emerald-950/25 hover:bg-emerald-50",
+  boss: "border-purple-950 text-purple-700 shadow-purple-950/30 hover:bg-violet-50",
 } as const;
 
 type PrimaryHeroCardProps = {
@@ -331,7 +342,7 @@ export function PrimaryHeroCard({
 
                 <Link
                   href={bossHref}
-                  className={`inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 px-7 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 ${BOSS_THEME.button3D}`}
+                  className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.boss}`}
                 >
                   <span>Challenge {bossName.split(",")[0]}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -348,7 +359,7 @@ export function PrimaryHeroCard({
 
                 <Link
                   href="/conversation"
-                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 px-7 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-amber-500/30 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+                  className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.boss}`}
                 >
                   <Mic className="h-4 w-4 shrink-0" />
                   <span>Unlock Boss: Start 3-Min AI Chat</span>
@@ -459,7 +470,7 @@ export function PrimaryHeroCard({
 
             <Link
               href={`/foundation/vocab/${vocabDue.bridge.id}`}
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-amber-900 bg-gradient-to-b from-amber-200 via-amber-300 to-yellow-400 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-amber-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+              className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.bridge}`}
             >
               <span>
                 Start {isHardView ? "Hard " : ""}Bridge {vocabDue.orderIndex}
@@ -544,22 +555,23 @@ export function PrimaryHeroCard({
             </p>
 
             {st.rows.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-5 grid grid-cols-2 gap-x-10 gap-y-4 sm:grid-cols-[repeat(3,auto)] sm:justify-start">
                 {st.rows.map((r, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-emerald-950/30 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md"
-                  >
-                    <span className="text-emerald-200">{r.subject}</span>
-                    <span className="font-serif italic text-amber-200">
-                      {r.conjugation}
-                    </span>
-                    {r.translation && (
-                      <span className="font-semibold text-white/80">
-                        • {r.translation}
+                  <div key={i}>
+                    <p className="font-serif text-2xl leading-tight text-white drop-shadow-xs sm:text-3xl">
+                      <span className="text-emerald-100">
+                        {r.subject.trim()}
                       </span>
+                      {/* no space after elisions: J'ai */}
+                      {/['’]$/.test(r.subject.trim()) ? "" : " "}
+                      <span className="font-bold italic">{r.conjugation}</span>
+                    </p>
+                    {r.translation && (
+                      <p className="mt-1 text-sm font-medium text-emerald-100/80">
+                        {r.translation}
+                      </p>
                     )}
-                  </span>
+                  </div>
                 ))}
               </div>
             )}
@@ -577,7 +589,7 @@ export function PrimaryHeroCard({
 
             <Link
               href={`/sheets/${st.sheetId}?touch=${st.touch}&from=hub`}
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-amber-800 bg-gradient-to-b from-amber-200 via-amber-300 to-yellow-400 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-emerald-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+              className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.sheet}`}
             >
               <span>
                 {st.touch === 1
@@ -699,11 +711,7 @@ export function PrimaryHeroCard({
 
             <Link
               href={getLessonHref(nextLesson.id)}
-              className={`inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${
-                isHardView
-                  ? "border-amber-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/25"
-                  : "border-emerald-800 bg-gradient-to-b from-emerald-300 via-emerald-400 to-teal-500 text-slate-950 shadow-emerald-500/25"
-              }`}
+              className={`${HERO_BUTTON} ${isHardView ? HERO_BUTTON_THEME.hard : HERO_BUTTON_THEME.spoon}`}
             >
               <span>
                 Start {isHardView ? "Hard Spoon" : "Spoon"}{" "}
@@ -779,16 +787,16 @@ export function PrimaryHeroCard({
             <button
               type="button"
               onClick={() => onSwitchTrack("HARD")}
-              className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-red-950 bg-gradient-to-r from-rose-500 via-red-600 to-amber-500 px-6 py-3.5 text-xs font-black text-white shadow-xl transition hover:-translate-y-0.5 hover:brightness-110 sm:text-sm"
+              className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.hard}`}
             >
-              <Flame className="h-4 w-4 fill-amber-300 text-amber-300" />
+              <Flame className="h-4 w-4 fill-rose-600 text-rose-600" />
               <span>Enter Hard Mode</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           ) : (
             <Link
               href="/conversation"
-              className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-6 py-3.5 text-xs font-black text-slate-950 shadow-xl transition hover:-translate-y-0.5 sm:text-sm"
+              className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.sheet}`}
             >
               <Mic className="h-4 w-4" />
               <span>Start 3-Min AI Chat</span>
