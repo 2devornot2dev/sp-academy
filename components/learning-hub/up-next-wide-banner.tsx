@@ -1,5 +1,15 @@
+// components/learning-hub/up-next-wide-banner.tsx
 import type { LearningPathData } from "@/app/actions/get-learning-path";
-import { Zap, Swords, Lock, ArrowRight, Flame, Headphones } from "lucide-react";
+import {
+  Zap,
+  Swords,
+  Lock,
+  ArrowRight,
+  Flame,
+  Headphones,
+  Scroll,
+} from "lucide-react";
+
 type Lesson = NonNullable<LearningPathData["standardTrack"]>["lessons"][number];
 
 export function UpNextWideBanner({
@@ -9,7 +19,7 @@ export function UpNextWideBanner({
   isHardView,
   displayTitles,
 }: {
-  type: "SPOON" | "BRIDGE" | "BOSS";
+  type: "SPOON" | "BRIDGE" | "BOSS" | "SHEET" | null;
   lesson: Lesson;
   milestoneNum: number;
   isHardView: boolean;
@@ -17,6 +27,14 @@ export function UpNextWideBanner({
 }) {
   const formattedTitle = displayTitles?.get(lesson.id) || lesson.title;
   const displaySpoonNum = lesson.orderIndex;
+  const sheetTouch = lesson.sheetTouch;
+
+  const touchLabel =
+    sheetTouch?.touch === 1
+      ? "Singulars"
+      : sheetTouch?.touch === 2
+        ? "Plurals"
+        : "Full Sheet & AI Review";
 
   const title =
     type === "SPOON"
@@ -28,10 +46,14 @@ export function UpNextWideBanner({
         ? formattedTitle
           ? `Vocab Bridge: ${formattedTitle}`
           : `Vocab Checkpoint ${displaySpoonNum}`
-        : lesson.bossStage?.scenarioData?.boss?.name ||
-          (isHardView
-            ? `Hard Mode Boss ${milestoneNum} Arena`
-            : `Milestone ${milestoneNum} Boss Arena`);
+        : type === "SHEET"
+          ? sheetTouch
+            ? `Verb Sheet (${touchLabel}): ${sheetTouch.verb}`
+            : `Verb Sheet Checkpoint ${displaySpoonNum}`
+          : lesson.bossStage?.scenarioData?.boss?.name ||
+            (isHardView
+              ? `Hard Mode Boss ${milestoneNum} Arena`
+              : `Milestone ${milestoneNum} Boss Arena`);
 
   const badge =
     type === "SPOON"
@@ -42,18 +64,28 @@ export function UpNextWideBanner({
         ? isHardView
           ? `Hard Bridge ${displaySpoonNum}`
           : `Vocab Bridge ${displaySpoonNum}`
-        : isHardView
-          ? `Hard Boss ${milestoneNum}`
-          : `Boss ${milestoneNum}`;
+        : type === "SHEET"
+          ? `Verb Touch ${sheetTouch?.touch ?? 1} of 3`
+          : isHardView
+            ? `Hard Boss ${milestoneNum}`
+            : `Boss ${milestoneNum}`;
 
   if (isHardView) {
     return (
       <div className="relative overflow-hidden rounded-2xl bg-slate-900/90 p-4 ring-1 ring-rose-500/30 sm:px-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-b-4 border-rose-950 bg-gradient-to-b from-rose-500 to-red-700 text-white shadow-sm">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-b-4 text-white shadow-sm ${
+                type === "SHEET"
+                  ? "border-emerald-950 bg-gradient-to-b from-emerald-400 to-teal-600"
+                  : "border-rose-950 bg-gradient-to-b from-rose-500 to-red-700"
+              }`}
+            >
               {type === "BRIDGE" ? (
                 <Zap className="h-5 w-5 fill-current" />
+              ) : type === "SHEET" ? (
+                <Scroll className="h-5 w-5" />
               ) : type === "BOSS" ? (
                 <Swords className="h-5 w-5" />
               ) : (
@@ -98,23 +130,32 @@ export function UpNextWideBanner({
           badge: "bg-amber-100 text-amber-900",
           lockIcon: "text-amber-500",
         }
-      : type === "BOSS"
+      : type === "SHEET"
         ? {
-            container: "bg-purple-50/75 ring-purple-200/80",
+            container: "bg-emerald-50/75 ring-emerald-200/80",
             iconBox:
-              "border-b-4 border-purple-900 bg-gradient-to-b from-violet-500 to-purple-700 text-white",
-            label: "text-purple-700",
-            badge: "bg-purple-100 text-purple-900",
-            lockIcon: "text-purple-500",
+              "border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white",
+            label: "text-emerald-700",
+            badge: "bg-emerald-100 text-emerald-900",
+            lockIcon: "text-emerald-600",
           }
-        : {
-            container: "bg-sky-50/75 ring-sky-200/80",
-            iconBox:
-              "border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white",
-            label: "text-blue-700",
-            badge: "bg-sky-100 text-blue-900",
-            lockIcon: "text-blue-500",
-          };
+        : type === "BOSS"
+          ? {
+              container: "bg-purple-50/75 ring-purple-200/80",
+              iconBox:
+                "border-b-4 border-purple-900 bg-gradient-to-b from-violet-500 to-purple-700 text-white",
+              label: "text-purple-700",
+              badge: "bg-purple-100 text-purple-900",
+              lockIcon: "text-purple-500",
+            }
+          : {
+              container: "bg-sky-50/75 ring-sky-200/80",
+              iconBox:
+                "border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white",
+              label: "text-blue-700",
+              badge: "bg-sky-100 text-blue-900",
+              lockIcon: "text-blue-500",
+            };
 
   return (
     <div
@@ -127,6 +168,8 @@ export function UpNextWideBanner({
           >
             {type === "BRIDGE" ? (
               <Zap className="h-5 w-5 fill-current" />
+            ) : type === "SHEET" ? (
+              <Scroll className="h-5 w-5" />
             ) : type === "BOSS" ? (
               <Swords className="h-5 w-5" />
             ) : (

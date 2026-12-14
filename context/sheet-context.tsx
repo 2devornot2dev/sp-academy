@@ -10,7 +10,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   completeSpoonSheet,
@@ -45,7 +45,6 @@ import {
   type SheetContextValue,
 } from "./sheet-context-config";
 
-// Re-export types & helpers so existing imports across the app keep working seamlessly
 export {
   foldAccents,
   slugUnicode,
@@ -67,9 +66,15 @@ export function SheetProvider({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const { speak } = useSpeak();
+
+  const rawTouch = searchParams.get("touch");
+  const activeTouch: 1 | 2 | 3 | null =
+    rawTouch === "1" ? 1 : rawTouch === "2" ? 2 : rawTouch === "3" ? 3 : null;
+  const isFromHub = searchParams.get("from") === "hub";
 
   const [voiceGender, setVoiceGender] = useState<"male" | "female">("male");
   const targetLangCode = toLanguageCode(sheet.targetLanguage || "French");
@@ -100,7 +105,6 @@ export function SheetProvider({
   const isJsonSheet =
     tables.length > 0 || (questions.length > 0 && pageUrls.length === 0);
 
-  // Batch-presign all S3 audio keys AND 16:9 cropped verb image keys
   const [signedS3Urls, setSignedS3Urls] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -241,6 +245,65 @@ export function SheetProvider({
   const answeredCount = useMemo(
     () => Object.values(answers).filter((v) => Boolean(v?.trim())).length,
     [answers],
+  );
+
+  const singularsAnsweredCount = useMemo(
+    () =>
+      questions
+        .filter((q) => (q.tableId || "t1") === "t1")
+        .filter((q) => Boolean(answers[q.id]?.trim())).length,
+    [questions, answers],
+  );
+
+  const pluralsAnsweredCount = useMemo(
+    () =>
+      questions
+        .filter((q) => q.tableId === "t2")
+        .filter((q) => Boolean(answers[q.id]?.trim())).length,
+    [questions, answers],
+  );
+
+  useEffect(() => {
+    if (activeTouch === 1) {
+      const firstS1 = questions.find((q) => (q.tableId || "t1") === "t1");
+      if (firstS1) setFocusedQuestionId(firstS1.id);
+    } else if (activeTouch === 2) {
+      const firstS2 = questions.find((q) => q.tableId === "t2");
+      if (firstS2) setFocusedQuestionId(firstS2.id);
+    } else if (activeTouch === 3 && isAiUnlocked) {
+      setActiveTab("WHITEBOARD");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTouch]);
+
+  const saveTouchAndReturnToHub = useCallback(
+    async (touch: 1 | 2) => {
+      const normalizedAnswers = { ...answers };
+      questions.forEach((q) => {
+        const val = (normalizedAnswers[q.id] || "").trim();
+        const corr = (q.correctAnswer || "").trim();
+        if (val && foldAccents(val) === foldAccents(corr)) {
+          normalizedAnswers[q.id] = corr;
+        }
+      });
+      setAnswers(normalizedAnswers);
+      playSfx("victory");
+
+      await completeSpoonSheet({
+        sheetId: sheet.id,
+        answers: normalizedAnswers,
+        ...(touch === 1 ? { touch1Done: true } : { touch2Done: true }),
+      });
+
+      toast.success(
+        touch === 1
+          ? "Part 1 (Singulars) Locked In! 🎉"
+          : "Part 2 (Plurals) Locked In! 🎉",
+      );
+      router.push("/learning-hub");
+      router.refresh();
+    },
+    [answers, questions, sheet.id, router],
   );
 
   const gradedByQuestionId = useMemo(() => {
@@ -385,6 +448,8 @@ export function SheetProvider({
         total: questions.length,
         aiShared: true,
         markCompleted: true,
+        touch1Done: true,
+        touch2Done: true,
       });
 
       router.refresh();
@@ -392,7 +457,7 @@ export function SheetProvider({
     [questions, sheet.id, router],
   );
 
-const acknowledgeAndAdvanceStep = useCallback(async () => {
+  const acknowledgeAndAdvanceStep = useCallback(async () => {
     const step = reviewSteps[currentReviewStepIdx];
     if (!step) return;
 
@@ -527,7 +592,7 @@ const acknowledgeAndAdvanceStep = useCallback(async () => {
       await new Promise((r) => setTimeout(r, 500));
       setAnalysisFeedLines((prev) => [
         ...prev,
-        `Checking Section 2 (${sheet.targets?.[1] || "Verb 2"}) agreement...`,
+        `Checking Section 2 (${sheet.targets?.[1] || "Plural"}) agreement...`,
       ]);
 
       const normalizedAnswers = { ...answers };
@@ -549,8 +614,8 @@ const acknowledgeAndAdvanceStep = useCallback(async () => {
       setAnalysisFeedLines((prev) => [
         ...prev,
         mistakesCount > 0
-          ? `Found ${mistakesCount} ending${mistakesCount > 1 ? "s" : ""} to review + 2 verb practice rounds!`
-          : `12/12 endings spot-on! Prepared 2 quick verb rounds with Vox.`,
+          ? `Found ${mistakesCount} ending${mistakesCount > 1 ? "s" : ""} to review + 4 practice rounds!`
+          : `12/12 endings spot-on! Prepared 4 pronunciation rounds with Vox.`,
       ]);
 
       await new Promise((r) => setTimeout(r, 400));
@@ -561,6 +626,8 @@ const acknowledgeAndAdvanceStep = useCallback(async () => {
         score: questions.length - mistakesCount,
         total: questions.length,
         aiShared: true,
+        touch1Done: true,
+        touch2Done: true,
         markCompleted: isAiTimeExhausted,
       });
 
@@ -643,6 +710,11 @@ const acknowledgeAndAdvanceStep = useCallback(async () => {
       setActiveTab,
       voiceGender,
       setVoiceGender,
+      activeTouch,
+      isFromHub,
+      singularsAnsweredCount,
+      pluralsAnsweredCount,
+      saveTouchAndReturnToHub,
       answers,
       setAnswer,
       answeredCount,
@@ -709,6 +781,11 @@ const acknowledgeAndAdvanceStep = useCallback(async () => {
       pageUrls,
       activeTab,
       voiceGender,
+      activeTouch,
+      isFromHub,
+      singularsAnsweredCount,
+      pluralsAnsweredCount,
+      saveTouchAndReturnToHub,
       answers,
       setAnswer,
       answeredCount,

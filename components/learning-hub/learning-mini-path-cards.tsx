@@ -10,25 +10,49 @@ import {
   Check,
   Swords,
   Zap,
-  Headphones,
   Sparkles,
   Crown,
   Flame,
   Shield,
   Loader2,
-  Mic,
+  Scroll,
 } from "lucide-react";
 import type { LearningPathData } from "@/app/actions/get-learning-path";
 import { activateHardModeTrack } from "@/lib/foundation/advance-build-chain";
 import { useSprite } from "@/context/sprite-context";
 import { DailyConvoTiles } from "./daily-convo-tiles";
-import { HARD_MODE_UNLOCK_SPOON, HARD_NODE_3D_STYLES, STANDARD_NODE_3D_STYLES } from "./learning-hub-config";
+import {
+  HARD_MODE_UNLOCK_SPOON,
+  HARD_NODE_3D_STYLES,
+  STANDARD_NODE_3D_STYLES,
+} from "./learning-hub-config";
 import { UpNextWideBanner } from "./up-next-wide-banner";
 
-type Lesson = NonNullable<LearningPathData["standardTrack"]>["lessons"][number];
+const SHEET_NODE_3D_STYLE = {
+  active:
+    "border-2 border-b-[5px] border-emerald-300 border-b-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-lg shadow-emerald-500/35",
+  done: "border-2 border-b-4 border-emerald-300 border-b-emerald-700 bg-gradient-to-b from-emerald-400 to-teal-500 text-white shadow-sm",
+  locked:
+    "border-2 border-b-4 border-slate-200 border-b-slate-300 bg-slate-100 text-slate-400",
+  pedestalActive: "bg-emerald-400/50",
+  pedestalDone: "bg-emerald-300/60",
+  pedestalLocked: "bg-slate-200/70",
+  halo: "bg-emerald-400/40",
+  labelColor: "text-emerald-700",
+} as const;
 
-
-
+const HARD_SHEET_NODE_3D_STYLE = {
+  active:
+    "border-2 border-b-[5px] border-emerald-300 border-b-emerald-900 bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 shadow-lg shadow-emerald-500/35",
+  done: "border-2 border-b-4 border-emerald-400/60 border-b-emerald-900 bg-gradient-to-b from-emerald-500 to-teal-700 text-white shadow-sm",
+  locked:
+    "border-2 border-b-4 border-slate-700 border-b-slate-900 bg-slate-800 text-slate-500",
+  pedestalActive: "bg-emerald-400/40",
+  pedestalDone: "bg-emerald-600/40",
+  pedestalLocked: "bg-slate-800",
+  halo: "bg-emerald-400/35",
+  labelColor: "text-emerald-300",
+} as const;
 
 export function LearningPathMiniCards({
   data,
@@ -61,7 +85,10 @@ export function LearningPathMiniCards({
   const isHardView = activeTrack === "HARD" && hardModeUnlocked;
 
   const currentTrackData = isHardView && hardTrack ? hardTrack : standardTrack;
-  const nodeStyles = isHardView ? HARD_NODE_3D_STYLES : STANDARD_NODE_3D_STYLES;
+  const nodeStyles = {
+    ...(isHardView ? HARD_NODE_3D_STYLES : STANDARD_NODE_3D_STYLES),
+    SHEET: isHardView ? HARD_SHEET_NODE_3D_STYLE : SHEET_NODE_3D_STYLE,
+  };
 
   const currentFocus = currentTrackData.currentFocus;
   const nextLocked = currentTrackData.nextLocked;
@@ -109,7 +136,7 @@ export function LearningPathMiniCards({
 
   type MapNode = {
     id: string;
-    kind: "SPOON" | "BRIDGE" | "BOSS";
+    kind: "SPOON" | "BRIDGE" | "SHEET" | "BOSS";
     label: string;
     subLabel: string;
     isDone: boolean;
@@ -122,12 +149,17 @@ export function LearningPathMiniCards({
   const waveOffsets = [
     "translate-y-0",
     "-translate-y-2",
+    "translate-y-1.5",
+    "-translate-y-1",
     "translate-y-1",
     "-translate-y-2.5",
     "translate-y-0",
     "-translate-y-1.5",
+    "translate-y-1",
     "-translate-y-1",
   ];
+
+  let hasUnitSheets = false;
 
   unitSpoonNumbers.forEach((dbSpoonNum, idx) => {
     const matched = lessons.find((l) => l.orderIndex === dbSpoonNum);
@@ -135,41 +167,62 @@ export function LearningPathMiniCards({
     const bridgeDone = Boolean(
       matched?.bridge?.passed || matched?.bridge?.completedAt,
     );
+    const sheetTouch = matched?.sheetTouch ?? null;
+    const sheetDone = Boolean(sheetTouch?.passed);
 
     const isSpoonCurrent =
       currentFocus?.type === "SPOON" && activeOrderIndex === dbSpoonNum;
     const isBridgeCurrent =
       currentFocus?.type === "BRIDGE" && activeOrderIndex === dbSpoonNum;
+    const isSheetCurrent =
+      currentFocus?.type === "SHEET" && activeOrderIndex === dbSpoonNum;
 
     mapNodes.push({
       id: `spoon-${dbSpoonNum}`,
       kind: "SPOON",
       label: `${dbSpoonNum}`,
-      subLabel: isHardView ? `Hard Spoon ${dbSpoonNum}` : `Spoon ${dbSpoonNum}`,
+      subLabel: isHardView ? `Hard ${dbSpoonNum}` : `Spoon ${dbSpoonNum}`,
       isDone: spoonDone,
       isCurrent: isSpoonCurrent,
       href:
         (spoonDone || isSpoonCurrent) && matched
           ? `/foundation/${matched.id}/${courseId}`
           : undefined,
-      yOffsetClass: waveOffsets[idx * 2],
+      yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
     });
 
     mapNodes.push({
       id: `bridge-${dbSpoonNum}`,
       kind: "BRIDGE",
       label: "⚡",
-      subLabel: isHardView
-        ? `Hard Bridge ${dbSpoonNum}`
-        : `Bridge ${dbSpoonNum}`,
+      subLabel: `Bridge ${dbSpoonNum}`,
       isDone: bridgeDone,
       isCurrent: isBridgeCurrent,
       href:
         (bridgeDone || isBridgeCurrent) && matched?.bridge
           ? `/foundation/vocab/${matched.bridge.id}`
           : undefined,
-      yOffsetClass: waveOffsets[idx * 2 + 1],
+      yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
     });
+
+    if (sheetTouch) {
+      hasUnitSheets = true;
+      const touchLabel =
+        idx === 0 ? "Singulars" : idx === 1 ? "Plurals" : "Full Sheet";
+      mapNodes.push({
+        id: `sheet-${dbSpoonNum}`,
+        kind: "SHEET",
+        label: `T${sheetTouch.touch}`,
+        subLabel: `${sheetTouch.verb}: ${touchLabel}`,
+        isDone: sheetDone,
+        isCurrent: isSheetCurrent,
+        href:
+          sheetDone || isSheetCurrent
+            ? `/sheets/${sheetTouch.sheetId}?touch=${sheetTouch.touch}&from=hub`
+            : undefined,
+        yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
+      });
+    }
   });
 
   const isBossCurrent =
@@ -192,7 +245,7 @@ export function LearningPathMiniCards({
           ? `/foundation/boss/${bossLesson.bossStage.id}`
           : "/conversation"
         : undefined,
-    yOffsetClass: waveOffsets[6],
+    yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
   });
 
   const currentIdx = Math.max(
@@ -200,7 +253,7 @@ export function LearningPathMiniCards({
     mapNodes.findIndex((n) => n.isCurrent),
   );
   const trackProgressPct = Math.round(
-    (currentIdx / (mapNodes.length - 1)) * 100,
+    (currentIdx / Math.max(1, mapNodes.length - 1)) * 100,
   );
 
   return (
@@ -238,6 +291,7 @@ export function LearningPathMiniCards({
                   : `Unit ${milestoneNum} Adventure Map`}
               </h3>
 
+              {/* 4-Color Legend: Blue Spoon · Amber Vocab · Emerald Sheet · Purple Boss */}
               <div className="hidden items-center gap-2 text-[10px] font-extrabold md:flex">
                 <span
                   className={`inline-flex items-center gap-1 ${
@@ -263,6 +317,12 @@ export function LearningPathMiniCards({
                   />
                   Vocab
                 </span>
+                {hasUnitSheets && (
+                  <span className="inline-flex items-center gap-1 text-emerald-600">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    Sheet
+                  </span>
+                )}
                 <span
                   className={`inline-flex items-center gap-1 ${
                     isHardView ? "text-amber-300" : "text-purple-600"
@@ -280,7 +340,9 @@ export function LearningPathMiniCards({
             <p className="truncate text-[11px] font-semibold text-slate-400">
               {isHardView
                 ? `Master Parts IV, V & VI in Hard Mode to challenge Hard Boss ${milestoneNum}`
-                : `Complete each blue Spoon & amber Vocab Bridge to unlock Boss ${milestoneNum}`}
+                : hasUnitSheets
+                  ? `Complete each blue Spoon, amber Bridge & green Verb Sheet to unlock Boss ${milestoneNum}`
+                  : `Complete each blue Spoon & amber Vocab Bridge to unlock Boss ${milestoneNum}`}
             </p>
           </div>
         </div>
@@ -380,7 +442,7 @@ export function LearningPathMiniCards({
           className={`relative overflow-x-auto rounded-3xl px-4 pt-10 pb-7 ring-1 transition-colors duration-500 ${
             isHardView
               ? "bg-gradient-to-b from-slate-900 via-rose-950/35 to-slate-900 ring-rose-500/25"
-              : "bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-purple-50/20 ring-slate-100"
+              : "bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-emerald-50/20 ring-slate-100"
           }`}
         >
           <div
@@ -392,13 +454,17 @@ export function LearningPathMiniCards({
               className={`h-full rounded-full transition-all duration-700 ${
                 isHardView
                   ? "bg-gradient-to-r from-rose-500 via-fuchsia-500 to-amber-400"
-                  : "bg-gradient-to-r from-blue-500 via-amber-400 to-purple-500"
+                  : "bg-gradient-to-r from-blue-500 via-emerald-400 to-purple-500"
               }`}
               style={{ width: `${trackProgressPct}%` }}
             />
           </div>
 
-          <div className="relative z-10 flex min-w-[540px] items-center justify-between px-2">
+          <div
+            className={`relative z-10 flex items-center justify-between px-2 ${
+              hasUnitSheets ? "min-w-[680px]" : "min-w-[540px]"
+            }`}
+          >
             {mapNodes.map((node) => {
               const styles = nodeStyles[node.kind];
               const buttonStyle = node.isCurrent
@@ -414,11 +480,12 @@ export function LearningPathMiniCards({
                   : styles.pedestalLocked;
 
               const isBridge = node.kind === "BRIDGE";
+              const isSheet = node.kind === "SHEET";
               const isBoss = node.kind === "BOSS";
 
               const sizeClasses = isBoss
                 ? "h-16 w-16 rounded-[1.4rem] text-base"
-                : isBridge
+                : isBridge || isSheet
                   ? "h-11 w-11 rounded-2xl text-sm"
                   : "h-14 w-14 rounded-[1.25rem] text-lg";
 
@@ -450,6 +517,8 @@ export function LearningPathMiniCards({
                       </div>
                     ) : isBridge ? (
                       <Zap className="h-5 w-5 fill-current" />
+                    ) : isSheet ? (
+                      <Scroll className="h-5 w-5" />
                     ) : (
                       <span>{node.label}</span>
                     )}
@@ -475,20 +544,21 @@ export function LearningPathMiniCards({
                     className={`mt-1.5 rounded-full transition-all ${
                       isBoss
                         ? "h-2.5 w-14"
-                        : isBridge
+                        : isBridge || isSheet
                           ? "h-2 w-9"
                           : "h-2.5 w-12"
                     } ${pedestalColor}`}
                   />
 
                   <span
-                    className={`mt-1.5 text-[10px] font-extrabold tracking-tight ${
+                    className={`mt-1.5 max-w-[74px] truncate text-center text-[10px] font-extrabold tracking-tight ${
                       node.isCurrent
                         ? isHardView
                           ? "font-black text-white"
                           : "font-black text-slate-900"
                         : styles.labelColor
                     }`}
+                    title={node.subLabel}
                   >
                     {node.subLabel}
                   </span>
@@ -505,7 +575,9 @@ export function LearningPathMiniCards({
                       className={`-mt-7 mb-1.5 animate-bounce rounded-full px-2.5 py-0.5 text-[9px] font-black tracking-wider uppercase shadow-md ${
                         isHardView
                           ? "bg-rose-500 text-white"
-                          : "bg-slate-900 text-amber-300"
+                          : isSheet
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-900 text-amber-300"
                       }`}
                     >
                       Active
@@ -531,7 +603,7 @@ export function LearningPathMiniCards({
         </div>
       )}
 
-      {/* 5 Daily 3-Min AI Convos (Soft Tertiary Grey Tiles) */}
+      {/* 5 Daily 3-Min AI Convos */}
       <DailyConvoTiles
         completedToday={(data as any)?.dailyFreestyleCount ?? 0}
         dailyMax={5}
@@ -539,18 +611,39 @@ export function LearningPathMiniCards({
       />
 
       {isHardView && !hardTrack ? null : nextLocked ? (
-        <UpNextWideBanner
-          type={nextLocked.type}
-          lesson={nextLocked.data}
-          milestoneNum={milestoneNum}
-          isHardView={isHardView}
-          displayTitles={displayTitles}
-        />
+        nextLocked.type === "SHEET" && nextLocked.data.sheetTouch ? (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 px-4 py-3 text-emerald-950">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-2xs">
+                <Scroll className="h-4 w-4" />
+              </div>
+              <div>
+                <span className="block text-[10px] font-black tracking-wider text-emerald-700 uppercase">
+                  Up Next • Verb Sheet Touch {nextLocked.data.sheetTouch.touch} of 3
+                </span>
+                <p className="text-xs font-black text-slate-900">
+                  {nextLocked.data.sheetTouch.verb} (
+                  {nextLocked.data.sheetTouch.touch === 1
+                    ? "Singulars"
+                    : nextLocked.data.sheetTouch.touch === 2
+                      ? "Plurals"
+                      : "Full Sheet & AI Review"}
+                  )
+                </p>
+              </div>
+            </div>
+            <Lock className="h-4 w-4 shrink-0 text-emerald-600/60" />
+          </div>
+        ) : (
+          <UpNextWideBanner
+            type={nextLocked.type as "SPOON" | "BRIDGE" | "BOSS"}
+            lesson={nextLocked.data}
+            milestoneNum={milestoneNum}
+            isHardView={isHardView}
+            displayTitles={displayTitles}
+          />
+        )
       ) : null}
     </div>
   );
 }
-
-
-
-

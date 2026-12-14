@@ -15,7 +15,7 @@ export interface ChatContextData {
   nativeLang: string;
   targetLang: string;
   currentLessonTitle: string;
-  currentFocusType?: "SPOON" | "BRIDGE" | "BOSS" | null;
+  currentFocusType?: "SPOON" | "BRIDGE" | "BOSS" | "SHEET" | null;
   wakeCycleKey?: string;
   activeStepHref?: string;
   activeStepLabel?: string;

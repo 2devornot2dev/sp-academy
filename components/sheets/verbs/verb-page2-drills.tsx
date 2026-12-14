@@ -29,6 +29,11 @@ export function VerbPage2Drills() {
     answers,
     setAnswer,
     answeredCount,
+    activeTouch,
+    isFromHub,
+    singularsAnsweredCount,
+    pluralsAnsweredCount,
+    saveTouchAndReturnToHub,
     isAnalyzingSheet,
     isAiReviewFinished,
     isAiTimeExhausted,
@@ -39,23 +44,41 @@ export function VerbPage2Drills() {
     speakText,
   } = useSheet();
 
+  const s1Questions = useMemo(
+    () => questions.filter((q) => (q.tableId || "t1") === "t1"),
+    [questions],
+  );
+  const s2Questions = useMemo(
+    () => questions.filter((q) => q.tableId === "t2"),
+    [questions],
+  );
+
+  const s1Total = s1Questions.length || 6;
+  const s2Total = s2Questions.length || 6;
+
+  const isTouch1Complete =
+    activeTouch === 1 && singularsAnsweredCount >= s1Total;
+  const isTouch2Complete =
+    activeTouch === 2 && pluralsAnsweredCount >= s2Total;
   const allAnswered =
     questions.length > 0 && answeredCount >= questions.length;
+  const shouldAutoShowSpotlight =
+    isTouch1Complete || isTouch2Complete || allAnswered;
+
   const isAiStepDone = isAiReviewFinished || isAiTimeExhausted;
   const isPhotoStepDone = Boolean(
     (sheet.userResult as any)?.photoVerified ||
-      ((sheet.userResult?.result as any)?.photoVerified),
+      (sheet.userResult?.result as any)?.photoVerified,
   );
 
-  // Automatically show the Completion & Next-Action Spotlight whenever 12/12 are filled!
   const [showCompletionSpotlight, setShowCompletionSpotlight] =
-    useState<boolean>(allAnswered);
+    useState<boolean>(shouldAutoShowSpotlight);
 
   useEffect(() => {
-    if (allAnswered) {
+    if (shouldAutoShowSpotlight) {
       setShowCompletionSpotlight(true);
     }
-  }, [allAnswered]);
+  }, [shouldAutoShowSpotlight]);
 
   const activeQuestion = useMemo(() => {
     if (focusedQuestionId) {
@@ -93,7 +116,7 @@ export function VerbPage2Drills() {
       tbl?.verb ||
       sheet.targets?.[sceneIdx] ||
       sheet.targets?.[0] ||
-      "venir";
+      "avoir";
     const intro =
       verbIntros.find((i) => i.verb.toLowerCase() === verb.toLowerCase()) ||
       verbIntros[sceneIdx] ||
@@ -117,17 +140,26 @@ export function VerbPage2Drills() {
   const advanceToNextQuestion = () => {
     if (questions.length === 0) return;
 
-    if (allAnswered) {
+    if (isTouch1Complete || isTouch2Complete || allAnswered) {
       setShowCompletionSpotlight(true);
       return;
     }
 
-    // Jump to next unanswered question first, or next sequential question
+    // If user is on Touch 1 or Touch 2, prioritize unanswered questions in that touch's section first
+    const scopedPool =
+      activeTouch === 1
+        ? s1Questions
+        : activeTouch === 2
+          ? s2Questions
+          : questions;
+
+    const scopedUnanswered = scopedPool.find((q) => !answers[q.id]?.trim());
     const nextUnanswered = questions.find(
       (q, idx) => idx > activeQuestionIdx && !answers[q.id]?.trim(),
     );
     const fallbackUnanswered = questions.find((q) => !answers[q.id]?.trim());
     const nextQ =
+      scopedUnanswered ||
       nextUnanswered ||
       fallbackUnanswered ||
       questions[(activeQuestionIdx + 1) % questions.length];
@@ -139,21 +171,19 @@ export function VerbPage2Drills() {
   };
 
   const sectionGroups = useMemo(() => {
-    const s1 = questions.filter((q) => (q.tableId || "t1") === "t1");
-    const s2 = questions.filter((q) => q.tableId === "t2");
-    if (s1.length > 0 && s2.length > 0) {
+    if (s1Questions.length > 0 && s2Questions.length > 0) {
       return [
         {
           title:
-            s1[0]?.sectionTitle ||
-            `SECTION 1 — ${tables[0]?.verb?.toUpperCase() || "VERB 1"}`,
-          items: s1,
+            s1Questions[0]?.sectionTitle ||
+            `SECTION 1 — ${tables[0]?.verb?.toUpperCase() || "SINGULIER"}`,
+          items: s1Questions,
         },
         {
           title:
-            s2[0]?.sectionTitle ||
-            `SECTION 2 — ${tables[1]?.verb?.toUpperCase() || "VERB 2"}`,
-          items: s2,
+            s2Questions[0]?.sectionTitle ||
+            `SECTION 2 — ${tables[1]?.verb?.toUpperCase() || "PLURIEL"}`,
+          items: s2Questions,
         },
       ];
     }
@@ -162,7 +192,7 @@ export function VerbPage2Drills() {
       { title: "SECTION 1", items: questions.slice(0, half) },
       { title: "SECTION 2", items: questions.slice(half) },
     ];
-  }, [questions, tables]);
+  }, [s1Questions, s2Questions, questions, tables]);
 
   const splitPrompt = activeQuestion
     ? (activeQuestion.prompt || "").split(/_{2,}/)
@@ -178,21 +208,21 @@ export function VerbPage2Drills() {
       >
         <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
           Page 2 of 2 • Drills ({answeredCount}/{questions.length})
+          {activeTouch ? ` • Touch ${activeTouch} of 3` : ""}
         </span>
 
-        {/* 3-Step Progression Bar (Shows What Is Complete vs What Needs Action) */}
+        {/* 3-Step Progression Bar */}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black">
-          {/* Step 1: Drills */}
           <button
             type="button"
             onClick={() => setShowCompletionSpotlight(false)}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
-              allAnswered
+              allAnswered || isTouch1Complete || isTouch2Complete
                 ? "bg-emerald-100 text-emerald-800"
                 : "bg-indigo-600 text-white shadow-2xs"
             }`}
           >
-            {allAnswered ? (
+            {allAnswered || isTouch1Complete || isTouch2Complete ? (
               <Check className="h-3 w-3 stroke-[3]" />
             ) : (
               <CircleDot className="h-3 w-3 animate-pulse" />
@@ -204,7 +234,6 @@ export function VerbPage2Drills() {
 
           <span className="text-slate-300">→</span>
 
-          {/* Step 2: AI Review */}
           <button
             type="button"
             onClick={() => {
@@ -230,7 +259,6 @@ export function VerbPage2Drills() {
 
           <span className="text-slate-300">→</span>
 
-          {/* Step 3: Paper Photo */}
           <button
             type="button"
             onClick={() => setActiveTab("SUBMIT")}
@@ -347,14 +375,74 @@ export function VerbPage2Drills() {
           </div>
         </Reveal>
 
-        {/* RIGHT 7 COLS: Auto-Triggered Next-Action Stage when 12/12 are filled OR Active Question Input */}
-        {showCompletionSpotlight && allAnswered ? (
+        {/* RIGHT 7 COLS: Touch 1/2 Completion Stage OR Full 12/12 Next-Action Stage OR Active Question Input */}
+        {showCompletionSpotlight &&
+        (isTouch1Complete || isTouch2Complete) &&
+        !allAnswered ? (
+          <Reveal
+            key="touch-partial-complete"
+            y={12}
+            className="relative flex flex-col items-center justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/50 px-6 py-5 text-center lg:col-span-7"
+          >
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span>
+                {isTouch1Complete
+                  ? "Touch 1 of 3 • Singulars Complete!"
+                  : "Touch 2 of 3 • Plurals Complete!"}
+              </span>
+            </span>
+
+            <div className="my-auto max-w-md space-y-1.5">
+              <h3 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+                {isTouch1Complete
+                  ? `You locked in the Singular forms of ${sheet.targets?.[0] || "this verb"}!`
+                  : `You locked in the Plural forms of ${sheet.targets?.[0] || "this verb"}!`}
+              </h3>
+              <p className="text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
+                {isTouch1Complete
+                  ? "Save your progress to unlock Spoon 2 on the Learning Hub, or keep going to Plurals right now."
+                  : "Save your progress to unlock Spoon 3 on the Learning Hub!"}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCompletionSpotlight(false);
+                  const nextUnanswered = questions.find(
+                    (q) => !answers[q.id]?.trim(),
+                  );
+                  if (nextUnanswered) setFocusedQuestionId(nextUnanswered.id);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-600 hover:bg-slate-50"
+              >
+                {isTouch1Complete ? "Keep Going to Plurals" : "Edit Answers"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  void saveTouchAndReturnToHub(isTouch1Complete ? 1 : 2)
+                }
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
+              >
+                <span>
+                  {isFromHub
+                    ? "Save & Unlock Next Spoon"
+                    : `Save ${isTouch1Complete ? "Singulars" : "Plurals"} Progress`}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </Reveal>
+        ) : showCompletionSpotlight && allAnswered ? (
           <Reveal
             key="completion-spotlight"
             y={12}
             className="relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/40 px-6 py-4 lg:col-span-7"
           >
-            {/* Top Status Row */}
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
@@ -376,7 +464,6 @@ export function VerbPage2Drills() {
               </button>
             </div>
 
-            {/* Middle 3-Step Checklist Showing Exact Next Action */}
             <div className="my-auto space-y-2 py-2">
               <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
                 {isPhotoStepDone
@@ -387,7 +474,6 @@ export function VerbPage2Drills() {
               </h3>
 
               <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
-                {/* Step 1 Card */}
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                   <div>
@@ -400,7 +486,6 @@ export function VerbPage2Drills() {
                   </div>
                 </div>
 
-                {/* Step 2 Card */}
                 <div
                   className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
                     isAiStepDone
@@ -427,7 +512,6 @@ export function VerbPage2Drills() {
                   </div>
                 </div>
 
-                {/* Step 3 Card */}
                 <div
                   className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
                     isPhotoStepDone
@@ -470,14 +554,17 @@ export function VerbPage2Drills() {
               </div>
             </div>
 
-            {/* Primary Next-Action Button */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               {isPhotoStepDone ? (
                 <Link
-                  href="/sheets"
+                  href={isFromHub ? "/learning-hub" : "/sheets"}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
                 >
-                  <span>Back to All Spoon Sheets</span>
+                  <span>
+                    {isFromHub
+                      ? "Return to Learning Hub"
+                      : "Back to All Spoon Sheets"}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               ) : isAiStepDone ? (
@@ -625,7 +712,7 @@ export function VerbPage2Drills() {
                   type="button"
                   onClick={advanceToNextQuestion}
                   className={`inline-flex items-center gap-2 rounded-xl border-b-2 px-4 py-2 text-xs font-black text-white shadow-2xs transition hover:brightness-105 ${
-                    allAnswered
+                    shouldAutoShowSpotlight
                       ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
                       : isSecondQuestionVerb
                         ? "border-purple-900 bg-gradient-to-b from-purple-500 to-indigo-600"
@@ -633,7 +720,9 @@ export function VerbPage2Drills() {
                   }`}
                 >
                   <span>
-                    {allAnswered ? "Done • View Next Step" : "Next Question"}
+                    {shouldAutoShowSpotlight
+                      ? "Done • View Next Step"
+                      : "Next Question"}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>

@@ -23,7 +23,6 @@ import {
   getBridgeSpriteOrderIndex,
   getBossSpriteOrderIndex,
 } from "@/lib/foundation/tools";
-import { vocabWordCount } from "./utils";
 import { generateDisplayTitles } from "@/lib/utils";
 
 import { DashboardHeader } from "./dashboard-header";
@@ -111,6 +110,8 @@ export default function FoundationHubPage({
 
   const vocabDue =
     currentFocus?.type === "BRIDGE" ? currentFocus.data : undefined;
+  const sheetDue =
+    currentFocus?.type === "SHEET" ? currentFocus.data : undefined;
   const nextLesson =
     currentFocus?.type === "SPOON" ? currentFocus.data : undefined;
   const bossDue = currentFocus?.type === "BOSS" ? currentFocus.data : undefined;
@@ -154,28 +155,15 @@ export default function FoundationHubPage({
   const isGenerating =
     !isTrialComplete && (waitingOnSpoon || waitingOnVocab || waitingOnBoss);
 
-  const totalWordsLearned = lessons.reduce((acc, l) => {
-    return (
-      acc +
-      (l.completedAt && l.bridge ? vocabWordCount(l.bridge.vocabMoment) : 0)
-    );
-  }, 0);
-
-  const recentBridgeWords = lessons
-    .filter((l) => l.completedAt && l.bridge?.vocabMoment)
-    .flatMap(
-      (l) =>
-        (l.bridge?.vocabMoment as Array<{ word: string; gloss?: string }>) ??
-        [],
-    )
-    .reverse();
-
   const getLessonHref = (lessonId: string) =>
     `/foundation/${lessonId}/${courseId}`;
 
   const getVocabHref = (bridgeId: string) => `/foundation/vocab/${bridgeId}`;
 
   const getBossHref = (bossId: string) => `/foundation/boss/${bossId}`;
+
+  const getSheetTouchHref = (sheetId: string, touch: number) =>
+    `/sheets/${sheetId}?touch=${touch}&from=hub`;
 
   // Poll while Lambda is generating
   useEffect(() => {
@@ -225,7 +213,7 @@ export default function FoundationHubPage({
 
     summonSpriteNode({
       orderIndex,
-      stepType: currentFocus?.type,
+      stepType: currentFocus?.type as any,
       dedupeKey: `sprite_seen_${orderIndex}_${focusItemId}_${isBossUnlocked ? "unlocked" : "locked"}`,
       actionLabel: stepLabel,
       onAction: () => router.push(actionHref!),
@@ -345,7 +333,6 @@ export default function FoundationHubPage({
       />
 
       <main className="relative z-20 mx-auto -mt-10 sm:-mt-12 max-w-7xl space-y-5 px-4 sm:px-6 pb-20 lg:px-8">
-        {/* PAID MEMBER SKOOL VIP PASS BANNER (Auto-hides once claimed/dismissed) */}
         {skoolVip && (
           <SkoolVipBanner
             isPaid={skoolVip.isPaid}
@@ -399,6 +386,7 @@ export default function FoundationHubPage({
                 <PrimaryHeroCard
                   path={currentTrackData as any}
                   vocabDue={vocabDue}
+                  sheetDue={sheetDue}
                   nextLesson={nextLesson}
                   bossDue={bossDue}
                   waitingOnSpoon={waitingOnSpoon}
@@ -481,7 +469,7 @@ export default function FoundationHubPage({
               </>
             )}
 
-            {/* MOBILE-ONLY TAB BAR so Path, Skills, & History stay super organized (< lg) */}
+            {/* MOBILE-ONLY TAB BAR */}
             <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-1.5 shadow-xs lg:hidden">
               <button
                 type="button"
@@ -537,14 +525,12 @@ export default function FoundationHubPage({
             )}
           </div>
 
-          {/* RIGHT PANEL (Desktop: Milestones -> Vocab Ladder -> Past Activity) */}
+          {/* RIGHT PANEL */}
           <div className="flex flex-col gap-5 sm:gap-6 lg:col-span-4">
-            {/* Milestones Roadmap: Top of Right Column on Desktop; under Unit Path tab on Mobile */}
             <div className={mobileTab === "path" ? "block" : "hidden lg:block"}>
               <MilestonesSlimCard roadmap={roadmap} isHardView={isHardView} />
             </div>
 
-            {/* Skills: Vocab Ladder */}
             <div
               className={
                 mobileTab === "skills"
@@ -555,7 +541,6 @@ export default function FoundationHubPage({
               <VocabLadderHubCard ladder={ladder} />
             </div>
 
-            {/* History: Past Activity */}
             <div
               className={mobileTab === "history" ? "block" : "hidden lg:block"}
             >
@@ -586,7 +571,7 @@ export default function FoundationHubPage({
             currentLessonTitle:
               (currentFocus?.data as any)?.title ||
               `Spoon ${(currentFocus?.data as any)?.orderIndex || 1}`,
-            currentFocusType: currentFocus?.type ?? null,
+            currentFocusType: (currentFocus?.type ?? null) as any,
             wakeCycleKey:
               currentFocus?.type === "BOSS"
                 ? `boss-${
@@ -594,10 +579,12 @@ export default function FoundationHubPage({
                     (bossDue as any)?.bossStage?.milestoneIndex ??
                     Math.ceil(completedLessonsCount / 3)
                   }`
-                : `spoon-${
-                    (currentFocus?.data as any)?.orderIndex ??
-                    completedLessonsCount + 1
-                  }`,
+                : currentFocus?.type === "SHEET" && sheetDue?.sheetTouch
+                  ? `sheet-${sheetDue.sheetTouch.sheetId}-${sheetDue.sheetTouch.touch}`
+                  : `spoon-${
+                      (currentFocus?.data as any)?.orderIndex ??
+                      completedLessonsCount + 1
+                    }`,
             activeStepHref: isTrialComplete
               ? "/#pricing"
               : currentFocus?.type === "BOSS" && bossDue
@@ -608,25 +595,32 @@ export default function FoundationHubPage({
                         courseId,
                     )
                   : "/conversation"
-                : currentFocus?.type === "BRIDGE" && vocabDue
-                  ? getVocabHref(
-                      (vocabDue as any)?.bridge?.id ?? (vocabDue as any)?.id,
+                : currentFocus?.type === "SHEET" && sheetDue?.sheetTouch
+                  ? getSheetTouchHref(
+                      sheetDue.sheetTouch.sheetId,
+                      sheetDue.sheetTouch.touch,
                     )
-                  : nextLesson
-                    ? getLessonHref(nextLesson.id)
-                    : undefined,
+                  : currentFocus?.type === "BRIDGE" && vocabDue
+                    ? getVocabHref(
+                        (vocabDue as any)?.bridge?.id ?? (vocabDue as any)?.id,
+                      )
+                    : nextLesson
+                      ? getLessonHref(nextLesson.id)
+                      : undefined,
             activeStepLabel: isTrialComplete
               ? "Unlock Beta Founder"
               : currentFocus?.type === "BOSS"
                 ? isBossUnlocked
                   ? "Challenge Boss Stage"
                   : "Unlock Boss: Start 3-Min AI Chat"
-                : currentFocus?.type === "BRIDGE"
-                  ? "Complete Vocab Bridge"
-                  : `Start Spoon ${
-                      (nextLesson as any)?.orderIndex ??
-                      completedLessonsCount + 1
-                    }`,
+                : currentFocus?.type === "SHEET" && sheetDue?.sheetTouch
+                  ? `Start Verb Sheet: ${sheetDue.sheetTouch.verb} (Touch ${sheetDue.sheetTouch.touch})`
+                  : currentFocus?.type === "BRIDGE"
+                    ? "Complete Vocab Bridge"
+                    : `Start Spoon ${
+                        (nextLesson as any)?.orderIndex ??
+                        completedLessonsCount + 1
+                      }`,
             topWord: path?.matrixStats?.topWord || null,
             topPhrase: path?.matrixStats?.topPhrase || null,
             recentWords: path?.matrixStats?.recentWords || [],

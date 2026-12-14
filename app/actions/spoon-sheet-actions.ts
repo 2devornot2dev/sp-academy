@@ -204,6 +204,8 @@ export async function completeSpoonSheet(input: {
   total?: number;
   aiShared?: boolean;
   markCompleted?: boolean;
+  touch1Done?: boolean;
+  touch2Done?: boolean;
 }) {
   const sessionUser = await requireUser();
 
@@ -229,13 +231,21 @@ export async function completeSpoonSheet(input: {
       : {};
 
   const nowCompleted = Boolean(existing?.isCompleted || input.markCompleted);
+  const nowTouch1Done = Boolean(
+    input.touch1Done ?? prevResult.touch1Done ?? nowCompleted,
+  );
+  const nowTouch2Done = Boolean(
+    input.touch2Done ?? prevResult.touch2Done ?? nowCompleted,
+  );
   const nowDrillsCompleted = Boolean(
     existing?.drillsCompleted ||
-      (input.answers && Object.keys(input.answers).length > 0) ||
+      (nowTouch1Done && nowTouch2Done) ||
       input.score !== undefined,
   );
   const nowAiReviewCompleted = Boolean(
-    existing?.aiReviewCompleted || input.markCompleted || prevResult.aiReviewFinished,
+    existing?.aiReviewCompleted ||
+      input.markCompleted ||
+      prevResult.aiReviewFinished,
   );
 
   const prevVoiceUsed = Number(prevResult.voiceSecondsUsed || 0);
@@ -245,6 +255,8 @@ export async function completeSpoonSheet(input: {
   const resultPayload = {
     ...prevResult,
     voiceSecondsUsed,
+    touch1Done: nowTouch1Done,
+    touch2Done: nowTouch2Done,
     ...(input.answers ? { answers: input.answers } : {}),
     ...(input.score !== undefined ? { digitalScore: input.score } : {}),
     ...(input.total !== undefined ? { digitalTotal: input.total } : {}),
@@ -283,6 +295,8 @@ export async function completeSpoonSheet(input: {
 
   revalidatePath("/sheets");
   revalidatePath(`/sheets/${input.sheetId}`);
+  revalidatePath("/learning-hub");
+  revalidatePath("/dashboard");
 
   return {
     ok: true,

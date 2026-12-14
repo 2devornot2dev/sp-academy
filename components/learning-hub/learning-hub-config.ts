@@ -1,3 +1,4 @@
+// components/learning-hub/learning-hub-config.ts
 export const HARD_MODE_UNLOCK_SPOON = 30;
 
 export const STANDARD_NODE_3D_STYLES = {
@@ -24,6 +25,18 @@ export const STANDARD_NODE_3D_STYLES = {
     pedestalLocked: "bg-amber-100",
     labelColor: "text-amber-700",
     halo: "bg-amber-400/35",
+  },
+  SHEET: {
+    active:
+      "bg-gradient-to-b from-emerald-400 to-teal-600 border-b-[5px] border-emerald-800 text-white shadow-[0_10px_20px_rgba(16,185,129,0.42),inset_0_2px_0_rgba(255,255,255,0.5)]",
+    done: "bg-gradient-to-b from-emerald-400 to-teal-600 border-b-[5px] border-emerald-800 text-white shadow-[0_6px_14px_rgba(16,185,129,0.28),inset_0_2px_0_rgba(255,255,255,0.45)]",
+    locked:
+      "bg-gradient-to-b from-emerald-100 to-teal-200/90 border-b-[5px] border-emerald-300 text-emerald-700 shadow-[inset_0_2px_0_rgba(255,255,255,0.75)]",
+    pedestalActive: "bg-emerald-400/70",
+    pedestalDone: "bg-emerald-300/60",
+    pedestalLocked: "bg-emerald-100",
+    labelColor: "text-emerald-700",
+    halo: "bg-emerald-400/35",
   },
   BOSS: {
     active:
@@ -63,6 +76,18 @@ export const HARD_NODE_3D_STYLES = {
     pedestalLocked: "bg-slate-800",
     labelColor: "text-fuchsia-300",
     halo: "bg-fuchsia-500/40",
+  },
+  SHEET: {
+    active:
+      "bg-gradient-to-b from-emerald-400 to-teal-600 border-b-[5px] border-emerald-950 text-slate-950 shadow-[0_10px_22px_rgba(16,185,129,0.45),inset_0_2px_0_rgba(255,255,255,0.5)]",
+    done: "bg-gradient-to-b from-emerald-500 to-teal-700 border-b-[5px] border-emerald-950 text-white shadow-[0_6px_14px_rgba(16,185,129,0.3)]",
+    locked:
+      "bg-slate-900/90 border-2 border-emerald-500/30 border-b-[5px] border-b-emerald-950 text-emerald-300/70",
+    pedestalActive: "bg-emerald-500/60",
+    pedestalDone: "bg-emerald-500/40",
+    pedestalLocked: "bg-slate-800",
+    labelColor: "text-emerald-300",
+    halo: "bg-emerald-500/40",
   },
   BOSS: {
     active:

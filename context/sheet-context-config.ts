@@ -94,6 +94,13 @@ export interface SheetContextValue {
   voiceGender: "male" | "female";
   setVoiceGender: (g: "male" | "female") => void;
 
+  // 3-Touch Learning Hub Integration
+  activeTouch: 1 | 2 | 3 | null;
+  isFromHub: boolean;
+  singularsAnsweredCount: number;
+  pluralsAnsweredCount: number;
+  saveTouchAndReturnToHub: (touch: 1 | 2) => Promise<void>;
+
   answers: Record<string, string>;
   setAnswer: (questionId: string, value: string) => void;
   answeredCount: number;
@@ -159,9 +166,6 @@ export interface SheetContextValue {
   submitPhotoAndGrade: () => Promise<void>;
 }
 
-// ============================================================================
-// Pure String & S3 Helpers
-// ============================================================================
 export function slugUnicode(text: string): string {
   return (text || "")
     .trim()
@@ -250,9 +254,6 @@ export function resolveVerbIntroImageUrls(
   return out;
 }
 
-// ============================================================================
-// Pedagogical Memory Tricks & Guided Review Queue Builder
-// ============================================================================
 export function buildEndingMemoryTrick(
   prompt: string,
   correct: string,
@@ -291,8 +292,6 @@ export function buildEndingMemoryTrick(
     coachSpeech: `Here the subject takes "${c}": "${full}". Tap Got It below to continue!`,
   };
 }
-
-// Replace buildGuidedReviewQueue at the bottom of context/sheet-context-config.ts
 
 export function buildGuidedReviewQueue({
   questions,
@@ -339,7 +338,6 @@ export function buildGuidedReviewQueue({
     }
   });
 
-  // Pick 2 practice sentences from Section 1 (Verb 1) + 2 from Section 2 (Verb 2) = 4 rounds
   const t1Questions = questions.filter((q) => (q.tableId || "t1") === "t1");
   const t2Questions = questions.filter((q) => q.tableId === "t2");
 
@@ -358,7 +356,9 @@ export function buildGuidedReviewQueue({
   }
 
   const v1Name = tables[0]?.verb || targets?.[0] || "Verb 1";
-  const v2Name = tables[1]?.verb || targets?.[1] || "Verb 2";
+  const v2Name = tables[1]?.verb || targets?.[1] || v1Name;
+  const verbsJoined =
+    v1Name === v2Name ? v1Name : `${v1Name} and ${v2Name}`;
 
   const practiceSteps: GuidedReviewStep[] = pickedPractice.map(
     ({ q, verbIdx }, idx) => {
@@ -372,7 +372,7 @@ export function buildGuidedReviewQueue({
       const targetVerb =
         tables[verbIdx]?.verb?.toUpperCase() ||
         targets?.[verbIdx]?.toUpperCase() ||
-        `VERB ${verbIdx + 1}`;
+        `PART ${verbIdx + 1}`;
       const { endingTip } = buildEndingMemoryTrick(q.prompt, correct, q.hint);
 
       return {
@@ -398,10 +398,9 @@ export function buildGuidedReviewQueue({
 
   const allSteps = [...mistakeSteps, ...practiceSteps];
 
-  // Ascertain the learner's score on Step 1's opening speech!
   if (allSteps.length > 0) {
     if (mistakeSteps.length === 0) {
-      allSteps[0].coachSpeech = `Awesome job getting all ${questions.length} answers right on ${v1Name} and ${v2Name}! Let's lock them in with 4 quick pronunciation rounds. ${allSteps[0].coachSpeech}`;
+      allSteps[0].coachSpeech = `Awesome job getting all ${questions.length} answers right on ${verbsJoined}! Let's lock them in with 4 quick pronunciation rounds. ${allSteps[0].coachSpeech}`;
     } else {
       allSteps[0].coachSpeech = `Nice work on the drills! You got ${
         questions.length - mistakeSteps.length

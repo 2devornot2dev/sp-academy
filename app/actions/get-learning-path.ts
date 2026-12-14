@@ -6,6 +6,19 @@ import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
 
 type VisualContent = { imageS3Key?: string; altText?: string } | null;
 
+export type HydratedSheetTouch = {
+  sheetId: string;
+  touch: 1 | 2 | 3;
+  milestoneIndex: number;
+  verb: string;
+  meaning: string;
+  tense: string;
+  title: string;
+  imageUrl: string | null;
+  rows: Array<{ subject: string; conjugation: string; translation: string }>;
+  passed: boolean;
+};
+
 type BossScenarioData = {
   boss?: {
     name?: string;
@@ -36,6 +49,18 @@ type BossScenarioData = {
   imageS3Key?: string;
 } | null;
 
+function normalizeLanguageName(
+  raw?: string | null,
+  fallback = "English",
+): string {
+  if (!raw) return fallback;
+  const v = raw.trim().toLowerCase();
+  if (v === "english" || v.startsWith("en")) return "English";
+  if (v === "french" || v.startsWith("fr")) return "French";
+  if (v === "spanish" || v.startsWith("es")) return "Spanish";
+  return raw;
+}
+
 async function safePresign(key?: string | null): Promise<string | null> {
   if (!key) return null;
   if (key.startsWith("http://") || key.startsWith("https://")) return key;
@@ -46,12 +71,11 @@ async function safePresign(key?: string | null): Promise<string | null> {
   }
 }
 
-/**
- * Hydrates all Bridges, Boss Stages, and the Next Focused Step for a single FoundationCourse track.
- */
 async function hydrateTrack(
   course: {
     id: string;
+    nativeLanguage: string;
+    targetLanguage: string;
     createdAt: Date;
     lessons: Array<{
       id: string;
@@ -73,7 +97,10 @@ async function hydrateTrack(
 ) {
   if (!course) return null;
 
-  const [bridges, bossStages] = await Promise.all([
+  const normNative = normalizeLanguageName(course.nativeLanguage, "English");
+  const normTarget = normalizeLanguageName(course.targetLanguage, "French");
+
+  const [bridges, bossStages, verbSheets] = await Promise.all([
     prisma.foundationBridge.findMany({
       where: { foundationCourseId: course.id, userId },
       orderBy: { bridgeIndex: "asc" },
@@ -101,7 +128,135 @@ async function hydrateTrack(
         completedAt: true,
       },
     }),
+    prisma.spoonSheet.findMany({
+      where: {
+        type: "VERBS",
+        status: "READY",
+        nativeLanguage: { equals: normNative, mode: "insensitive" },
+        targetLanguage: { equals: normTarget, mode: "insensitive" },
+      },
+      include: {
+        verbMeta: true,
+        results: {
+          where: { userId },
+          take: 1,
+        },
+      },
+    }),
   ]);
+
+  // Index SpoonSheets by orderIndex (1 = Milestone 1, 2 = Milestone 2, etc.)
+  const resolvedSheetsByMilestone = new Map<
+    number,
+    {
+      sheetId: string;
+      verb: string;
+      meaning: string;
+      tense: string;
+      title: string;
+      singularImageUrl: string | null;
+      pluralImageUrl: string | null;
+      singularRows: Array<{
+        subject: string;
+        conjugation: string;
+        translation: string;
+      }>;
+      pluralRows: Array<{
+        subject: string;
+        conjugation: string;
+        translation: string;
+      }>;
+      touch1Done: boolean;
+      touch2Done: boolean;
+      touch3Done: boolean;
+    }
+  >();
+
+  await Promise.all(
+    verbSheets.map(async (s) => {
+      const contentObj = (s.content ?? {}) as {
+        tables?: Array<{
+          rows?: Array<{
+            subject?: string;
+            conjugation?: string;
+            translation?: string;
+          }>;
+        }>;
+        verbIntros?: Array<{ meaning?: string; imageKey?: string }>;
+      };
+
+      const rawImg0 =
+        s.coverImageKeys?.[0] || contentObj.verbIntros?.[0]?.imageKey || null;
+      const rawImg1 =
+        s.coverImageKeys?.[1] ||
+        contentObj.verbIntros?.[1]?.imageKey ||
+        rawImg0;
+
+      const [singularImageUrl, pluralImageUrl] = await Promise.all([
+        safePresign(rawImg0),
+        safePresign(rawImg1),
+      ]);
+
+      const t1Rows = (contentObj.tables?.[0]?.rows || []).map((r) => ({
+        subject: r.subject || "",
+        conjugation: r.conjugation || "",
+        translation: r.translation || "",
+      }));
+      const t2Rows = (contentObj.tables?.[1]?.rows || []).map((r) => ({
+        subject: r.subject || "",
+        conjugation: r.conjugation || "",
+        translation: r.translation || "",
+      }));
+
+      const userRes = s.results?.[0];
+      const resJson = (userRes?.result ?? {}) as Record<string, any>;
+      const ansMap = (resJson.answers ?? {}) as Record<string, string>;
+
+      const s1Answered = Object.keys(ansMap).filter(
+        (k) => k.startsWith("s1_") && Boolean(ansMap[k]?.trim()),
+      ).length;
+      const s2Answered = Object.keys(ansMap).filter(
+        (k) => k.startsWith("s2_") && Boolean(ansMap[k]?.trim()),
+      ).length;
+
+      const isFullyDone = Boolean(
+        userRes?.isCompleted ||
+          userRes?.photoVerified ||
+          resJson.photoVerified ||
+          resJson.completedAt,
+      );
+      const touch1Done = Boolean(
+        isFullyDone || resJson.touch1Done || s1Answered >= 6,
+      );
+      const touch2Done = Boolean(
+        isFullyDone || resJson.touch2Done || s2Answered >= 6,
+      );
+
+      const rawMeaning =
+        s.verbMeta?.meanings?.[0] ||
+        contentObj.verbIntros?.[0]?.meaning ||
+        "";
+      const cleanMeaning = rawMeaning.replace(/\s*\([^)]*\)/g, "").trim();
+
+      resolvedSheetsByMilestone.set(s.orderIndex, {
+        sheetId: s.id,
+        verb: s.targets?.[0] || s.title,
+        meaning: cleanMeaning,
+        tense: s.verbMeta?.tense || "Présent",
+        title: s.title,
+        singularImageUrl,
+        pluralImageUrl,
+        singularRows: t1Rows.slice(0, 3),
+        pluralRows: (t2Rows.length > 0 ? t2Rows : t1Rows.slice(3, 6)).slice(
+          0,
+          3,
+        ),
+        touch1Done,
+        touch2Done,
+        touch3Done: isFullyDone,
+      });
+    }),
+  );
 
   const bridgeByIndex = new Map(bridges.map((b) => [b.bridgeIndex, b]));
 
@@ -146,9 +301,7 @@ async function hydrateTrack(
 
       const mIndex = b.milestoneIndex ?? 1;
       const milestoneSessions = freestyleSessions.filter(
-        (s) =>
-          s.milestoneIndex === mIndex &&
-          s.createdAt >= course.createdAt,
+        (s) => s.milestoneIndex === mIndex && s.createdAt >= course.createdAt,
       );
 
       const freestyleUnlocked =
@@ -173,15 +326,42 @@ async function hydrateTrack(
   const lessons = await Promise.all(
     course.lessons.map(async ({ visualContent, ...lesson }) => {
       const visual = visualContent as unknown as VisualContent;
-      const isMilestone = lesson.orderIndex % 3 === 0;
-      const milestoneIndex = isMilestone ? lesson.orderIndex / 3 : null;
+      const isMilestoneEnd = lesson.orderIndex % 3 === 0;
+      const milestoneIndex = Math.ceil(lesson.orderIndex / 3);
+      const touchNum = (((lesson.orderIndex - 1) % 3) + 1) as 1 | 2 | 3;
+
+      const mSheet = resolvedSheetsByMilestone.get(milestoneIndex);
+      const sheetTouch: HydratedSheetTouch | null = mSheet
+        ? {
+            sheetId: mSheet.sheetId,
+            touch: touchNum,
+            milestoneIndex,
+            verb: mSheet.verb,
+            meaning: mSheet.meaning,
+            tense: mSheet.tense,
+            title: mSheet.title,
+            imageUrl:
+              touchNum === 1
+                ? mSheet.singularImageUrl
+                : mSheet.pluralImageUrl || mSheet.singularImageUrl,
+            rows:
+              touchNum === 1 ? mSheet.singularRows : mSheet.pluralRows,
+            passed:
+              touchNum === 1
+                ? mSheet.touch1Done
+                : touchNum === 2
+                  ? mSheet.touch2Done
+                  : mSheet.touch3Done,
+          }
+        : null;
 
       return {
         ...lesson,
         imageUrl: await safePresign(visual?.imageS3Key),
         imageAlt: visual?.altText ?? null,
         bridge: bridgeByIndex.get(lesson.orderIndex) ?? null,
-        bossStage: milestoneIndex
+        sheetTouch,
+        bossStage: isMilestoneEnd
           ? (bossByMilestoneIndex.get(milestoneIndex) ?? null)
           : null,
       };
@@ -189,11 +369,11 @@ async function hydrateTrack(
   );
 
   let currentFocus: {
-    type: "SPOON" | "BRIDGE" | "BOSS";
+    type: "SPOON" | "BRIDGE" | "SHEET" | "BOSS";
     data: (typeof lessons)[0];
   } | null = null;
   let nextLocked: {
-    type: "SPOON" | "BRIDGE" | "BOSS";
+    type: "SPOON" | "BRIDGE" | "SHEET" | "BOSS";
     data: (typeof lessons)[0];
   } | null = null;
 
@@ -208,6 +388,19 @@ async function hydrateTrack(
 
     if (!lesson.bridge || !lesson.bridge.passed) {
       currentFocus = { type: "BRIDGE", data: lesson };
+      nextLocked = lesson.sheetTouch
+        ? { type: "SHEET", data: lesson }
+        : lesson.orderIndex % 3 === 0
+          ? { type: "BOSS", data: lesson }
+          : lessons[i + 1]
+            ? { type: "SPOON", data: lessons[i + 1] }
+            : null;
+      break;
+    }
+
+    // NEW: Emerald Green Sheet Touch (Touch 1 after Bridge 1, Touch 2 after Bridge 2, Touch 3 after Bridge 3)
+    if (lesson.sheetTouch && !lesson.sheetTouch.passed) {
+      currentFocus = { type: "SHEET", data: lesson };
       nextLocked =
         lesson.orderIndex % 3 === 0
           ? { type: "BOSS", data: lesson }
@@ -302,7 +495,6 @@ export async function getLearningPath(userId: string) {
     }),
   ]);
 
-  // Exact same daily calculation as /conversation
   const startOfToday = getStartOfToday();
   const dailyFreestyleCount = freestyleSessions.filter(
     (s) => s.createdAt >= startOfToday,
@@ -424,14 +616,15 @@ export async function getLearningPath(userId: string) {
       nativeLanguage: standardCourse.nativeLanguage,
       user: standardCourse.user,
     },
-    hardTrack: hardTrack && hardCourse
-      ? {
-          ...hardTrack,
-          targetLanguage: hardCourse.targetLanguage,
-          nativeLanguage: hardCourse.nativeLanguage,
-          user: hardCourse.user,
-        }
-      : null,
+    hardTrack:
+      hardTrack && hardCourse
+        ? {
+            ...hardTrack,
+            targetLanguage: hardCourse.targetLanguage,
+            nativeLanguage: hardCourse.nativeLanguage,
+            user: hardCourse.user,
+          }
+        : null,
     matrix: wordMatrix
       ? {
           id: wordMatrix.id,

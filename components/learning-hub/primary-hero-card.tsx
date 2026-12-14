@@ -17,6 +17,7 @@ import {
   Flame,
   Shield,
   Trophy,
+  Scroll,
 } from "lucide-react";
 import type {
   LearningPath,
@@ -45,6 +46,7 @@ const BOSS_THEME = {
 type PrimaryHeroCardProps = {
   path: LearningPath | null;
   vocabDue?: Lesson;
+  sheetDue?: Lesson;
   nextLesson?: Lesson;
   bossDue?: Lesson;
   waitingOnSpoon?: boolean;
@@ -61,6 +63,7 @@ type PrimaryHeroCardProps = {
 export function PrimaryHeroCard({
   path,
   vocabDue,
+  sheetDue,
   nextLesson,
   bossDue,
   waitingOnSpoon = false,
@@ -364,9 +367,11 @@ export function PrimaryHeroCard({
   // =========================================================================
   if (vocabDue?.bridge) {
     const isMilestoneLesson = vocabDue.orderIndex % 3 === 0;
-    const unlockTargetText = isMilestoneLesson
-      ? `${isHardView ? "Hard " : ""}Milestone ${vocabDue.orderIndex / 3} Boss Stage`
-      : `${isHardView ? "Hard " : ""}Spoon ${vocabDue.orderIndex + 1}`;
+    const unlockTargetText = vocabDue.sheetTouch
+      ? `Verb Sheet: ${vocabDue.sheetTouch.verb} (Part ${vocabDue.sheetTouch.touch})`
+      : isMilestoneLesson
+        ? `${isHardView ? "Hard " : ""}Milestone ${vocabDue.orderIndex / 3} Boss Stage`
+        : `${isHardView ? "Hard " : ""}Spoon ${vocabDue.orderIndex + 1}`;
 
     const words =
       (vocabDue.bridge.vocabMoment as Array<{
@@ -458,6 +463,128 @@ export function PrimaryHeroCard({
             >
               <span>
                 Start {isHardView ? "Hard " : ""}Bridge {vocabDue.orderIndex}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 3.5. VERB SHEET TOUCH READY (Emerald / Teal Green Gradient)
+  // =========================================================================
+  if (sheetDue?.sheetTouch) {
+    const st = sheetDue.sheetTouch;
+    const isFinalTouch = st.touch === 3;
+    const unlockTargetText = isFinalTouch
+      ? `${isHardView ? "Hard " : ""}Milestone ${st.milestoneIndex} Boss Stage`
+      : `${isHardView ? "Hard " : ""}Spoon ${sheetDue.orderIndex + 1}`;
+
+    const touchTitle =
+      st.touch === 1
+        ? `Part 1 (Singulars): ${st.verb}`
+        : st.touch === 2
+          ? `Part 2 (Plurals): ${st.verb}`
+          : `Full Verb Sheet & AI Review: ${st.verb}`;
+
+    const touchDesc =
+      st.touch === 1
+        ? `Brain-defuser checkpoint! Lock in the 3 Singular forms (Je, Tu, Il/Elle) of "${st.verb}" to unlock ${unlockTargetText}.`
+        : st.touch === 2
+          ? `Now lock in the 3 Plural group forms (Nous, Vous, Ils/Elles) of "${st.verb}" to unlock ${unlockTargetText}.`
+          : `Bring all 6 forms of "${st.verb}" together on the AI Whiteboard with Vox and verify your handwritten sheet to unlock ${unlockTargetText}!`;
+
+    return (
+      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-emerald-950/40 bg-gradient-to-br from-emerald-500 via-teal-600 to-teal-700 text-white shadow-[0_12px_30px_rgba(16,185,129,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
+        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-emerald-300/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-teal-300/25 blur-3xl" />
+
+        {st.imageUrl && (
+          <div
+            className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[60%] ${IMAGE_PANEL_MASK}`}
+          >
+            <img
+              src={st.imageUrl}
+              alt={st.verb}
+              className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-teal-800/85 via-teal-700/50 to-transparent md:from-teal-700/40 md:via-teal-700/15 md:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/55 via-transparent to-transparent" />
+          </div>
+        )}
+
+        <div className="relative z-10 flex flex-col justify-between p-5 sm:p-9">
+          <div className="max-w-xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
+                <Scroll className="h-3.5 w-3.5 text-amber-300" />
+                Verb Sheet • Touch {st.touch} of 3 ({st.tense})
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
+                🔓 Unlocks {unlockTargetText}
+              </span>
+            </div>
+
+            <div className="mt-4 sm:mt-5 flex flex-wrap items-baseline gap-2.5">
+              <h2 className="font-serif text-2xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
+                {touchTitle}
+              </h2>
+              {st.meaning && (
+                <span className="text-sm font-semibold italic text-emerald-100 sm:text-lg">
+                  — &ldquo;{st.meaning}&rdquo;
+                </span>
+              )}
+            </div>
+
+            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-emerald-50">
+              {touchDesc}
+            </p>
+
+            {st.rows.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {st.rows.map((r, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-emerald-950/30 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md"
+                  >
+                    <span className="text-emerald-200">{r.subject}</span>
+                    <span className="font-serif italic text-amber-200">
+                      {r.conjugation}
+                    </span>
+                    {r.translation && (
+                      <span className="font-semibold text-white/80">
+                        • {r.translation}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-between gap-3.5 sm:gap-4 border-t border-white/25 pt-4 sm:pt-5">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-50">
+              <Sparkles className="h-4 w-4 text-amber-200" />
+              <span>
+                {isFinalTouch
+                  ? "Full Sheet + Live AI Whiteboard & Paper Verification"
+                  : "~90 Sec Visual Conjugation & 6 Quick Blanks"}
+              </span>
+            </div>
+
+            <Link
+              href={`/sheets/${st.sheetId}?touch=${st.touch}&from=hub`}
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 border-amber-800 bg-gradient-to-b from-amber-200 via-amber-300 to-yellow-400 px-8 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-emerald-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+            >
+              <span>
+                {st.touch === 1
+                  ? "Start Touch 1: Singulars"
+                  : st.touch === 2
+                    ? "Start Touch 2: Plurals"
+                    : "Start Final Sheet & AI Review"}
               </span>
               <ArrowRight className="h-4 w-4" />
             </Link>
