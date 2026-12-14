@@ -163,6 +163,7 @@ enum SpoonBookCategory {
   SPOON_ORIGINALS // Official series starring Q-to, Billy from The Trap, Momentum Man
   STANDALONE // Random / one-off graded readers
   USER_CUSTOM // User-generated avatar books (createUserBookAvatar)
+  EDU
 }
 
 model BookCharacter {

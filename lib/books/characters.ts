@@ -2,7 +2,8 @@
 export type SpoonBookCategoryType =
   | "SPOON_ORIGINALS"
   | "STANDALONE"
-  | "USER_CUSTOM";
+  | "USER_CUSTOM"
+  | "EDU";
 
 export type BookLevelBand = "zero" | "beginner" | "intermediate" | "advanced";
 
@@ -16,6 +17,7 @@ export interface CharacterConfig {
   accentColor: string;
   levelBand: BookLevelBand;
   defaultGenre: string;
+  defaultCategory?: SpoonBookCategoryType;
   pageCount: number;
   minSentencesPerPage: number;
   maxSentencesPerPage: number;
@@ -25,13 +27,32 @@ export interface CharacterConfig {
 }
 
 export const SPOON_CHARACTERS = {
+  "miles-and-monica": {
+    slug: "miles-and-monica",
+    characterName: "Miles & Monica",
+    seriesSlug: "miles-n-monica",
+    seriesTitle: "Miles & Monica",
+    characterAvatarUrl: "PASTE_YOUR_CLOUDINARY_URL_HERE", // ⬅️ Paste your Miles & Monica Cloudinary URL here
+    characterDescription:
+      "A lively, expressive brother-and-sister duo: Miles (friendly older brother with curly dark hair, cobalt-blue jacket, and tan backpack) and Monica (sharp, cheerful sister with stylish braids, round glasses, and a plum-purple cardigan)",
+    accentColor: "sky",
+    levelBand: "beginner",
+    defaultGenre: "edu-verbs",
+    defaultCategory: "EDU",
+    pageCount: 6,
+    minSentencesPerPage: 2,
+    maxSentencesPerPage: 2,
+    definitionsPerPage: 2,
+    storytellingRule:
+      "EDU 6-PAGE VERB READER: Every book stars Miles & Monica in a connected everyday 6-page mini-story walking through all 6 pronouns in order (Page 1: I/Je, Page 2: You/Tu, Page 3: He/She, Page 4: We/Nous, Page 5: You all/Vous, Page 6: They/Ils/Elles), with Sentence 1 featuring Verb 1 and Sentence 2 featuring Verb 2.",
+  },
   "silly-dada": {
     slug: "silly-dada",
     characterName: "Silly Dada",
     seriesSlug: "silly-dadas-world",
     seriesTitle: "Silly Dada's World",
     characterAvatarUrl:
-      "https://res.cloudinary.com/dmllgn0t7/image/upload/v1796234347/Screenshot_from_2026-12-02_12-58-36.png", // ⚠️ update if Silly Dada has his own URL
+      "https://res.cloudinary.com/dmllgn0t7/image/upload/v1796234347/Screenshot_from_2026-12-02_12-58-36.png",
     characterDescription:
       "A goofy, lovable, expressive cartoon dad with a big warm smile who constantly mixes up everyday objects, animals, and clothes in hilarious visual ways",
     accentColor: "emerald",
@@ -126,7 +147,7 @@ export const SPOON_CHARACTERS = {
     seriesSlug: "page-20",
     seriesTitle: "Page 20",
     characterAvatarUrl:
-      "https://res.cloudinary.com/dmllgn0t7/image/upload/v1796329485/Screenshot_from_2026-12-03_15-23-01.png", // ⬅️ swap in your real Cloudinary avatar URL
+      "https://res.cloudinary.com/dmllgn0t7/image/upload/v1796329485/Screenshot_from_2026-12-03_15-23-01.png",
     characterDescription:
       "Three posh, stylish, expressive young Black best friends with iconic fashion: Zoe (glamorous, wears oversized sunglasses and pearl earrings), Ja'Lisa (sleek high bun, crisp blazer, always dramatic), and Annalia (bold gold hoops, chic beret, expressive eyes). They are inseparable besties who can NEVER all three agree on anything",
     accentColor: "violet",
@@ -139,7 +160,7 @@ export const SPOON_CHARACTERS = {
     definitionsPerPage: 1,
     storytellingRule:
       "A0 ZERO LEVEL POSH COMEDY: Zoe, Ja'Lisa, and Annalia are 3 posh Black best friends who can NEVER all three agree! Every page is a fun, funny, dramatic visual clash over simple everyday choices (drinks, hats, shoes, cakes, seats, pets, bags). Keep every sentence super short (3 to 6 easy A0 words max) using basic concrete nouns and simple verbs like wants, likes, says no, chooses.",
-  }
+  },
 } satisfies Record<string, CharacterConfig>;
 
 export type CharacterKey = keyof typeof SPOON_CHARACTERS;

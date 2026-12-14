@@ -2,12 +2,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
   Camera,
   Check,
   CheckCircle2,
+  CircleDot,
   HelpCircle,
   Loader2,
   Sparkles,
@@ -28,6 +30,8 @@ export function VerbPage2Drills() {
     setAnswer,
     answeredCount,
     isAnalyzingSheet,
+    isAiReviewFinished,
+    isAiTimeExhausted,
     focusedQuestionId,
     setFocusedQuestionId,
     askCoachQuestion,
@@ -37,7 +41,21 @@ export function VerbPage2Drills() {
 
   const allAnswered =
     questions.length > 0 && answeredCount >= questions.length;
-  const [showCompletionSpotlight, setShowCompletionSpotlight] = useState(false);
+  const isAiStepDone = isAiReviewFinished || isAiTimeExhausted;
+  const isPhotoStepDone = Boolean(
+    (sheet.userResult as any)?.photoVerified ||
+      ((sheet.userResult?.result as any)?.photoVerified),
+  );
+
+  // Automatically show the Completion & Next-Action Spotlight whenever 12/12 are filled!
+  const [showCompletionSpotlight, setShowCompletionSpotlight] =
+    useState<boolean>(allAnswered);
+
+  useEffect(() => {
+    if (allAnswered) {
+      setShowCompletionSpotlight(true);
+    }
+  }, [allAnswered]);
 
   const activeQuestion = useMemo(() => {
     if (focusedQuestionId) {
@@ -99,13 +117,21 @@ export function VerbPage2Drills() {
   const advanceToNextQuestion = () => {
     if (questions.length === 0) return;
 
-    if (allAnswered && activeQuestionIdx === questions.length - 1) {
+    if (allAnswered) {
       setShowCompletionSpotlight(true);
       return;
     }
 
-    const nextSequentialIdx = (activeQuestionIdx + 1) % questions.length;
-    const nextQ = questions[nextSequentialIdx];
+    // Jump to next unanswered question first, or next sequential question
+    const nextUnanswered = questions.find(
+      (q, idx) => idx > activeQuestionIdx && !answers[q.id]?.trim(),
+    );
+    const fallbackUnanswered = questions.find((q) => !answers[q.id]?.trim());
+    const nextQ =
+      nextUnanswered ||
+      fallbackUnanswered ||
+      questions[(activeQuestionIdx + 1) % questions.length];
+
     if (nextQ) {
       setShowCompletionSpotlight(false);
       setFocusedQuestionId(nextQ.id);
@@ -144,45 +170,91 @@ export function VerbPage2Drills() {
 
   return (
     <div className="flex h-full flex-col justify-between gap-3 p-4 sm:p-5">
-      {/* 1. SINGLE-ROW TOP HEADER */}
+      {/* 1. SINGLE-ROW TOP HEADER: Badge Left | Clear 3-Step Action Tracker Opposite Right */}
       <Reveal
         y={12}
         delay={0.04}
         className="flex shrink-0 flex-wrap items-center justify-between gap-2"
       >
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
-            Page 2 of 2 • Drills ({answeredCount}/{questions.length})
-          </span>
-          <span className="hidden text-xs font-bold text-slate-400 sm:inline">
-            Type in the active drill or click any row below
-          </span>
-        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
+          Page 2 of 2 • Drills ({answeredCount}/{questions.length})
+        </span>
 
-        <div className="flex items-center gap-2">
-          {allAnswered && !showCompletionSpotlight && (
-            <button
-              type="button"
-              onClick={() => setShowCompletionSpotlight(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-black text-indigo-700 ring-1 ring-indigo-200 transition hover:bg-indigo-100"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>12/12 Ready • Check with AI</span>
-            </button>
-          )}
+        {/* 3-Step Progression Bar (Shows What Is Complete vs What Needs Action) */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black">
+          {/* Step 1: Drills */}
+          <button
+            type="button"
+            onClick={() => setShowCompletionSpotlight(false)}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+              allAnswered
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-indigo-600 text-white shadow-2xs"
+            }`}
+          >
+            {allAnswered ? (
+              <Check className="h-3 w-3 stroke-[3]" />
+            ) : (
+              <CircleDot className="h-3 w-3 animate-pulse" />
+            )}
+            <span>
+              1. Drills ({answeredCount}/{questions.length})
+            </span>
+          </button>
 
+          <span className="text-slate-300">→</span>
+
+          {/* Step 2: AI Review */}
+          <button
+            type="button"
+            onClick={() => {
+              if (allAnswered) void checkAnswersAndUnlockAi();
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+              isAiStepDone
+                ? "bg-emerald-100 text-emerald-800"
+                : allAnswered
+                  ? "animate-pulse bg-indigo-600 text-white shadow-2xs"
+                  : "bg-slate-100 text-slate-400"
+            }`}
+          >
+            {isAiStepDone ? (
+              <Check className="h-3 w-3 stroke-[3]" />
+            ) : allAnswered ? (
+              <Sparkles className="h-3 w-3" />
+            ) : null}
+            <span>
+              2. AI Review{allAnswered && !isAiStepDone ? " (Action)" : ""}
+            </span>
+          </button>
+
+          <span className="text-slate-300">→</span>
+
+          {/* Step 3: Paper Photo */}
           <button
             type="button"
             onClick={() => setActiveTab("SUBMIT")}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700"
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+              isPhotoStepDone
+                ? "bg-emerald-100 text-emerald-800"
+                : isAiStepDone
+                  ? "bg-amber-500 text-slate-950 shadow-2xs"
+                  : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+            }`}
           >
-            <Camera className="h-3.5 w-3.5" />
-            <span>Upload Paper Photo</span>
+            {isPhotoStepDone ? (
+              <Check className="h-3 w-3 stroke-[3]" />
+            ) : (
+              <Camera className="h-3 w-3" />
+            )}
+            <span>
+              3. Paper Photo{isAiStepDone && !isPhotoStepDone ? " (Required)" : ""}
+            </span>
           </button>
         </div>
       </Reveal>
 
-      {/* 2. TOP STAGE (flex-1 — Zero inner horizontal lines) */}
+      {/* 2. TOP STAGE (flex-1) */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-12">
         {/* LEFT 5 COLS: Illustrative Frame */}
         <Reveal
@@ -275,63 +347,179 @@ export function VerbPage2Drills() {
           </div>
         </Reveal>
 
-        {/* RIGHT 7 COLS: In-Spotlight Completion Stage OR Active Question Stage (No Inner Horizontal Lines!) */}
+        {/* RIGHT 7 COLS: Auto-Triggered Next-Action Stage when 12/12 are filled OR Active Question Input */}
         {showCompletionSpotlight && allAnswered ? (
           <Reveal
             key="completion-spotlight"
             y={12}
-            className="relative flex flex-col items-center justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/50 px-6 py-5 text-center lg:col-span-7"
+            className="relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/40 px-6 py-4 lg:col-span-7"
           >
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>All 12 Drills Filled In!</span>
-            </div>
+            {/* Top Status Row */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>
+                  {isPhotoStepDone
+                    ? "Worksheet 100% Complete"
+                    : isAiStepDone
+                      ? "Steps 1 & 2 Complete • Final Step Left"
+                      : "Step 1 Complete • Ready for Step 2"}
+                </span>
+              </span>
 
-            <div className="my-auto max-w-md space-y-1.5">
-              <h3 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
-                Ready to Check Your Answers with Vox?
-              </h3>
-              <p className="text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
-                Run the sheet analyzer to grade your{" "}
-                <strong className="text-blue-600">
-                  {tables[0]?.verb || "Verb 1"}
-                </strong>{" "}
-                &amp;{" "}
-                <strong className="text-purple-600">
-                  {tables[1]?.verb || "Verb 2"}
-                </strong>{" "}
-                endings and launch your live AI Whiteboard session!
-              </p>
-            </div>
-
-            <div className="flex w-full flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowCompletionSpotlight(false)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-600 hover:bg-slate-50"
+                className="text-xs font-bold text-slate-500 underline hover:text-slate-800"
               >
-                Edit Answers
+                Edit Drill Answers
               </button>
+            </div>
 
-              <button
-                type="button"
-                disabled={isAnalyzingSheet}
-                onClick={() => void checkAnswersAndUnlockAi()}
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-50 sm:text-sm"
-              >
-                {isAnalyzingSheet ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Analyzing Sheet...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    <span>Check Answers &amp; Open AI Whiteboard</span>
+            {/* Middle 3-Step Checklist Showing Exact Next Action */}
+            <div className="my-auto space-y-2 py-2">
+              <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
+                {isPhotoStepDone
+                  ? "All 3 Steps Verified & Locked In! 🏆"
+                  : isAiStepDone
+                    ? "Next Action: Upload Your Handwritten Paper Photo"
+                    : "Next Action: Check Answers & Start 1-on-1 AI Review"}
+              </h3>
+
+              <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+                {/* Step 1 Card */}
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <div>
+                    <span className="block text-[10px] font-black text-emerald-700 uppercase">
+                      Step 1 • Done
+                    </span>
+                    <span className="font-bold text-slate-900">
+                      12/12 Drills
+                    </span>
+                  </div>
+                </div>
+
+                {/* Step 2 Card */}
+                <div
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    isAiStepDone
+                      ? "border-emerald-200 bg-emerald-50/80"
+                      : "border-indigo-300 bg-indigo-50 ring-2 ring-indigo-400/30"
+                  }`}
+                >
+                  {isAiStepDone ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  ) : (
+                    <Sparkles className="h-4 w-4 shrink-0 text-indigo-600" />
+                  )}
+                  <div>
+                    <span
+                      className={`block text-[10px] font-black uppercase ${
+                        isAiStepDone ? "text-emerald-700" : "text-indigo-700"
+                      }`}
+                    >
+                      {isAiStepDone ? "Step 2 • Done" : "Step 2 • Up Next"}
+                    </span>
+                    <span className="font-bold text-slate-900">
+                      AI Coach Review
+                    </span>
+                  </div>
+                </div>
+
+                {/* Step 3 Card */}
+                <div
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    isPhotoStepDone
+                      ? "border-emerald-200 bg-emerald-50/80"
+                      : isAiStepDone
+                        ? "border-amber-400 bg-amber-50 ring-2 ring-amber-400/40"
+                        : "border-slate-200 bg-slate-50 opacity-75"
+                  }`}
+                >
+                  {isPhotoStepDone ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  ) : (
+                    <Camera
+                      className={`h-4 w-4 shrink-0 ${
+                        isAiStepDone ? "text-amber-600" : "text-slate-400"
+                      }`}
+                    />
+                  )}
+                  <div>
+                    <span
+                      className={`block text-[10px] font-black uppercase ${
+                        isPhotoStepDone
+                          ? "text-emerald-700"
+                          : isAiStepDone
+                            ? "text-amber-800"
+                            : "text-slate-400"
+                      }`}
+                    >
+                      {isPhotoStepDone
+                        ? "Step 3 • Verified"
+                        : isAiStepDone
+                          ? "Step 3 • Required"
+                          : "Step 3 • Final"}
+                    </span>
+                    <span className="font-bold text-slate-900">
+                      Paper Photo
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Primary Next-Action Button */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              {isPhotoStepDone ? (
+                <Link
+                  href="/sheets"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
+                >
+                  <span>Back to All Spoon Sheets</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : isAiStepDone ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("WHITEBOARD")}
+                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-black text-slate-600 hover:bg-slate-50"
+                  >
+                    View AI Whiteboard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("SUBMIT")}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span>Step 3: Upload Handwritten Paper Photo</span>
                     <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
-              </button>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isAnalyzingSheet}
+                  onClick={() => void checkAnswersAndUnlockAi()}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 disabled:opacity-50 sm:text-sm"
+                >
+                  {isAnalyzingSheet ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Analyzing Sheet...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      <span>Step 2: Check Answers &amp; Start AI Review</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </Reveal>
         ) : (
@@ -356,7 +544,6 @@ export function VerbPage2Drills() {
                 #{String(activeQuestionIdx + 1).padStart(2, "0")}
               </span>
 
-              {/* Top Row (No horizontal line underneath) */}
               <div className="relative z-10 flex flex-nowrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span
@@ -388,7 +575,6 @@ export function VerbPage2Drills() {
                 </button>
               </div>
 
-              {/* Center: Forced 2-Line Sentence Break */}
               <div className="relative z-10 my-auto py-1">
                 <div className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -428,7 +614,6 @@ export function VerbPage2Drills() {
                 )}
               </div>
 
-              {/* Bottom Controls Row (No horizontal line above) */}
               <div className="relative z-10 flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-slate-400">
                   Press{" "}
@@ -440,7 +625,7 @@ export function VerbPage2Drills() {
                   type="button"
                   onClick={advanceToNextQuestion}
                   className={`inline-flex items-center gap-2 rounded-xl border-b-2 px-4 py-2 text-xs font-black text-white shadow-2xs transition hover:brightness-105 ${
-                    allAnswered && activeQuestionIdx === questions.length - 1
+                    allAnswered
                       ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
                       : isSecondQuestionVerb
                         ? "border-purple-900 bg-gradient-to-b from-purple-500 to-indigo-600"
@@ -448,9 +633,7 @@ export function VerbPage2Drills() {
                   }`}
                 >
                   <span>
-                    {allAnswered && activeQuestionIdx === questions.length - 1
-                      ? "Finish & Check Answers"
-                      : "Next Question"}
+                    {allAnswered ? "Done • View Next Step" : "Next Question"}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -550,7 +733,7 @@ export function VerbPage2Drills() {
         })}
       </div>
 
-      {/* 4. PAGE 2 FOOTER (No horizontal line above) */}
+      {/* 4. PAGE 2 FOOTER */}
       <Reveal
         y={10}
         delay={0.28}
@@ -566,7 +749,7 @@ export function VerbPage2Drills() {
         </button>
 
         <span className="text-xs font-bold text-slate-400">
-          Click any row or press Enter to advance
+          Click any row below to edit an answer
         </span>
       </Reveal>
     </div>

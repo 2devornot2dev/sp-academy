@@ -22,10 +22,13 @@ const IMAGE_PANEL_MASK =
 
 export function formatOneWordCategory(sheet: SheetItem): string {
   if (sheet.type === "BOOK") {
-    const raw = sheet.bookMeta?.category || "Story";
+    const raw = (sheet.bookMeta?.category || "Story").trim();
+    if (raw.toUpperCase() === "EDU" || raw.toUpperCase() === "EDUCATION") {
+      return "EDU";
+    }
     return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
   }
-  const raw = sheet.verbMeta?.category || "CORE";
+  const raw = (sheet.verbMeta?.category || "CORE").trim();
   return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
 }
 
@@ -52,9 +55,18 @@ export function extractSheetDisplayInfo(sheet: SheetItem) {
     ? contentObj.verbIntros
     : [];
 
-  const meanings = sheet.verbMeta?.meanings?.length
+  const rawMeanings = sheet.verbMeta?.meanings?.length
     ? sheet.verbMeta.meanings
     : intros.map((i) => i.meaning).filter((m): m is string => Boolean(m));
+
+  // Deduplicate base meanings on 1-verb sheets so "to have (I, you)" + "to have (we, they)" displays as "to have"
+  const cleanMeanings = Array.from(
+    new Set(
+      rawMeanings
+        .map((m) => m.replace(/\s*\([^)]*\)/g, "").trim())
+        .filter(Boolean),
+    ),
+  );
 
   const headline =
     sheet.type === "VERBS" && sheet.targets.length > 0
@@ -72,7 +84,7 @@ export function extractSheetDisplayInfo(sheet: SheetItem) {
     category,
     tense,
     headline,
-    meanings,
+    meanings: cleanMeanings,
     intros,
     summary,
   };
@@ -98,8 +110,15 @@ export function SheetPrimaryHero({
   const { category, tense, headline, meanings, intros, summary } =
     extractSheetDisplayInfo(sheet);
 
-  const verbCount = Math.max(sheet.targets.length, intros.length);
-  const safeIdx = verbCount > 0 ? activeVerbIdx % verbCount : 0;
+  const switcherItems =
+    intros.length > 1
+      ? intros.map((i, idx) => ({
+          label: i.verb || `${headline} (${idx === 0 ? "Singulier" : "Pluriel"})`,
+        }))
+      : sheet.targets.map((v) => ({ label: v }));
+
+  const verbCount = Math.max(switcherItems.length, 1);
+  const safeIdx = activeVerbIdx % verbCount;
 
   const coverUrl =
     sheet.coverImages?.[safeIdx] || sheet.coverImages?.[0] || null;
@@ -146,7 +165,7 @@ export function SheetPrimaryHero({
       duration={0.4}
       className="grid shrink-0 grid-cols-1 gap-3.5 lg:grid-cols-12"
     >
-      {/* LEFT 8 COLS: VISUAL HERO STAGE (ZERO TOP BADGES) */}
+      {/* LEFT 8 COLS: VISUAL HERO STAGE */}
       <div
         className={`group relative overflow-hidden rounded-3xl border-b-[6px] p-5 text-white sm:p-6 lg:col-span-8 ${themeClass}`}
       >
@@ -173,7 +192,7 @@ export function SheetPrimaryHero({
         )}
 
         <div className="relative z-10 flex h-full flex-col justify-between gap-3.5">
-          {/* Clean Title Row (No duplicate badges on right) */}
+          {/* Clean Title Row */}
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
               {headline}
@@ -190,15 +209,15 @@ export function SheetPrimaryHero({
             {summary}
           </p>
 
-          {/* Bottom Controls Inside Hero: Verb Switcher + Example Quote */}
+          {/* Bottom Controls Inside Hero: Singular <-> Plural Switcher + Example Quote */}
           <div className="space-y-2.5 pt-1">
-            {!isBook && sheet.targets.length > 1 && (
+            {!isBook && switcherItems.length > 1 && (
               <div className="inline-flex rounded-xl bg-slate-950/30 p-1 backdrop-blur-md">
-                {sheet.targets.map((verb, idx) => {
+                {switcherItems.map((item, idx) => {
                   const isActive = idx === safeIdx;
                   return (
                     <button
-                      key={verb}
+                      key={item.label || idx}
                       type="button"
                       onClick={() => setActiveVerbIdx(idx)}
                       className={`rounded-lg px-3 py-1 text-xs font-black transition ${
@@ -207,16 +226,7 @@ export function SheetPrimaryHero({
                           : "text-white/80 hover:text-white"
                       }`}
                     >
-                      <span className="font-serif italic">{verb}</span>
-                      {meanings[idx] && (
-                        <span
-                          className={`ml-1 font-sans font-semibold ${
-                            isActive ? "text-slate-500" : "text-white/60"
-                          }`}
-                        >
-                          ({meanings[idx]})
-                        </span>
-                      )}
+                      <span className="font-serif italic">{item.label}</span>
                     </button>
                   );
                 })}
@@ -244,10 +254,9 @@ export function SheetPrimaryHero({
         </div>
       </div>
 
-      {/* RIGHT 4 COLS: MONOCHROME SLATE INSPECTOR PANEL (ZERO CRAYOLA RAINBOW COLORS) */}
+      {/* RIGHT 4 COLS: MONOCHROME SLATE INSPECTOR PANEL */}
       <div className="flex flex-col justify-between gap-4 rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white p-5 shadow-xs lg:col-span-4">
         <div className="space-y-3">
-          {/* Clean Monochrome Header */}
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-1.5 text-xs font-black tracking-wide text-slate-900 uppercase">
               <span>{category}</span>
@@ -273,7 +282,6 @@ export function SheetPrimaryHero({
             )}
           </div>
 
-          {/* Clean Slate Checklist (Only Emerald for Completed, Neutral Slate for Pending) */}
           <div className="divide-y divide-slate-100 text-xs">
             <div className="flex items-center justify-between py-2.5">
               <span className="flex items-center gap-2.5 font-semibold text-slate-700">
@@ -337,7 +345,6 @@ export function SheetPrimaryHero({
           </div>
         </div>
 
-        {/* Launch Button */}
         {isReady ? (
           <Link
             href={`/sheets/${sheet.id}`}
