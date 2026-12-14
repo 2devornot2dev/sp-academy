@@ -1,5 +1,4 @@
 // lib/foundation/ensure-milestone-sheet.ts
-"use server";
 
 import { SheetType, SystemTaskType, VerbCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
