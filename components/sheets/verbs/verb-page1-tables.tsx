@@ -2,7 +2,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Ear, Mic, PencilLine, Volume2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Ear,
+  Mic,
+  PencilLine,
+  Volume2,
+} from "lucide-react";
 import { useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
 import { getPresignedUrls } from "@/app/actions/s3";
@@ -33,6 +42,131 @@ const THEMES = [
     cta: "border-purple-900 from-violet-500 to-purple-600",
   },
 ] as const;
+
+// Colour the bits to remember: 'quoted words', -endings and (examples)
+const KEY_BITS =
+  /((?<!\p{L})'(?=\S).+?(?<=\S)'(?!\p{L})|(?<!\p{L})-\p{L}+|\([^)]*\))/gu;
+
+type Tip = { kind: "spelling" | "sound"; label: string; text: string };
+
+function TipCarousel({
+  tips,
+  theme,
+}: {
+  tips: Tip[];
+  theme: (typeof THEMES)[number];
+}) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [touchX, setTouchX] = useState<number | null>(null);
+
+  const count = tips.length;
+  if (count === 0) return null;
+
+  const current = index % count;
+  const go = (i: number) => setIndex((i + count) % count);
+  const arrow =
+    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition hover:text-slate-900";
+
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label="Spelling and sound tips"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
+      onTouchEnd={(e) => {
+        const dx = e.changedTouches[0].clientX - (touchX ?? 0);
+        if (touchX !== null && Math.abs(dx) > 40) go(current + (dx < 0 ? 1 : -1));
+        setTouchX(null);
+      }}
+      className={`shrink-0 rounded-3xl px-3 pt-3 pb-2.5 sm:px-4 ${theme.head}`}
+    >
+      <style>{`@keyframes tip-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}`}</style>
+
+      <div className="flex items-center gap-2 sm:gap-3">
+        {count > 1 && (
+          <button type="button" onClick={() => go(current - 1)} className={arrow} aria-label="Previous tip">
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+
+        {/* Slides share one cell, so the tile never changes height */}
+        <div className="grid min-w-0 flex-1">
+          {tips.map((tip, i) => {
+            const Icon = tip.kind === "sound" ? Ear : PencilLine;
+            const active = i === current;
+            return (
+              <div
+                key={i}
+                aria-hidden={!active}
+                className={`col-start-1 row-start-1 flex min-h-[80px] flex-col justify-center gap-1.5 text-center transition duration-300 ${
+                  active ? "opacity-100" : "invisible translate-x-3 opacity-0"
+                }`}
+              >
+                <span
+                  className={`flex items-center justify-center gap-1.5 text-[11px] font-black tracking-widest uppercase ${theme.text}`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {tip.label}
+                </span>
+                <p className="text-balance text-base font-bold leading-snug text-slate-800 sm:text-lg">
+                  {tip.text.split(KEY_BITS).map((part, j) =>
+                    j % 2 ? (
+                      <span key={j} className={`font-black ${theme.text}`}>
+                        {part}
+                      </span>
+                    ) : (
+                      part
+                    ),
+                  )}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        {count > 1 && (
+          <button type="button" onClick={() => go(current + 1)} className={arrow} aria-label="Next tip">
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+
+      {count > 1 && (
+        <div className="mt-1.5 flex justify-center gap-1.5">
+          {tips.map((tip, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => go(i)}
+              className="py-1"
+              aria-label={`Show ${tip.label}`}
+              aria-current={i === current}
+            >
+              <span
+                className={`block h-1.5 overflow-hidden rounded-full bg-slate-300/60 transition-all ${
+                  i === current ? "w-10" : "w-4"
+                } ${theme.text}`}
+              >
+                {i === current && (
+                  // Fills over 7s, then advances. Hover or focus pauses it.
+                  <span
+                    onAnimationEnd={() => go(current + 1)}
+                    style={{ animationPlayState: paused ? "paused" : "running" }}
+                    className="block h-full origin-left rounded-full bg-current motion-safe:animate-[tip-fill_7s_linear_forwards]"
+                  />
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export function VerbPage1Tables() {
   const {
@@ -122,6 +256,16 @@ export function VerbPage1Tables() {
   const hasImage = Boolean(imageUrl || (imageKey && signed === null));
   const pattern = resolveEndingPattern(table, intro, targetLangCode);
   const rules = pattern?.rules.slice(0, 3) ?? [];
+  const tips: Tip[] = [
+    ...rules.map((text, i) => ({
+      kind: "spelling" as const,
+      label: `Spelling ${i + 1} of ${rules.length}`,
+      text,
+    })),
+    ...(pattern?.earTrick
+      ? [{ kind: "sound" as const, label: "Sound shortcut", text: pattern.earTrick }]
+      : []),
+  ];
 
   const example =
     intro?.exampleTarget ||
@@ -339,40 +483,8 @@ export function VerbPage1Tables() {
           </div>
         </div>
 
-        {/* SPELLING + SOUND */}
-        <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-5">
-          {rules.length > 0 && (
-            <div className="rounded-2xl bg-slate-50 px-4 py-3 md:col-span-3">
-              <h3 className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-slate-500 uppercase">
-                <PencilLine className={`h-3.5 w-3.5 ${theme.text}`} />
-                Spelling pattern
-              </h3>
-              <ul className="mt-2 space-y-1.5">
-                {rules.map((rule, i) => (
-                  <li
-                    key={i}
-                    className="flex gap-2.5 text-xs font-medium leading-relaxed text-slate-700"
-                  >
-                    <span className={`font-black ${theme.text}`}>{i + 1}</span>
-                    {rule}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {pattern?.earTrick && (
-            <div className="rounded-2xl bg-slate-50 px-4 py-3 md:col-span-2">
-              <h3 className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-slate-500 uppercase">
-                <Ear className={`h-3.5 w-3.5 ${theme.text}`} />
-                Sound shortcut
-              </h3>
-              <p className="mt-2 text-xs font-medium leading-relaxed text-slate-700">
-                {pattern.earTrick}
-              </p>
-            </div>
-          )}
-        </div>
-
+        {/* SPELLING + SOUND, one large tile at a time */}
+        <TipCarousel tips={tips} theme={theme} />
       </Reveal>
 
       {/* FOOTER: Singular -> Plural -> Drills */}
