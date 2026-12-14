@@ -555,23 +555,25 @@ export function PrimaryHeroCard({
             </p>
 
             {st.rows.length > 0 && (
-              <div className="mt-5 grid grid-cols-2 gap-x-10 gap-y-4 sm:grid-cols-[repeat(3,auto)] sm:justify-start">
+              <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1">
                 {st.rows.map((r, i) => (
-                  <div key={i}>
-                    <p className="font-serif text-2xl leading-tight text-white drop-shadow-xs sm:text-3xl">
+                  <p key={i} className="leading-[26px] whitespace-nowrap">
+                    <span
+                      className={`font-serif text-white drop-shadow-xs ${st.rows.length > 3 ? "text-xl/[26px]" : "text-2xl/[26px]"}`}
+                    >
                       <span className="text-emerald-100">
                         {r.subject.trim()}
                       </span>
                       {/* no space after elisions: J'ai */}
                       {/['’]$/.test(r.subject.trim()) ? "" : " "}
                       <span className="font-bold italic">{r.conjugation}</span>
-                    </p>
+                    </span>
                     {r.translation && (
-                      <p className="mt-1 text-sm font-medium text-emerald-100/80">
+                      <span className="ml-2 text-xs font-medium text-emerald-100/80">
                         {r.translation}
-                      </p>
+                      </span>
                     )}
-                  </div>
+                  </p>
                 ))}
               </div>
             )}
