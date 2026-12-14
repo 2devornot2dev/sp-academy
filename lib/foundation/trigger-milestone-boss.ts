@@ -12,6 +12,7 @@ import { invokeEduBuilder } from "@/app/actions/invoke-edu-builder";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { SystemTaskType } from "@prisma/client";
 import { generateMilestoneGraduation } from "@/lib/actions/generate-milestone-graduation";
+import { ensureMilestoneVerbSheet } from "@/lib/foundation/ensure-milestone-sheet";
 
 const BOSS_LAMBDA =
   process.env.BOSS_BUILDER_LAMBDA_NAME ?? "spoon-boss-builder";
@@ -30,8 +31,8 @@ export async function triggerMilestoneBossAndNextSpoon({
   prebakeNextSpoon?: boolean;
 }) {
   const startIndex = (milestoneIndex - 1) * 3 + 1; // e.g. 1
-  const endIndex = milestoneIndex * 3;             // e.g. 3
-  const nextSpoonNumber = endIndex + 1;            // e.g. 4
+  const endIndex = milestoneIndex * 3; // e.g. 3
+  const nextSpoonNumber = endIndex + 1; // e.g. 4
 
   // 1. Check existing Boss Stage + User Entitlements
   const [course, existingBossStage, spriteProfile, entitlements] =
@@ -286,7 +287,7 @@ export async function triggerMilestoneBossAndNextSpoon({
     console.error("⚠️ Milestone Graduation trigger warning (non-fatal):", err),
   );
 
-  // 3. PRE-BAKE NEXT SPOON (e.g. Spoon 4, 7, 10) — ONLY for paid tiers!
+  // 3. PRE-BAKE NEXT SPOON (e.g. Spoon 4, 7, 10) + NEXT MILESTONE'S VERB SHEET — ONLY for paid tiers!
   const shouldPrebake = prebakeNextSpoon && entitlements.canPrebakeNextMilestone;
   if (shouldPrebake) {
     const existingNextSpoon = await prisma.foundationLesson.findUnique({
@@ -317,6 +318,15 @@ export async function triggerMilestoneBossAndNextSpoon({
       console.log(
         `🔥 Pre-baking Spoon ${nextSpoonNumber} while user is on Boss ${milestoneIndex}!`,
       );
+    }
+
+    // Autonomously pre-bake Next Milestone's Verb Sheet (runs even if nextSpoon already exists)
+    if (!course.isHardMode) {
+      await ensureMilestoneVerbSheet({
+        milestoneIndex: milestoneIndex + 1,
+        nativeLanguage,
+        targetLanguage,
+      }).catch((e) => console.warn("[AUTO-SHEET] prebake non-fatal:", e));
     }
   } else if (prebakeNextSpoon && entitlements.isTrial) {
     console.log(

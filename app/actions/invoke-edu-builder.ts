@@ -15,6 +15,7 @@ import {
   PaymentStatus,
   Prisma,
 } from "@prisma/client";
+import { ensureMilestoneVerbSheet } from "@/lib/foundation/ensure-milestone-sheet";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-02-24.acacia",
@@ -237,7 +238,6 @@ async function resolveHistoricalContext(
   let resolvedGender = normalizeGender(payload.gender);
   let resolvedFirstName = payload.firstName;
 
-  // Match by userId + isHardMode: false (avoids "FRENCH" vs "fr-FR" mismatch)
   const standardCourse = isHardModeCourse
     ? await prisma.foundationCourse.findFirst({
         where: {
@@ -304,7 +304,6 @@ async function resolveHistoricalContext(
         .catch(() => null),
     ]);
 
-  // Tag each lesson with `isHardMode` + `historyKey` so Hard Day 1 never collides with Standard Day 1
   const combinedTaggedLessons = [
     ...standardUnitLessons.map((l) => ({ lesson: l, isHardMode: false })),
     ...pastLessonsInThisCourse.map((l) => ({
@@ -746,6 +745,15 @@ export async function invokeEduBuilder(
   }
 
   try {
+    // Autonomously ensure this Milestone's Verb Sheet exists (runs safely alongside Lambda dispatch)
+    if (!isHardModeCourse && milestoneSubStep === 1) {
+      await ensureMilestoneVerbSheet({
+        milestoneIndex,
+        nativeLanguage: normalizedPayload.nativeLanguage,
+        targetLanguage: normalizedPayload.targetLanguage,
+      }).catch((e) => console.warn("[AUTO-SHEET] non-fatal:", e));
+    }
+
     await dispatchEduAndSpriteLambdas(
       dbContext,
       lambdaPayload,

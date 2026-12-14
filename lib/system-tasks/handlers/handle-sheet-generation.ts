@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma, SheetType, SystemTask, VerbCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SheetGenerationWebhookPayloadSchema } from "@/lib/schema/sheet-generation";
+import { triggerSiblingNativeLanguageSheets } from "@/lib/foundation/ensure-milestone-sheet";
 
 const VALID_VERB_CATEGORIES = new Set<string>([
   "CORE",
@@ -26,22 +27,42 @@ function resolveVerbCategory(
     return upper as VerbCategory;
   }
   const t = (targets || []).map((v) => v.toLowerCase());
-  if (t.some((v) => ["avoir", "être", "etre", "ser", "estar", "haber"].includes(v))) {
+  if (
+    t.some((v) =>
+      ["avoir", "être", "etre", "ser", "estar", "haber", "tener"].includes(v),
+    )
+  ) {
     return VerbCategory.CORE;
   }
   if (t.some((v) => ["aller", "venir", "partir", "sortir", "ir"].includes(v))) {
     return VerbCategory.MOTION;
   }
-  if (t.some((v) => ["pouvoir", "vouloir", "devoir", "poder", "querer"].includes(v))) {
+  if (
+    t.some((v) =>
+      ["pouvoir", "vouloir", "devoir", "poder", "querer"].includes(v),
+    )
+  ) {
     return VerbCategory.INTENT;
   }
-  if (t.some((v) => ["parler", "dire", "demander", "aimer", "donner"].includes(v))) {
+  if (
+    t.some((v) =>
+      ["parler", "dire", "demander", "aimer", "donner", "hablar"].includes(v),
+    )
+  ) {
     return VerbCategory.SOCIAL;
   }
-  if (t.some((v) => ["savoir", "connaître", "penser", "croire", "comprendre"].includes(v))) {
+  if (
+    t.some((v) =>
+      ["savoir", "connaître", "penser", "croire", "comprendre", "saber"].includes(
+        v,
+      ),
+    )
+  ) {
     return VerbCategory.MIND;
   }
-  if (t.some((v) => ["voir", "regarder", "écouter", "entendre"].includes(v))) {
+  if (
+    t.some((v) => ["voir", "regarder", "écouter", "entendre", "ver"].includes(v))
+  ) {
     return VerbCategory.SENSES;
   }
   return VerbCategory.ACTION;
@@ -135,7 +156,6 @@ export async function handleSheetGeneration(
       );
     }
 
-    // Extract cropped coverImageKeys from verbIntros / verbImages
     const coverImageKeys: string[] = [];
     const verbIntros = Array.isArray(contentObj.verbIntros)
       ? contentObj.verbIntros
@@ -177,7 +197,6 @@ export async function handleSheetGeneration(
     const isVerbs = (payload.type || sheet.type) === SheetType.VERBS;
     const isBook = (payload.type || sheet.type) === SheetType.BOOK;
 
-    // Caller's explicit contextData.category wins over LLM fallback
     const verbCategory = resolveVerbCategory(
       contentObj.meta?.category || contentObj.category,
       finalTargets,
@@ -261,8 +280,16 @@ export async function handleSheetGeneration(
       `✅ [handleSheetGeneration] Sheet READY id='${updatedSheet.id}' key='${updatedSheet.key}' category=${verbCategory} coverImages=${coverImageKeys.length}`,
     );
 
+    // Autonomous Fan-Out: Build missing sibling native languages (e.g. Spanish->French) using locked blueprint ($0.00 media)
+    if (isVerbs) {
+      await triggerSiblingNativeLanguageSheets(updatedSheet.id).catch((err) =>
+        console.warn("[handleSheetGeneration] Sibling fan-out warning:", err),
+      );
+    }
+
     revalidatePath("/sheets");
     revalidatePath(`/sheets/${updatedSheet.id}`);
+    revalidatePath("/learning-hub");
 
     return NextResponse.json({
       ok: true,
