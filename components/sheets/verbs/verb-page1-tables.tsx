@@ -344,7 +344,15 @@ export function VerbPage1Tables() {
             </div>
           )}
 
-          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+          <div className="relative isolate flex min-w-0 flex-1 flex-col justify-between gap-2 overflow-hidden">
+            {/* Silhouette of the verb, cropped off the bottom left */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-7 left-0 -z-10 select-none whitespace-nowrap font-serif text-[9rem] leading-none font-black italic tracking-tighter text-slate-200 sm:text-[11rem]"
+            >
+              {verb}
+            </span>
+
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <h2
@@ -375,7 +383,7 @@ export function VerbPage1Tables() {
               )}
             </div>
 
-            <div className={`flex items-center gap-3 rounded-2xl px-3 py-2 ${theme.head}`}>
+            <div className="flex items-center gap-3 rounded-2xl bg-white/45 px-3 py-2 ring-1 ring-slate-200/70">
               <button
                 type="button"
                 onClick={() => speakText(example)}
