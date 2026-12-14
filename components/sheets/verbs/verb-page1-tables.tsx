@@ -1,14 +1,45 @@
 // components/sheets/verbs/verb-page1-tables.tsx
 "use client";
 
-import React from "react";
-import { ArrowRight, BookOpen, Mic, Volume2 } from "lucide-react";
-import { useSheet } from "@/context/sheet-context";
+import React, { useState } from "react";
+import { ArrowLeft, ArrowRight, Ear, Mic, PencilLine, Volume2 } from "lucide-react";
+import { slugUnicode, useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
-import { VerbPage1Spotlight } from "./verb-page1-spotlight";
+import { resolveEndingPattern } from "./verb-ending-patterns";
+
+// "avoir (Singulier)" -> "avoir" + "Singulier"
+const baseName = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "");
+const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
+// No space after elisions: J'ai
+const joinPhrase = (subject = "", conjugation = "") =>
+  `${subject}${/['’]$/.test(subject) ? "" : " "}${conjugation}`.trim();
+
+const THEMES = [
+  {
+    text: "text-blue-600",
+    soft: "bg-blue-50 text-blue-600 hover:bg-blue-100",
+    panel: "border-sky-200",
+    head: "bg-sky-50/70",
+    highlight: "bg-sky-50",
+    cta: "border-blue-800 from-sky-400 to-blue-600",
+  },
+  {
+    text: "text-purple-600",
+    soft: "bg-purple-50 text-purple-600 hover:bg-purple-100",
+    panel: "border-purple-200",
+    head: "bg-purple-50/70",
+    highlight: "bg-purple-50",
+    cta: "border-purple-900 from-violet-500 to-purple-600",
+  },
+] as const;
 
 export function VerbPage1Tables() {
   const {
+    sheet,
+    targetLangCode,
+    verbIntros,
+    verbIntroImageUrls,
+    activeTouch,
     tables,
     setActiveTab,
     highlightedRowId,
@@ -18,176 +49,331 @@ export function VerbPage1Tables() {
     speakText,
   } = useSheet();
 
+  // "Start Touch 2: Plurals" from the hub opens on the plural view
+  const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
+
+  // Only one group is on screen, so follow a highlighted row to its group
+  const [seenHighlight, setSeenHighlight] = useState<typeof highlightedRowId>();
+  if (highlightedRowId !== seenHighlight) {
+    setSeenHighlight(highlightedRowId);
+    const i = tables.findIndex((t) =>
+      t.rows?.some((r) => r.id === highlightedRowId),
+    );
+    if (i >= 0) setViewIdx(i);
+  }
+
+  const table = tables[viewIdx] || tables[0];
+  if (!table) return null;
+
+  const theme = THEMES[viewIdx % THEMES.length];
+  const verb = baseName(table.verb);
+  const meaning = baseName(
+    table.meaning ||
+      verbIntros.find((i) => baseName(i.verb) === verb)?.meaning ||
+      "",
+  );
+  const exactIdx = verbIntros.findIndex(
+    (i) => i.verb.toLowerCase() === table.verb.toLowerCase(),
+  );
+  const introIdx = exactIdx >= 0 ? exactIdx : verbIntros[viewIdx] ? viewIdx : 0;
+  const intro = verbIntros[introIdx];
+
+  // Picture for this group (presigned by the sheet context)
+  const images = verbIntroImageUrls as any;
+  const imageUrl: string | undefined = [
+    table.verb,
+    slugUnicode(table.verb),
+    table.id,
+    (intro as any)?.imageKey,
+    intro?.verb,
+    introIdx,
+  ]
+    .map((k) => (k == null ? undefined : images?.[k]))
+    .map((v) => (typeof v === "string" ? v : v?.imageUrl || v?.url))
+    .find(Boolean);
+  const hasImage = Boolean(imageUrl || (intro as any)?.imageKey);
+  const pattern = resolveEndingPattern(table, intro, targetLangCode);
+  const rules = pattern?.rules.slice(0, 3) ?? [];
+
+  const example =
+    intro?.exampleTarget ||
+    (table as any).exampleSentence ||
+    joinPhrase(table.rows?.[0]?.subject, table.rows?.[0]?.conjugation);
+  const exampleNative =
+    intro?.exampleNative ||
+    (table as any).exampleTranslation ||
+    table.rows?.[0]?.translation ||
+    "";
+
+  const isLast = viewIdx >= tables.length - 1;
+  const tabLabel = (t: (typeof tables)[number]) =>
+    tables.every((x) => baseName(x.verb) === baseName(t.verb))
+      ? (groupName(t.verb) ?? t.verb)
+      : t.verb;
+
   return (
-    <div className="flex h-full flex-col gap-4 p-5 sm:p-6">
-      {/* 1. TOP HEADER ROW */}
-      <Reveal
-        y={14}
-        delay={0.05}
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2"
-      >
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-[11px] font-black tracking-wider text-blue-800 uppercase">
-          <BookOpen className="h-3.5 w-3.5" />
-          Page 1 of 2 • Breakdown &amp; Tables
-        </span>
-
-        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
-          <span>Tap</span>
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs">
-            <Volume2 className="h-3 w-3" />
-          </span>
-          <span>to hear or</span>
-          <span className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/70 px-2 py-0.5 text-[11px] font-black text-blue-600">
-            <Mic className="h-3 w-3" />
-            <span>Try</span>
-          </span>
-          <span>to practice speaking</span>
-        </div>
-      </Reveal>
-
-      {/* 2. TOP SPOTLIGHT BOX (flex-1) */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        <VerbPage1Spotlight />
-      </div>
-
-      {/* 3. SIDE-BY-SIDE CONJUGATION TABLES (Table 1 = Blue, Table 2 = Purple) */}
-      <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
-        {tables.map((table, tableIdx) => {
-          const isSecond = tableIdx === 1;
-          const badgeBg = isSecond ? "bg-purple-600" : "bg-blue-600";
-          const verbText = isSecond ? "text-purple-600" : "text-blue-600";
-          const tryBtnStyle = isSecond
-            ? "border-purple-200 bg-purple-50/70 text-purple-600 hover:bg-purple-100"
-            : "border-sky-200 bg-sky-50/70 text-blue-600 hover:bg-sky-100";
-
-          return (
-            <Reveal
-              key={table.id}
-              y={22}
-              delay={0.18 + tableIdx * 0.1}
-              className="overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xs"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-2.5">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-lg px-2.5 py-0.5 text-[10px] font-black text-white uppercase ${badgeBg}`}
-                  >
-                    {table.tense || "Présent"}
-                  </span>
-                  <span className="text-sm font-black text-slate-900 uppercase">
-                    {table.verb}
-                  </span>
-                  <span className="text-xs font-semibold italic text-slate-400">
-                    — {table.meaning}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    speakText(
-                      (table.rows || [])
-                        .map((r) => `${r.subject} ${r.conjugation}`)
-                        .join(". "),
-                    )
-                  }
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                  title="Hear Full Table"
+    <div className="flex h-full flex-col gap-3 p-4 sm:p-6">
+      {/* SINGULAR / PLURAL SWITCH */}
+      {tables.length > 1 && (
+        <div
+          role="tablist"
+          className="flex shrink-0 gap-1 rounded-2xl bg-slate-100 p-1"
+        >
+          {tables.map((t, i) => {
+            const active = i === viewIdx;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setViewIdx(i)}
+                className={`flex flex-1 flex-wrap items-baseline justify-center gap-x-2 rounded-xl px-3 py-2 transition ${
+                  active ? "bg-white shadow-sm" : "hover:bg-white/60"
+                }`}
+              >
+                <span
+                  className={`text-sm font-black capitalize ${
+                    active ? THEMES[i % THEMES.length].text : "text-slate-600"
+                  }`}
                 >
-                  <Volume2 className="h-3.5 w-3.5" />
-                </button>
+                  {tabLabel(t)}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  {t.rows?.map((r) => r.subject).join(" · ")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <Reveal
+        key={table.id}
+        y={10}
+        delay={0.05}
+        className="flex flex-1 flex-col gap-3"
+      >
+        {/* PICTURE + STORY */}
+        <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-stretch">
+          {hasImage && (
+            <div
+              className={`h-44 w-full shrink-0 overflow-hidden rounded-3xl bg-slate-100 sm:h-auto sm:min-h-44 sm:w-52 [@media(min-height:860px)]:sm:w-60 [@media(min-height:860px)]:sm:min-h-56 ${
+                imageUrl ? "" : "animate-pulse"
+              } relative`}
+            >
+              {imageUrl && (
+                <img
+                  src={imageUrl}
+                  alt={example}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              )}
+            </div>
+          )}
+
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <h2
+                  className={`font-serif text-4xl font-black italic tracking-tight ${theme.text}`}
+                >
+                  {verb}
+                </h2>
+                {meaning && (
+                  <span className="text-base font-medium italic text-slate-400">
+                    {meaning}
+                  </span>
+                )}
+                <span className="self-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-500 uppercase">
+                  {table.tense || "Présent"}
+                </span>
               </div>
+              <p className="text-sm font-medium leading-relaxed text-slate-600">
+                {intro?.whenToUse ||
+                  `Use ${verb}${meaning ? ` (${meaning})` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`}
+              </p>
+              {intro?.proTip && (
+                <p className="text-xs leading-relaxed text-slate-500">
+                  <span className={`mr-1.5 font-black uppercase ${theme.text}`}>
+                    Tip
+                  </span>
+                  {intro.proTip}
+                </p>
+              )}
+            </div>
 
-              <div className="divide-y divide-slate-100">
-                {(table.rows || []).map((row, rowIdx) => {
-                  const isHighlighted = highlightedRowId === row.id;
-                  const score = rowScores[row.id];
-                  const fullPhrase = `${row.subject} ${row.conjugation}`;
+            <div className={`flex items-center gap-3 rounded-2xl px-3 py-2 ${theme.head}`}>
+              <button
+                type="button"
+                onClick={() => speakText(example)}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${theme.soft}`}
+                title="Hear example"
+                aria-label="Hear example"
+              >
+                <Volume2 className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <p className="font-serif text-lg font-bold leading-snug text-slate-900">
+                  “{example}”
+                </p>
+                <p className="text-xs font-medium text-slate-500">
+                  {exampleNative}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
 
-                  return (
-                    <Reveal
-                      key={row.id}
-                      y={10}
-                      delay={0.22 + tableIdx * 0.08 + rowIdx * 0.03}
-                      className={`flex items-center justify-between gap-2 px-4 py-2 transition ${
-                        isHighlighted
-                          ? isSecond
-                            ? "bg-purple-50 ring-2 ring-purple-400/50"
-                            : "bg-sky-50 ring-2 ring-blue-400/50"
-                          : "hover:bg-slate-50/80"
+        {/* CONJUGATIONS */}
+        <div
+          className={`flex max-h-[340px] flex-1 flex-col overflow-hidden rounded-3xl border-2 bg-white ${theme.panel}`}
+        >
+          <div
+            className={`flex shrink-0 items-center justify-between px-4 py-2 ${theme.head}`}
+          >
+            <span className="text-[11px] font-black tracking-widest text-slate-500 uppercase">
+              Listen, then say it
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                speakText(
+                  (table.rows || [])
+                    .map((r) => `${r.subject} ${r.conjugation}`)
+                    .join(". "),
+                )
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black transition ${theme.soft}`}
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              Play all
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col divide-y divide-slate-100">
+            {(table.rows || []).map((row) => {
+              const score = rowScores[row.id];
+              const phrase = `${row.subject} ${row.conjugation}`;
+              const passed = typeof score === "number" && score >= 80;
+
+              return (
+                <div
+                  key={row.id}
+                  className={`flex min-h-[52px] flex-1 items-center gap-3 px-4 transition sm:gap-5 ${
+                    highlightedRowId === row.id
+                      ? theme.highlight
+                      : "hover:bg-slate-50/70"
+                  }`}
+                >
+                  <span className="w-20 shrink-0 text-right font-serif text-lg text-slate-500 sm:w-32 sm:text-2xl">
+                    {row.subject}
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-5">
+                    <span
+                      className={`font-serif text-2xl font-black italic sm:w-36 sm:shrink-0 sm:text-3xl ${theme.text}`}
+                    >
+                      {row.conjugation}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-400 sm:text-sm">
+                      {row.translation}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void playRowAudio(row, phrase)}
+                      className={`flex h-9 w-9 items-center justify-center rounded-full transition ${theme.soft}`}
+                      title={`Hear "${phrase}"`}
+                      aria-label={`Hear ${phrase}`}
+                    >
+                      <Volume2 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openTryModal(row, table.verb, table.tense || "Présent")
+                      }
+                      className={`inline-flex h-9 w-[72px] items-center justify-center gap-1 rounded-full border text-xs font-black transition ${
+                        passed
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <span className="w-16 shrink-0 text-xs font-bold text-slate-500">
-                          {row.subject}
-                        </span>
-                        <span
-                          className={`w-20 shrink-0 text-sm font-black ${verbText}`}
-                        >
-                          {row.conjugation}
-                        </span>
-                        <span className="truncate border-l border-slate-200 pl-2.5 text-xs font-medium italic text-slate-400">
-                          {row.translation}
-                        </span>
-                      </div>
+                      <Mic className="h-3.5 w-3.5" />
+                      {typeof score === "number" ? `${score}%` : "Try"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void playRowAudio(row, fullPhrase)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
-                          title={`Hear "${fullPhrase}"`}
-                        >
-                          <Volume2 className="h-3.5 w-3.5" />
-                        </button>
+        {/* SPELLING + SOUND */}
+        <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-5">
+          {rules.length > 0 && (
+            <div className="rounded-2xl bg-slate-50 px-4 py-3 md:col-span-3">
+              <h3 className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-slate-500 uppercase">
+                <PencilLine className={`h-3.5 w-3.5 ${theme.text}`} />
+                Spelling pattern
+              </h3>
+              <ul className="mt-2 space-y-1.5">
+                {rules.map((rule, i) => (
+                  <li
+                    key={i}
+                    className="flex gap-2.5 text-xs font-medium leading-relaxed text-slate-700"
+                  >
+                    <span className={`font-black ${theme.text}`}>{i + 1}</span>
+                    {rule}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {pattern?.earTrick && (
+            <div className="rounded-2xl bg-slate-50 px-4 py-3 md:col-span-2">
+              <h3 className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-slate-500 uppercase">
+                <Ear className={`h-3.5 w-3.5 ${theme.text}`} />
+                Sound shortcut
+              </h3>
+              <p className="mt-2 text-xs font-medium leading-relaxed text-slate-700">
+                {pattern.earTrick}
+              </p>
+            </div>
+          )}
+        </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openTryModal(
-                              row,
-                              table.verb,
-                              table.tense || "Présent",
-                            )
-                          }
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-black transition ${
-                            typeof score === "number" && score >= 80
-                              ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                              : tryBtnStyle
-                          }`}
-                        >
-                          <Mic className="h-3 w-3" />
-                          <span>
-                            {typeof score === "number" ? `${score}%` : "Try"}
-                          </span>
-                        </button>
-                      </div>
-                    </Reveal>
-                  );
-                })}
-              </div>
-            </Reveal>
-          );
-        })}
-      </div>
+      </Reveal>
 
-      {/* 4. PAGE 1 FOOTER */}
-      <Reveal
-        y={12}
-        delay={0.35}
-        className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-3"
-      >
-        <span className="text-xs font-bold text-slate-400">
-          Page 1 of 2 • Reference Tables
-        </span>
+      {/* FOOTER: Singular -> Plural -> Drills */}
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        {viewIdx > 0 ? (
+          <button
+            type="button"
+            onClick={() => setViewIdx(viewIdx - 1)}
+            className="inline-flex items-center gap-1.5 text-xs font-black text-slate-500 hover:text-slate-800"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span className="capitalize">{tabLabel(tables[viewIdx - 1])}</span>
+          </button>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
-          onClick={() => setActiveTab("PAGE_2")}
-          className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-2.5 text-xs font-black text-white shadow-sm transition hover:brightness-105"
+          onClick={() =>
+            isLast ? setActiveTab("PAGE_2") : setViewIdx(viewIdx + 1)
+          }
+          className={`inline-flex items-center gap-2 rounded-2xl border-b-4 bg-gradient-to-b px-6 py-2.5 text-xs font-black text-white shadow-sm transition hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${theme.cta}`}
         >
-          <span>Next: Page 2 Drills</span>
+          <span>
+            Next: {isLast ? "Page 2 Drills" : <span className="capitalize">{tabLabel(tables[viewIdx + 1])}</span>}
+          </span>
           <ArrowRight className="h-4 w-4" />
         </button>
-      </Reveal>
+      </div>
     </div>
   );
 }
