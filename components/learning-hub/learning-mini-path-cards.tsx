@@ -142,22 +142,9 @@ export function LearningPathMiniCards({
     isDone: boolean;
     isCurrent: boolean;
     href?: string;
-    yOffsetClass: string;
   };
 
   const mapNodes: MapNode[] = [];
-  const waveOffsets = [
-    "translate-y-0",
-    "-translate-y-2",
-    "translate-y-1.5",
-    "-translate-y-1",
-    "translate-y-1",
-    "-translate-y-2.5",
-    "translate-y-0",
-    "-translate-y-1.5",
-    "translate-y-1",
-    "-translate-y-1",
-  ];
 
   let hasUnitSheets = false;
 
@@ -188,7 +175,6 @@ export function LearningPathMiniCards({
         (spoonDone || isSpoonCurrent) && matched
           ? `/foundation/${matched.id}/${courseId}`
           : undefined,
-      yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
     });
 
     mapNodes.push({
@@ -202,7 +188,6 @@ export function LearningPathMiniCards({
         (bridgeDone || isBridgeCurrent) && matched?.bridge
           ? `/foundation/vocab/${matched.bridge.id}`
           : undefined,
-      yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
     });
 
     if (sheetTouch) {
@@ -220,7 +205,6 @@ export function LearningPathMiniCards({
           sheetDone || isSheetCurrent
             ? `/sheets/${sheetTouch.sheetId}?touch=${sheetTouch.touch}&from=hub`
             : undefined,
-        yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
       });
     }
   });
@@ -245,7 +229,6 @@ export function LearningPathMiniCards({
           ? `/foundation/boss/${bossLesson.bossStage.id}`
           : "/conversation"
         : undefined,
-    yOffsetClass: waveOffsets[mapNodes.length % waveOffsets.length],
   });
 
   const currentIdx = Math.max(
@@ -255,6 +238,9 @@ export function LearningPathMiniCards({
   const trackProgressPct = Math.round(
     (currentIdx / Math.max(1, mapNodes.length - 1)) * 100,
   );
+
+  // Half a column: puts the track's ends on the first and last node centers
+  const trackInset = `${50 / mapNodes.length}%`;
 
   return (
     <div
@@ -439,166 +425,171 @@ export function LearningPathMiniCards({
         </div>
       ) : (
         <div
-          className={`relative overflow-x-auto rounded-3xl px-4 pt-10 pb-7 ring-1 transition-colors duration-500 ${
+          className={`relative overflow-x-auto rounded-3xl px-4 pt-10 pb-5 ring-1 transition-colors duration-500 ${
             isHardView
               ? "bg-gradient-to-b from-slate-900 via-rose-950/35 to-slate-900 ring-rose-500/25"
               : "bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-emerald-50/20 ring-slate-100"
           }`}
         >
           <div
-            className={`pointer-events-none absolute top-[48%] right-12 left-12 h-2.5 -translate-y-1/2 rounded-full shadow-inner ${
-              isHardView ? "bg-slate-800" : "bg-slate-200/80"
-            }`}
-          >
-            <div
-              className={`h-full rounded-full transition-all duration-700 ${
-                isHardView
-                  ? "bg-gradient-to-r from-rose-500 via-fuchsia-500 to-amber-400"
-                  : "bg-gradient-to-r from-blue-500 via-emerald-400 to-purple-500"
-              }`}
-              style={{ width: `${trackProgressPct}%` }}
-            />
-          </div>
-
-          <div
-            className={`relative z-10 flex items-center justify-between px-2 ${
+            className={`relative ${
               hasUnitSheets ? "min-w-[680px]" : "min-w-[540px]"
             }`}
           >
-            {mapNodes.map((node) => {
-              const styles = nodeStyles[node.kind];
-              const buttonStyle = node.isCurrent
-                ? styles.active
-                : node.isDone
-                  ? styles.done
-                  : styles.locked;
+            {/* top-8 = middle of the h-16 node slot */}
+            <div
+              className={`pointer-events-none absolute top-8 h-2.5 -translate-y-1/2 rounded-full shadow-inner ${
+                isHardView ? "bg-slate-800" : "bg-slate-200/80"
+              }`}
+              style={{ left: trackInset, right: trackInset }}
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${
+                  isHardView
+                    ? "bg-gradient-to-r from-rose-500 via-fuchsia-500 to-amber-400"
+                    : "bg-gradient-to-r from-blue-500 via-emerald-400 to-purple-500"
+                }`}
+                style={{ width: `${trackProgressPct}%` }}
+              />
+            </div>
 
-              const pedestalColor = node.isCurrent
-                ? styles.pedestalActive
-                : node.isDone
-                  ? styles.pedestalDone
-                  : styles.pedestalLocked;
+            <div className="relative z-10 flex items-start">
+              {mapNodes.map((node) => {
+                const styles = nodeStyles[node.kind];
+                const buttonStyle = node.isCurrent
+                  ? styles.active
+                  : node.isDone
+                    ? styles.done
+                    : styles.locked;
 
-              const isBridge = node.kind === "BRIDGE";
-              const isSheet = node.kind === "SHEET";
-              const isBoss = node.kind === "BOSS";
+                const pedestalColor = node.isCurrent
+                  ? styles.pedestalActive
+                  : node.isDone
+                    ? styles.pedestalDone
+                    : styles.pedestalLocked;
 
-              const sizeClasses = isBoss
-                ? "h-16 w-16 rounded-[1.4rem] text-base"
-                : isBridge || isSheet
-                  ? "h-11 w-11 rounded-2xl text-sm"
-                  : "h-14 w-14 rounded-[1.25rem] text-lg";
+                const isBridge = node.kind === "BRIDGE";
+                const isSheet = node.kind === "SHEET";
+                const isBoss = node.kind === "BOSS";
 
-              const innerNodeContent = (
-                <>
-                  {node.isCurrent && (
-                    <span
-                      className={`pointer-events-none absolute -inset-2 animate-pulse rounded-3xl blur-md ${styles.halo}`}
-                    />
-                  )}
+                const sizeClasses = isBoss
+                  ? "h-16 w-16 rounded-[1.4rem] text-base"
+                  : isBridge || isSheet
+                    ? "h-11 w-11 rounded-2xl text-sm"
+                    : "h-14 w-14 rounded-[1.25rem] text-lg";
 
-                  <div
-                    className={`relative z-10 flex items-center justify-center font-black transition-all duration-150 ${sizeClasses} ${buttonStyle} ${
-                      node.href
-                        ? "group-hover:-translate-y-1 group-active:translate-y-1 group-active:border-b-2"
-                        : ""
-                    }`}
-                  >
-                    {isBoss ? (
-                      <div className="flex flex-col items-center leading-none">
-                        <Crown
-                          className={`mb-0.5 h-4 w-4 ${
-                            isHardView
-                              ? "fill-slate-950 text-slate-950"
-                              : "fill-amber-300 text-amber-300"
-                          }`}
-                        />
-                        <Swords className="h-5 w-5" />
-                      </div>
-                    ) : isBridge ? (
-                      <Zap className="h-5 w-5 fill-current" />
-                    ) : isSheet ? (
-                      <Scroll className="h-5 w-5" />
-                    ) : (
-                      <span>{node.label}</span>
+                const innerNodeContent = (
+                  <>
+                    {node.isCurrent && (
+                      <span
+                        className={`pointer-events-none absolute -inset-2 animate-pulse rounded-3xl blur-md ${styles.halo}`}
+                      />
                     )}
 
-                    {node.isDone ? (
-                      <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs ring-2 ring-white">
-                        <Check className="h-3 w-3 stroke-[3.5]" />
-                      </span>
-                    ) : !node.isCurrent ? (
-                      <span
-                        className={`absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full shadow-xs ring-1 ${
-                          isHardView
-                            ? "bg-slate-900 text-slate-500 ring-slate-700"
-                            : "bg-white text-slate-400 ring-slate-200"
+                    {/* Same-height slot so every node shares one center line */}
+                    <div className="flex h-16 items-center justify-center">
+                      <div
+                        className={`relative z-10 flex items-center justify-center font-black transition-all duration-150 ${sizeClasses} ${buttonStyle} ${
+                          node.href
+                            ? "group-hover:-translate-y-1 group-active:translate-y-1 group-active:border-b-2"
+                            : ""
                         }`}
                       >
-                        <Lock className="h-2.5 w-2.5" />
-                      </span>
-                    ) : null}
-                  </div>
+                        {isBoss ? (
+                          <div className="flex flex-col items-center leading-none">
+                            <Crown
+                              className={`mb-0.5 h-4 w-4 ${
+                                isHardView
+                                  ? "fill-slate-950 text-slate-950"
+                                  : "fill-amber-300 text-amber-300"
+                              }`}
+                            />
+                            <Swords className="h-5 w-5" />
+                          </div>
+                        ) : isBridge ? (
+                          <Zap className="h-5 w-5 fill-current" />
+                        ) : isSheet ? (
+                          <Scroll className="h-5 w-5" />
+                        ) : (
+                          <span>{node.label}</span>
+                        )}
 
-                  <div
-                    className={`mt-1.5 rounded-full transition-all ${
-                      isBoss
-                        ? "h-2.5 w-14"
-                        : isBridge || isSheet
-                          ? "h-2 w-9"
-                          : "h-2.5 w-12"
-                    } ${pedestalColor}`}
-                  />
+                        {node.isDone ? (
+                          <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs ring-2 ring-white">
+                            <Check className="h-3 w-3 stroke-[3.5]" />
+                          </span>
+                        ) : !node.isCurrent ? (
+                          <span
+                            className={`absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full shadow-xs ring-1 ${
+                              isHardView
+                                ? "bg-slate-900 text-slate-500 ring-slate-700"
+                                : "bg-white text-slate-400 ring-slate-200"
+                            }`}
+                          >
+                            <Lock className="h-2.5 w-2.5" />
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
 
-                  <span
-                    className={`mt-1.5 max-w-[74px] truncate text-center text-[10px] font-extrabold tracking-tight ${
-                      node.isCurrent
-                        ? isHardView
-                          ? "font-black text-white"
-                          : "font-black text-slate-900"
-                        : styles.labelColor
-                    }`}
-                    title={node.subLabel}
-                  >
-                    {node.subLabel}
-                  </span>
-                </>
-              );
-
-              return (
-                <div
-                  key={node.id}
-                  className={`flex flex-col items-center ${node.yOffsetClass} transition-transform duration-300`}
-                >
-                  {node.isCurrent && (
                     <div
-                      className={`-mt-7 mb-1.5 animate-bounce rounded-full px-2.5 py-0.5 text-[9px] font-black tracking-wider uppercase shadow-md ${
-                        isHardView
-                          ? "bg-rose-500 text-white"
-                          : isSheet
-                            ? "bg-emerald-600 text-white"
-                            : "bg-slate-900 text-amber-300"
-                      }`}
-                    >
-                      Active
-                    </div>
-                  )}
+                      className={`mt-1.5 h-2 rounded-full transition-all ${
+                        isBoss ? "w-14" : isBridge || isSheet ? "w-9" : "w-12"
+                      } ${pedestalColor}`}
+                    />
 
-                  {node.href ? (
-                    <Link
-                      href={node.href}
-                      className="group relative flex cursor-pointer flex-col items-center focus:outline-none"
+                    <span
+                      className={`mt-1.5 line-clamp-2 w-full px-0.5 text-center text-[10px] leading-tight font-extrabold tracking-tight ${
+                        node.isCurrent
+                          ? isHardView
+                            ? "font-black text-white"
+                            : "font-black text-slate-900"
+                          : styles.labelColor
+                      }`}
+                      title={node.subLabel}
                     >
-                      {innerNodeContent}
-                    </Link>
-                  ) : (
-                    <div className="group relative flex cursor-default flex-col items-center">
-                      {innerNodeContent}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                      {node.subLabel}
+                    </span>
+                  </>
+                );
+
+                return (
+                  <div
+                    key={node.id}
+                    className="relative flex min-w-0 flex-1 flex-col items-center"
+                  >
+                    {node.isCurrent && (
+                      <div className="pointer-events-none absolute inset-x-0 -top-6 z-20 flex justify-center">
+                        <span
+                          className={`animate-bounce rounded-full px-2.5 py-0.5 text-[9px] font-black tracking-wider uppercase shadow-md ${
+                            isHardView
+                              ? "bg-rose-500 text-white"
+                              : isSheet
+                                ? "bg-emerald-600 text-white"
+                                : "bg-slate-900 text-amber-300"
+                          }`}
+                        >
+                          Active
+                        </span>
+                      </div>
+                    )}
+
+                    {node.href ? (
+                      <Link
+                        href={node.href}
+                        className="group relative flex w-full cursor-pointer flex-col items-center focus:outline-none"
+                      >
+                        {innerNodeContent}
+                      </Link>
+                    ) : (
+                      <div className="group relative flex w-full cursor-default flex-col items-center">
+                        {innerNodeContent}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
