@@ -1,10 +1,11 @@
 // components/sheets/verbs/verb-page1-tables.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Ear, Mic, PencilLine, Volume2 } from "lucide-react";
-import { slugUnicode, useSheet } from "@/context/sheet-context";
+import { useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
+import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
 
 // "avoir (Singulier)" -> "avoir" + "Singulier"
@@ -38,7 +39,6 @@ export function VerbPage1Tables() {
     sheet,
     targetLangCode,
     verbIntros,
-    verbIntroImageUrls,
     activeTouch,
     tables,
     setActiveTab,
@@ -62,6 +62,35 @@ export function VerbPage1Tables() {
     if (i >= 0) setViewIdx(i);
   }
 
+  // Sign the picture keys here: intro.imageKey, else content.verbImages
+  const verbImages = ((sheet.content as any)?.verbImages ?? {}) as Record<
+    string,
+    string
+  >;
+  const imageKeys = [
+    ...verbIntros.map((i) => (i as any).imageKey),
+    ...Object.values(verbImages),
+  ].filter((k): k is string => typeof k === "string" && k !== "");
+  const imageKeyList = Array.from(new Set(imageKeys)).join("\n");
+
+  const [signed, setSigned] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    const keys = imageKeyList.split("\n").filter((k) => k && !/^https?:/.test(k));
+    if (keys.length === 0) return;
+    let cancelled = false;
+    getPresignedUrls(keys)
+      .then((res) => {
+        if (!cancelled) setSigned(res || {});
+      })
+      .catch((err) => {
+        console.error("Could not sign verb images", err);
+        if (!cancelled) setSigned({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [imageKeyList]);
+
   const table = tables[viewIdx] || tables[0];
   if (!table) return null;
 
@@ -78,20 +107,19 @@ export function VerbPage1Tables() {
   const introIdx = exactIdx >= 0 ? exactIdx : verbIntros[viewIdx] ? viewIdx : 0;
   const intro = verbIntros[introIdx];
 
-  // Picture for this group (presigned by the sheet context)
-  const images = verbIntroImageUrls as any;
-  const imageUrl: string | undefined = [
-    table.verb,
-    slugUnicode(table.verb),
-    table.id,
-    (intro as any)?.imageKey,
-    intro?.verb,
-    introIdx,
-  ]
-    .map((k) => (k == null ? undefined : images?.[k]))
-    .map((v) => (typeof v === "string" ? v : v?.imageUrl || v?.url))
-    .find(Boolean);
-  const hasImage = Boolean(imageUrl || (intro as any)?.imageKey);
+  // Picture for this group
+  const imageKey: string | undefined =
+    (intro as any)?.imageKey ||
+    verbImages[table.verb] ||
+    verbImages[intro?.verb ?? ""] ||
+    Object.values(verbImages)[viewIdx];
+  const imageUrl = !imageKey
+    ? undefined
+    : /^https?:/.test(imageKey)
+      ? imageKey
+      : signed?.[imageKey];
+  // Keep the space while signing; drop it if there is no picture to show
+  const hasImage = Boolean(imageUrl || (imageKey && signed === null));
   const pattern = resolveEndingPattern(table, intro, targetLangCode);
   const rules = pattern?.rules.slice(0, 3) ?? [];
 
