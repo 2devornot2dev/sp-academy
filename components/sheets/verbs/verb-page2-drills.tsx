@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Camera,
@@ -14,9 +15,13 @@ import {
   Loader2,
   Sparkles,
   Volume2,
+  X,
 } from "lucide-react";
+import { playSfx } from "@/lib/sfx";
 import { useSheet, foldAccents } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
+
+type EntryStatus = "idle" | "correct" | "incorrect";
 
 export function VerbPage2Drills() {
   const {
@@ -28,14 +33,11 @@ export function VerbPage2Drills() {
     setActiveTab,
     answers,
     setAnswer,
-    answeredCount,
     activeTouch,
     isFromHub,
     isTouch1Only,
     isTouch2Only,
     isCurrentTouchAlreadyDone,
-    singularsAnsweredCount,
-    pluralsAnsweredCount,
     saveTouchAndReturnToHub,
     isAnalyzingSheet,
     isAiReviewFinished,
@@ -64,18 +66,72 @@ export function VerbPage2Drills() {
     return questions;
   }, [isTouch1Only, isTouch2Only, s1Questions, s2Questions, questions]);
 
-  const s1Total = s1Questions.length || 6;
-  const s2Total = s2Questions.length || 6;
+  const isAnswerCorrect = (q: (typeof questions)[number], rawVal?: string) => {
+    const val = (rawVal ?? answers[q.id] ?? "").trim();
+    const corr = (q.correctAnswer || "").trim();
+    return Boolean(val && corr && foldAccents(val) === foldAccents(corr));
+  };
 
-  const isTouch1Complete = isTouch1Only && singularsAnsweredCount >= s1Total;
-  const isTouch2Complete = isTouch2Only && pluralsAnsweredCount >= s2Total;
-  const allAnswered =
+  // Explicit per-entry state so typing 1 character never prematurely marks a drill complete
+  const [entryStatuses, setEntryStatuses] = useState<
+    Record<string, EntryStatus>
+  >(() => {
+    const init: Record<string, EntryStatus> = {};
+    questions.forEach((q) => {
+      const val = (answers[q.id] || "").trim();
+      if (!val) {
+        init[q.id] = "idle";
+      } else if (
+        foldAccents(val) === foldAccents((q.correctAnswer || "").trim())
+      ) {
+        init[q.id] = "correct";
+      } else {
+        init[q.id] = "idle";
+      }
+    });
+    return init;
+  });
+
+  const handleEntryChange = (questionId: string, value: string) => {
+    setAnswer(questionId, value);
+    // While actively typing, keep status neutral so we never hijack focus mid-word
+    setEntryStatuses((prev) =>
+      prev[questionId] === "idle" ? prev : { ...prev, [questionId]: "idle" },
+    );
+  };
+
+  const correctScopedCount = useMemo(
+    () =>
+      scopedQuestions.filter(
+        (q) => entryStatuses[q.id] === "correct" && isAnswerCorrect(q),
+      ).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scopedQuestions, entryStatuses, answers],
+  );
+
+  const submittedFullCount = useMemo(
+    () =>
+      questions.filter(
+        (q) =>
+          Boolean(answers[q.id]?.trim()) &&
+          (entryStatuses[q.id] === "correct" ||
+            entryStatuses[q.id] === "incorrect"),
+      ).length,
+    [questions, answers, entryStatuses],
+  );
+
+  const isTouch1Complete =
+    isTouch1Only &&
+    scopedQuestions.length > 0 &&
+    correctScopedCount >= scopedQuestions.length;
+  const isTouch2Complete =
+    isTouch2Only &&
+    scopedQuestions.length > 0 &&
+    correctScopedCount >= scopedQuestions.length;
+  const allFullSubmitted =
     !isPartialTouch &&
     questions.length > 0 &&
-    answeredCount >= questions.length;
-
-  const shouldAutoShowSpotlight =
-    isTouch1Complete || isTouch2Complete || allAnswered;
+    submittedFullCount >= questions.length;
 
   const isAiStepDone = isAiReviewFinished || isAiTimeExhausted;
   const isPhotoStepDone = Boolean(
@@ -83,21 +139,9 @@ export function VerbPage2Drills() {
       (sheet.userResult?.result as any)?.photoVerified,
   );
 
+  // Only show completion spotlight on initial mount if already verified/completed on Touch 3
   const [showCompletionSpotlight, setShowCompletionSpotlight] =
-    useState<boolean>(
-      isCurrentTouchAlreadyDone && isPartialTouch
-        ? false
-        : shouldAutoShowSpotlight,
-    );
-
-  useEffect(() => {
-    if (
-      shouldAutoShowSpotlight &&
-      !(isCurrentTouchAlreadyDone && isPartialTouch)
-    ) {
-      setShowCompletionSpotlight(true);
-    }
-  }, [shouldAutoShowSpotlight, isCurrentTouchAlreadyDone, isPartialTouch]);
+    useState<boolean>(() => !isPartialTouch && (isAiStepDone || isPhotoStepDone));
 
   const activeQuestion = useMemo(() => {
     if (focusedQuestionId) {
@@ -159,26 +203,91 @@ export function VerbPage2Drills() {
     return { verb, meaning, imageUrl, sentence, translation };
   }, [effectiveSceneIdx, tables, sheet.targets, verbIntros, verbIntroImageUrls]);
 
-  const advanceToNextQuestion = () => {
-    if (scopedQuestions.length === 0) return;
+  // Explicit submit/validate handler (runs ONLY on Enter or clicking Next/Finish)
+  const submitCurrentAndAdvance = () => {
+    if (!activeQuestion || scopedQuestions.length === 0) return;
 
-    if (isTouch1Complete || isTouch2Complete || allAnswered) {
-      setShowCompletionSpotlight(true);
+    const rawVal = (answers[activeQuestion.id] || "").trim();
+    const matched = isAnswerCorrect(activeQuestion, rawVal);
+
+    if (isPartialTouch) {
+      // On Part 1 & Part 2, require an accurate entry before marking complete
+      if (!matched) {
+        playSfx("wrong");
+        setEntryStatuses((prev) => ({
+          ...prev,
+          [activeQuestion.id]: "incorrect",
+        }));
+        return;
+      }
+
+      playSfx("correct");
+      setAnswer(activeQuestion.id, activeQuestion.correctAnswer);
+
+      const nextStatuses: Record<string, EntryStatus> = {
+        ...entryStatuses,
+        [activeQuestion.id]: "correct",
+      };
+      setEntryStatuses(nextStatuses);
+
+      const nextUnsolved =
+        scopedQuestions.find(
+          (q, idx) =>
+            idx > activeQuestionIdx &&
+            q.id !== activeQuestion.id &&
+            nextStatuses[q.id] !== "correct",
+        ) ||
+        scopedQuestions.find(
+          (q) => q.id !== activeQuestion.id && nextStatuses[q.id] !== "correct",
+        );
+
+      if (nextUnsolved) {
+        setFocusedQuestionId(nextUnsolved.id);
+      } else {
+        setShowCompletionSpotlight(true);
+      }
       return;
     }
 
-    const nextAfterCurrent = scopedQuestions.find(
-      (q, idx) => idx > activeQuestionIdx && !answers[q.id]?.trim(),
-    );
-    const firstUnanswered = scopedQuestions.find((q) => !answers[q.id]?.trim());
-    const nextQ =
-      nextAfterCurrent ||
-      firstUnanswered ||
-      scopedQuestions[(activeQuestionIdx + 1) % scopedQuestions.length];
+    // Touch 3 / Full Sheet: record entry status (mistakes are reviewed by Vox on AI Whiteboard)
+    if (!rawVal) {
+      playSfx("wrong");
+      setEntryStatuses((prev) => ({
+        ...prev,
+        [activeQuestion.id]: "incorrect",
+      }));
+      return;
+    }
 
-    if (nextQ) {
-      setShowCompletionSpotlight(false);
-      setFocusedQuestionId(nextQ.id);
+    const nextStatus: EntryStatus = matched ? "correct" : "incorrect";
+    if (matched) {
+      playSfx("correct");
+      setAnswer(activeQuestion.id, activeQuestion.correctAnswer);
+    }
+
+    const nextStatuses: Record<string, EntryStatus> = {
+      ...entryStatuses,
+      [activeQuestion.id]: nextStatus,
+    };
+    setEntryStatuses(nextStatuses);
+
+    const nextPending =
+      scopedQuestions.find(
+        (q, idx) =>
+          idx > activeQuestionIdx &&
+          q.id !== activeQuestion.id &&
+          (!answers[q.id]?.trim() || nextStatuses[q.id] === "idle"),
+      ) ||
+      scopedQuestions.find(
+        (q) =>
+          q.id !== activeQuestion.id &&
+          (!answers[q.id]?.trim() || nextStatuses[q.id] === "idle"),
+      );
+
+    if (nextPending) {
+      setFocusedQuestionId(nextPending.id);
+    } else {
+      setShowCompletionSpotlight(true);
     }
   };
 
@@ -208,11 +317,20 @@ export function VerbPage2Drills() {
     ? (activeQuestion.prompt || "").split(/_{2,}/)
     : ["", ""];
 
-  const scopedDoneCount = isTouch1Only
-    ? singularsAnsweredCount
-    : isTouch2Only
-      ? pluralsAnsweredCount
-      : answeredCount;
+  const activeStatus: EntryStatus = activeQuestion
+    ? entryStatuses[activeQuestion.id] || "idle"
+    : "idle";
+
+  const remainingUnsolvedCount = useMemo(() => {
+    if (!activeQuestion) return 0;
+    return scopedQuestions.filter((q) => {
+      if (q.id === activeQuestion.id) return false;
+      if (isPartialTouch) return entryStatuses[q.id] !== "correct";
+      return !answers[q.id]?.trim() || entryStatuses[q.id] === "idle";
+    }).length;
+  }, [activeQuestion, scopedQuestions, isPartialTouch, entryStatuses, answers]);
+
+  const isOnFinalBlank = remainingUnsolvedCount === 0;
 
   return (
     <div className="flex flex-col justify-between gap-3 p-3.5 sm:p-5 md:h-full">
@@ -224,10 +342,10 @@ export function VerbPage2Drills() {
       >
         <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 text-[10px] font-black tracking-wider text-indigo-800 uppercase sm:px-3 sm:text-[11px]">
           {isTouch1Only
-            ? `Part 1 · Singulars (${singularsAnsweredCount}/${s1Total})`
+            ? `Part 1 · Singulars (${correctScopedCount}/${scopedQuestions.length} Correct)`
             : isTouch2Only
-              ? `Part 2 · Plurals (${pluralsAnsweredCount}/${s2Total})`
-              : `Drills (${answeredCount}/${questions.length})${activeTouch ? ` · Part ${activeTouch}/3` : ""}`}
+              ? `Part 2 · Plurals (${correctScopedCount}/${scopedQuestions.length} Correct)`
+              : `Drills (${submittedFullCount}/${questions.length})${activeTouch ? ` · Part ${activeTouch}/3` : ""}`}
         </span>
 
         {isPartialTouch ? (
@@ -240,31 +358,32 @@ export function VerbPage2Drills() {
               className="inline-flex items-center gap-1 rounded-xl border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-3 py-1 text-[11px] font-black text-white shadow-2xs transition hover:brightness-105"
             >
               <Check className="h-3 w-3 stroke-[3]" />
-              <span>{isCurrentTouchAlreadyDone ? "Save" : "Save & Unlock"}</span>
+              <span>
+                {isCurrentTouchAlreadyDone ? "Save" : "Save & Unlock"}
+              </span>
             </button>
           )
         ) : (
-          /* Single compact row on mobile (1. Drills · 2. AI · 3. Photo) */
           <div className="grid w-full grid-cols-3 gap-1 text-[10px] font-black sm:flex sm:w-auto sm:items-center sm:gap-1.5 sm:text-[11px]">
             <button
               type="button"
               onClick={() => setShowCompletionSpotlight(false)}
               className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 whitespace-nowrap transition sm:px-2.5 ${
-                allAnswered
+                allFullSubmitted
                   ? "bg-emerald-100 text-emerald-800"
                   : "bg-indigo-600 text-white shadow-2xs"
               }`}
             >
-              {allAnswered ? (
+              {allFullSubmitted ? (
                 <Check className="h-3 w-3 shrink-0 stroke-[3]" />
               ) : (
                 <CircleDot className="h-3 w-3 shrink-0 animate-pulse" />
               )}
               <span className="sm:hidden">
-                1. {answeredCount}/{questions.length}
+                1. {submittedFullCount}/{questions.length}
               </span>
               <span className="hidden sm:inline">
-                1. Drills ({answeredCount}/{questions.length})
+                1. Drills ({submittedFullCount}/{questions.length})
               </span>
             </button>
 
@@ -273,24 +392,25 @@ export function VerbPage2Drills() {
             <button
               type="button"
               onClick={() => {
-                if (allAnswered) void checkAnswersAndUnlockAi();
+                if (allFullSubmitted) void checkAnswersAndUnlockAi();
               }}
               className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 whitespace-nowrap transition sm:px-2.5 ${
                 isAiStepDone
                   ? "bg-emerald-100 text-emerald-800"
-                  : allAnswered
+                  : allFullSubmitted
                     ? "animate-pulse bg-indigo-600 text-white shadow-2xs"
                     : "bg-slate-100 text-slate-400"
               }`}
             >
               {isAiStepDone ? (
                 <Check className="h-3 w-3 shrink-0 stroke-[3]" />
-              ) : allAnswered ? (
+              ) : allFullSubmitted ? (
                 <Sparkles className="h-3 w-3 shrink-0" />
               ) : null}
               <span className="sm:hidden">2. AI</span>
               <span className="hidden sm:inline">
-                2. AI Review{allAnswered && !isAiStepDone ? " (Action)" : ""}
+                2. AI Review
+                {allFullSubmitted && !isAiStepDone ? " (Action)" : ""}
               </span>
             </button>
 
@@ -334,7 +454,6 @@ export function VerbPage2Drills() {
               : "border-sky-200 border-b-blue-300 bg-white sm:bg-sky-100"
           }`}
         >
-          {/* Image Wrapper: natural 16:9 block on mobile so full artwork shows; full-bleed background on sm+ */}
           <div className="relative h-44 w-full shrink-0 overflow-hidden sm:static sm:h-auto">
             {activeSceneData.imageUrl ? (
               <img
@@ -348,14 +467,13 @@ export function VerbPage2Drills() {
             )}
 
             <div
-              className={`pointer-events-none hidden sm:block sm:absolute sm:inset-x-0 sm:bottom-0 sm:h-28 sm:bg-gradient-to-t sm:to-transparent ${
+              className={`pointer-events-none hidden sm:absolute sm:inset-x-0 sm:bottom-0 sm:block sm:h-28 sm:bg-gradient-to-t sm:to-transparent ${
                 isSecondSceneVerb
                   ? "from-purple-950/45 via-purple-800/15"
                   : "from-blue-900/45 via-blue-700/15"
               }`}
             />
 
-            {/* Floating top controls: clean speaker button (+ switcher ONLY when full sheet unlocked) */}
             <div className="absolute inset-x-2.5 top-2.5 z-10 flex items-center justify-between gap-2 sm:relative sm:inset-auto">
               {!isPartialTouch && tables.length > 1 ? (
                 <div className="inline-flex rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/90 p-0.5 shadow-sm backdrop-blur-md">
@@ -393,7 +511,6 @@ export function VerbPage2Drills() {
             </div>
           </div>
 
-          {/* Caption: seamlessly attached below image on mobile; floating glass card on sm+ */}
           <div
             className={`relative z-10 border-t border-slate-100 bg-white px-3.5 py-2.5 text-slate-900 sm:rounded-2xl sm:border sm:border-b-[4px] sm:border-white/90 sm:bg-white/95 sm:py-2 sm:shadow-md sm:backdrop-blur-md ${
               isSecondSceneVerb
@@ -424,7 +541,7 @@ export function VerbPage2Drills() {
           </div>
         </Reveal>
 
-        {/* RIGHT 7 COLS: Touch 1/2 Completion Stage OR Full 12/12 Stage OR Active Question */}
+        {/* RIGHT 7 COLS: Completion Stage OR Active Question */}
         {showCompletionSpotlight && (isTouch1Complete || isTouch2Complete) ? (
           <Reveal
             key="touch-partial-complete"
@@ -443,13 +560,13 @@ export function VerbPage2Drills() {
             <div className="my-auto max-w-md space-y-1.5">
               <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-2xl">
                 {isTouch1Complete
-                  ? `You locked in the Singular forms of ${sheet.targets?.[0] || "this verb"}!`
-                  : `You locked in the Plural forms of ${sheet.targets?.[0] || "this verb"}!`}
+                  ? `You nailed all ${scopedQuestions.length} Singular forms of ${sheet.targets?.[0] || "this verb"}!`
+                  : `You nailed all ${scopedQuestions.length} Plural forms of ${sheet.targets?.[0] || "this verb"}!`}
               </h3>
               <p className="text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
                 {isTouch1Complete
                   ? "Save your Part 1 progress to return to the Learning Hub and unlock your next Spoon!"
-                  : "Save your Part 2 progress to return to the Learning Hub and unlock Spoon 3 + your Live AI Review next!"}
+                  : "Save your Part 2 progress to return to the Learning Hub and unlock Spoon 3 + Live AI Review next!"}
               </p>
             </div>
 
@@ -485,7 +602,7 @@ export function VerbPage2Drills() {
               </button>
             </div>
           </Reveal>
-        ) : showCompletionSpotlight && allAnswered ? (
+        ) : showCompletionSpotlight && allFullSubmitted ? (
           <Reveal
             key="completion-spotlight"
             y={12}
@@ -663,9 +780,13 @@ export function VerbPage2Drills() {
               y={14}
               delay={0.12}
               className={`relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 px-4 py-4 transition-colors duration-300 sm:px-6 lg:col-span-7 ${
-                isSecondQuestionVerb
-                  ? "border-purple-200/90 bg-purple-50/25"
-                  : "border-sky-200/90 bg-sky-50/25"
+                activeStatus === "incorrect"
+                  ? "border-rose-300 bg-rose-50/35"
+                  : activeStatus === "correct"
+                    ? "border-emerald-300 bg-emerald-50/30"
+                    : isSecondQuestionVerb
+                      ? "border-purple-200/90 bg-purple-50/25"
+                      : "border-sky-200/90 bg-sky-50/25"
               }`}
             >
               <span
@@ -716,21 +837,28 @@ export function VerbPage2Drills() {
                     <span>{splitPrompt[0]}</span>
                     <input
                       type="text"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={answers[activeQuestion.id] || ""}
                       onChange={(e) =>
-                        setAnswer(activeQuestion.id, e.target.value)
+                        handleEntryChange(activeQuestion.id, e.target.value)
                       }
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault();
-                          advanceToNextQuestion();
+                          submitCurrentAndAdvance();
                         }
                       }}
                       placeholder="verb..."
                       className={`w-32 rounded-2xl border-2 bg-white px-3 py-1 text-center font-serif text-lg font-black italic shadow-inner focus:outline-none sm:w-36 sm:text-2xl ${
-                        isSecondQuestionVerb
-                          ? "border-purple-400 text-purple-700 focus:border-purple-600"
-                          : "border-sky-400 text-blue-700 focus:border-blue-600"
+                        activeStatus === "incorrect"
+                          ? "border-rose-400 text-rose-700 focus:border-rose-600"
+                          : activeStatus === "correct"
+                            ? "border-emerald-400 text-emerald-700 focus:border-emerald-600"
+                            : isSecondQuestionVerb
+                              ? "border-purple-400 text-purple-700 focus:border-purple-600"
+                              : "border-sky-400 text-blue-700 focus:border-blue-600"
                       }`}
                     />
                   </div>
@@ -747,6 +875,17 @@ export function VerbPage2Drills() {
                     &ldquo;{activeQuestion.translation}&rdquo;
                   </p>
                 )}
+
+                {activeStatus === "incorrect" && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {(answers[activeQuestion.id] || "").trim()
+                        ? "Not quite — check Page 1 or tap Hint!"
+                        : "Type the verb form before continuing."}
+                    </span>
+                  </p>
+                )}
               </div>
 
               <div className="relative z-10 flex items-center justify-between gap-3">
@@ -754,23 +893,25 @@ export function VerbPage2Drills() {
                   <span className="hidden sm:inline">
                     Press{" "}
                     <strong className="font-bold text-slate-600">Enter</strong>{" "}
-                    to advance •{" "}
+                    to check •{" "}
                   </span>
-                  {scopedDoneCount}/{scopedQuestions.length} filled
+                  {isPartialTouch
+                    ? `${correctScopedCount}/${scopedQuestions.length} correct`
+                    : `${submittedFullCount}/${scopedQuestions.length} checked`}
                 </span>
 
                 <button
                   type="button"
-                  onClick={advanceToNextQuestion}
+                  onClick={submitCurrentAndAdvance}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-2 px-4 py-2 text-xs font-black whitespace-nowrap text-white shadow-2xs transition hover:brightness-105 ${
-                    shouldAutoShowSpotlight
+                    isOnFinalBlank
                       ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
                       : isSecondQuestionVerb
                         ? "border-purple-900 bg-gradient-to-b from-purple-500 to-indigo-600"
                         : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
                   }`}
                 >
-                  <span>{shouldAutoShowSpotlight ? "Done" : "Next"}</span>
+                  <span>{isOnFinalBlank ? "Finish" : "Next"}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -808,10 +949,7 @@ export function VerbPage2Drills() {
                 {group.items.map((q, qIdx) => {
                   const isFocused =
                     !showCompletionSpotlight && activeQuestion?.id === q.id;
-                  const val = (answers[q.id] || "").trim();
-                  const isMatch =
-                    val &&
-                    foldAccents(val) === foldAccents(q.correctAnswer || "");
+                  const status: EntryStatus = entryStatuses[q.id] || "idle";
                   const parts = (q.prompt || "").split(/_{2,}/);
 
                   return (
@@ -838,31 +976,39 @@ export function VerbPage2Drills() {
                         <span>{parts[0]}</span>
                         <input
                           type="text"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
                           value={answers[q.id] || ""}
                           onFocus={() => {
                             setShowCompletionSpotlight(false);
                             setFocusedQuestionId(q.id);
                           }}
-                          onChange={(e) => setAnswer(q.id, e.target.value)}
+                          onChange={(e) =>
+                            handleEntryChange(q.id, e.target.value)
+                          }
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
-                              advanceToNextQuestion();
+                              submitCurrentAndAdvance();
                             }
                           }}
                           className={`w-24 rounded-full border px-2.5 py-0.5 text-center text-xs font-black transition focus:outline-none ${
-                            isMatch
+                            status === "correct"
                               ? "border-emerald-400 bg-emerald-100/80 text-emerald-900"
-                              : val
-                                ? "border-amber-400 bg-amber-50 text-amber-900"
+                              : status === "incorrect"
+                                ? "border-rose-400 bg-rose-50 text-rose-800"
                                 : "border-slate-300 bg-slate-50 text-slate-700"
                           }`}
                         />
                         <span>{parts[1]}</span>
                       </div>
 
-                      {isMatch && (
+                      {status === "correct" && (
                         <Check className="h-4 w-4 shrink-0 stroke-[3] text-emerald-600" />
+                      )}
+                      {status === "incorrect" && (
+                        <X className="h-4 w-4 shrink-0 stroke-[3] text-rose-500" />
                       )}
                     </Reveal>
                   );
@@ -890,7 +1036,7 @@ export function VerbPage2Drills() {
         </button>
 
         <span className="hidden text-xs font-bold text-slate-400 sm:inline">
-          Click any row above to edit an answer
+          Press Enter or Next to check each blank
         </span>
       </Reveal>
     </div>
