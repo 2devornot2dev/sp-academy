@@ -66,7 +66,7 @@ function TipCarousel({
   const current = index % count;
   const go = (i: number) => setIndex((i + count) % count);
   const arrow =
-    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition hover:text-slate-900";
+    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition hover:text-slate-900 sm:h-9 sm:w-9";
 
   return (
     <section
@@ -83,11 +83,11 @@ function TipCarousel({
           go(current + (dx < 0 ? 1 : -1));
         setTouchX(null);
       }}
-      className={`shrink-0 rounded-3xl px-3 pt-3 pb-2.5 sm:px-4 ${theme.head}`}
+      className={`shrink-0 rounded-2xl px-2.5 pt-2.5 pb-2 sm:rounded-3xl sm:px-4 sm:pt-3 sm:pb-2.5 ${theme.head}`}
     >
       <style>{`@keyframes tip-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}`}</style>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3">
         {count > 1 && (
           <button
             type="button"
@@ -95,7 +95,7 @@ function TipCarousel({
             className={arrow}
             aria-label="Previous tip"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         )}
 
@@ -107,17 +107,17 @@ function TipCarousel({
               <div
                 key={i}
                 aria-hidden={!active}
-                className={`col-start-1 row-start-1 flex min-h-[76px] flex-col justify-center gap-1 text-center transition duration-300 ${
+                className={`col-start-1 row-start-1 flex min-h-[54px] flex-col justify-center gap-1 text-center transition duration-300 sm:min-h-[76px] sm:gap-1.5 ${
                   active ? "opacity-100" : "invisible translate-x-3 opacity-0"
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center gap-1.5 text-[11px] font-black tracking-widest uppercase ${theme.text}`}
+                  className={`flex items-center justify-center gap-1 text-[10px] font-black tracking-widest uppercase sm:gap-1.5 sm:text-[11px] ${theme.text}`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   {tip.label}
                 </span>
-                <p className="text-balance text-sm font-bold leading-snug text-slate-800 sm:text-lg">
+                <p className="text-balance text-xs font-bold leading-snug text-slate-800 sm:text-base">
                   {tip.text.split(KEY_BITS).map((part, j) =>
                     j % 2 ? (
                       <span key={j} className={`font-black ${theme.text}`}>
@@ -140,13 +140,13 @@ function TipCarousel({
             className={arrow}
             aria-label="Next tip"
           >
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         )}
       </div>
 
       {count > 1 && (
-        <div className="mt-1.5 flex justify-center gap-1.5">
+        <div className="mt-1 flex justify-center gap-1.5 sm:mt-1.5">
           {tips.map((tip, i) => (
             <button
               key={i}
@@ -158,7 +158,7 @@ function TipCarousel({
             >
               <span
                 className={`block h-1.5 overflow-hidden rounded-full bg-slate-300/60 transition-all ${
-                  i === current ? "w-10" : "w-4"
+                  i === current ? "w-8 sm:w-10" : "w-3.5 sm:w-4"
                 } ${theme.text}`}
               >
                 {i === current && (
@@ -259,7 +259,11 @@ export function VerbPage1Tables() {
     (i) => i.verb.toLowerCase() === table.verb.toLowerCase(),
   );
   const introIdx =
-    exactIdx >= 0 ? exactIdx : verbIntros[effectiveViewIdx] ? effectiveViewIdx : 0;
+    exactIdx >= 0
+      ? exactIdx
+      : verbIntros[effectiveViewIdx]
+        ? effectiveViewIdx
+        : 0;
   const intro = verbIntros[introIdx];
 
   const imageKey: string | undefined =
@@ -310,7 +314,7 @@ export function VerbPage1Tables() {
 
   return (
     <div className="flex flex-col gap-3 p-3.5 sm:p-6 md:h-full">
-      {/* SINGULAR / PLURAL SWITCH (Hidden on Part 1 & Part 2 so they ONLY see their pathed part) */}
+      {/* SINGULAR / PLURAL SWITCH (Hidden on Part 1 & Part 2) */}
       {!isPartialTouch && tables.length > 1 && (
         <div
           role="tablist"
@@ -325,18 +329,18 @@ export function VerbPage1Tables() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setViewIdx(i)}
-                className={`flex flex-1 flex-wrap items-baseline justify-center gap-x-2 rounded-xl px-3 py-2 transition ${
+                className={`flex flex-1 flex-wrap items-baseline justify-center gap-x-2 rounded-xl px-2.5 py-1.5 transition sm:px-3 sm:py-2 ${
                   active ? "bg-white shadow-sm" : "hover:bg-white/60"
                 }`}
               >
                 <span
-                  className={`text-sm font-black capitalize ${
+                  className={`text-xs font-black capitalize sm:text-sm ${
                     active ? THEMES[i % THEMES.length].text : "text-slate-600"
                   }`}
                 >
                   {tabLabel(t)}
                 </span>
-                <span className="text-[11px] font-semibold text-slate-400">
+                <span className="hidden text-[11px] font-semibold text-slate-400 sm:inline">
                   {t.rows?.map((r) => r.subject).join(" · ")}
                 </span>
               </button>
@@ -352,10 +356,10 @@ export function VerbPage1Tables() {
         className="flex flex-1 flex-col gap-3"
       >
         {/* PICTURE + STORY */}
-        <div className="flex shrink-0 flex-col gap-3.5 sm:flex-row sm:items-stretch sm:gap-4">
+        <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-stretch sm:gap-4">
           {hasImage && (
             <div
-              className={`relative h-44 w-full shrink-0 overflow-hidden rounded-3xl bg-slate-100 sm:h-auto sm:min-h-44 sm:w-52 [@media(min-height:860px)]:sm:min-h-56 [@media(min-height:860px)]:sm:w-60 ${
+              className={`relative h-40 w-full shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:h-auto sm:min-h-44 sm:w-52 sm:rounded-3xl [@media(min-height:860px)]:sm:min-h-56 [@media(min-height:860px)]:sm:w-60 ${
                 imageUrl ? "" : "animate-pulse"
               }`}
             >
@@ -372,24 +376,24 @@ export function VerbPage1Tables() {
           <div className="relative isolate flex min-w-0 flex-1 flex-col justify-between gap-2 overflow-hidden">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-7 left-0 -z-10 select-none whitespace-nowrap font-serif text-[8rem] leading-none font-black italic tracking-tighter text-slate-200 sm:text-[11rem]"
+              className="pointer-events-none absolute -bottom-7 left-0 -z-10 select-none whitespace-nowrap font-serif text-[7rem] leading-none font-black italic tracking-tighter text-slate-200 sm:text-[11rem]"
             >
               {verb}
             </span>
 
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <div className="space-y-1 sm:space-y-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:gap-x-3">
                 <h2
-                  className={`font-serif text-3xl font-black italic tracking-tight sm:text-4xl ${theme.text}`}
+                  className={`font-serif text-2xl font-black italic tracking-tight sm:text-4xl ${theme.text}`}
                 >
                   {verb}
                 </h2>
                 {meaning && (
-                  <span className="text-sm font-medium italic text-slate-400 sm:text-base">
+                  <span className="text-xs font-medium italic text-slate-400 sm:text-base">
                     {meaning}
                   </span>
                 )}
-                <span className="self-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-500 uppercase">
+                <span className="self-center rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-black tracking-wider text-slate-500 uppercase sm:px-2.5 sm:text-[10px]">
                   {isTouch1Only
                     ? "Singulars"
                     : isTouch2Only
@@ -402,7 +406,7 @@ export function VerbPage1Tables() {
                   `Use ${verb}${meaning ? ` (${meaning})` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`}
               </p>
               {intro?.proTip && (
-                <p className="text-xs leading-relaxed text-slate-500">
+                <p className="text-[11px] leading-relaxed text-slate-500 sm:text-xs">
                   <span className={`mr-1.5 font-black uppercase ${theme.text}`}>
                     Tip
                   </span>
@@ -411,21 +415,21 @@ export function VerbPage1Tables() {
               )}
             </div>
 
-            <div className="flex items-center gap-3 rounded-2xl bg-white/60 px-3 py-2 ring-1 ring-slate-200/70">
+            <div className="flex items-center gap-2.5 rounded-2xl bg-white/70 px-3 py-2 ring-1 ring-slate-200/70 sm:gap-3">
               <button
                 type="button"
                 onClick={() => speakText(example)}
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${theme.soft}`}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${theme.soft}`}
                 title="Hear example"
                 aria-label="Hear example"
               >
                 <Volume2 className="h-4 w-4" />
               </button>
               <div className="min-w-0">
-                <p className="font-serif text-base font-bold leading-snug text-slate-900 sm:text-lg">
+                <p className="font-serif text-sm font-bold leading-snug text-slate-900 sm:text-lg">
                   “{example}”
                 </p>
-                <p className="text-xs font-medium text-slate-500">
+                <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
                   {exampleNative}
                 </p>
               </div>
@@ -433,14 +437,14 @@ export function VerbPage1Tables() {
           </div>
         </div>
 
-        {/* CONJUGATIONS */}
+        {/* CONJUGATIONS (Clean 2-part flowing rows on mobile, aligned columns on sm+) */}
         <div
-          className={`flex flex-1 flex-col overflow-hidden rounded-3xl border-2 bg-white md:max-h-[340px] ${theme.panel}`}
+          className={`flex flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white sm:rounded-3xl md:max-h-[340px] ${theme.panel}`}
         >
           <div
-            className={`flex shrink-0 items-center justify-between px-4 py-2 ${theme.head}`}
+            className={`flex shrink-0 items-center justify-between px-3.5 py-2 sm:px-4 ${theme.head}`}
           >
-            <span className="text-[11px] font-black tracking-widest text-slate-500 uppercase">
+            <span className="text-[10px] font-black tracking-widest text-slate-500 uppercase sm:text-[11px]">
               Listen, then say it
             </span>
             <button
@@ -452,7 +456,7 @@ export function VerbPage1Tables() {
                     .join(". "),
                 )
               }
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black transition ${theme.soft}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black transition sm:gap-1.5 sm:px-3 sm:text-[11px] ${theme.soft}`}
             >
               <Volume2 className="h-3.5 w-3.5" />
               Play all
@@ -462,28 +466,46 @@ export function VerbPage1Tables() {
           <div className="flex flex-1 flex-col divide-y divide-slate-100">
             {(table.rows || []).map((row) => {
               const score = rowScores[row.id];
-              const phrase = `${row.subject} ${row.conjugation}`;
+              const phrase = joinPhrase(row.subject, row.conjugation);
               const passed = typeof score === "number" && score >= 80;
 
               return (
                 <div
                   key={row.id}
-                  className={`flex min-h-[54px] flex-1 items-center gap-2.5 px-3 transition sm:gap-5 sm:px-4 ${
+                  className={`flex min-h-[54px] flex-1 items-center justify-between gap-2.5 px-3.5 py-2 transition sm:gap-5 sm:px-4 sm:py-0 ${
                     highlightedRowId === row.id
                       ? theme.highlight
                       : "hover:bg-slate-50/70"
                   }`}
                 >
-                  <span className="w-16 shrink-0 text-right font-serif text-base text-slate-500 sm:w-32 sm:text-2xl">
+                  {/* MOBILE: natural inline "Nous avons" + full translation below */}
+                  <div className="min-w-0 flex-1 sm:hidden">
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 leading-tight">
+                      <span className="font-serif text-sm font-medium text-slate-500">
+                        {row.subject}
+                      </span>
+                      <span
+                        className={`font-serif text-lg font-black italic ${theme.text}`}
+                      >
+                        {row.conjugation}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] font-medium leading-snug text-slate-400">
+                      {row.translation}
+                    </p>
+                  </div>
+
+                  {/* DESKTOP (sm+): aligned Subject | Conjugation | Translation */}
+                  <span className="hidden w-32 shrink-0 text-right font-serif text-2xl text-slate-500 sm:inline">
                     {row.subject}
                   </span>
-                  <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-5">
+                  <div className="hidden min-w-0 flex-1 items-center gap-5 sm:flex">
                     <span
-                      className={`font-serif text-xl font-black italic sm:w-36 sm:shrink-0 sm:text-3xl ${theme.text}`}
+                      className={`w-36 shrink-0 font-serif text-3xl font-black italic ${theme.text}`}
                     >
                       {row.conjugation}
                     </span>
-                    <span className="truncate text-xs font-medium text-slate-400 sm:text-sm">
+                    <span className="truncate text-sm font-medium text-slate-400">
                       {row.translation}
                     </span>
                   </div>
@@ -492,24 +514,24 @@ export function VerbPage1Tables() {
                     <button
                       type="button"
                       onClick={() => void playRowAudio(row, phrase)}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full transition ${theme.soft}`}
+                      className={`flex h-8 w-8 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${theme.soft}`}
                       title={`Hear "${phrase}"`}
                       aria-label={`Hear ${phrase}`}
                     >
-                      <Volume2 className="h-4 w-4" />
+                      <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() =>
                         openTryModal(row, table.verb, table.tense || "Présent")
                       }
-                      className={`inline-flex h-9 w-16 items-center justify-center gap-1 rounded-full border text-xs font-black transition sm:w-[72px] ${
+                      className={`inline-flex h-8 w-[60px] items-center justify-center gap-1 rounded-full border text-[11px] font-black transition sm:h-9 sm:w-[72px] sm:text-xs ${
                         passed
                           ? "border-emerald-300 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
-                      <Mic className="h-3.5 w-3.5" />
+                      <Mic className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                       {typeof score === "number" ? `${score}%` : "Try"}
                     </button>
                   </div>
@@ -519,7 +541,7 @@ export function VerbPage1Tables() {
           </div>
         </div>
 
-        {/* SPELLING + SOUND, one large tile at a time */}
+        {/* SPELLING + SOUND, one compact tile at a time */}
         <TipCarousel tips={tips} theme={theme} />
       </Reveal>
 
