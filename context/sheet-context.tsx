@@ -71,10 +71,83 @@ export function SheetProvider({
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const { speak } = useSpeak();
 
-  const rawTouch = searchParams.get("touch");
-  const activeTouch: 1 | 2 | 3 | null =
-    rawTouch === "1" ? 1 : rawTouch === "2" ? 2 : rawTouch === "3" ? 3 : null;
+  const existingResultData = (sheet.userResult?.result ?? {}) as {
+    answers?: Record<string, string>;
+    photoVerified?: boolean;
+    gradedItems?: GradedSheetItem[];
+    aiShared?: boolean;
+    voiceSecondsUsed?: number;
+    voiceBudgetDate?: string;
+    aiReviewFinished?: boolean;
+    touch1Done?: boolean;
+    touch2Done?: boolean;
+  };
+
   const isFromHub = searchParams.get("from") === "hub";
+  const rawTouch = searchParams.get("touch");
+  const requestedTouch: 1 | 2 | 3 | null =
+    rawTouch === "1" ? 1 : rawTouch === "2" ? 2 : rawTouch === "3" ? 3 : null;
+
+  const sheetAccess = (sheet as any).sheetAccess as
+    | {
+        isPathLocked: boolean;
+        maxUnlockedTouch: 0 | 1 | 2 | 3;
+        touch1Done: boolean;
+        touch2Done: boolean;
+        isFullyCompleted: boolean;
+        currentRequiredTouch: 1 | 2 | 3 | null;
+        milestoneIndex: number;
+      }
+    | undefined;
+
+  const isVerbSheet = sheet.type === "VERBS";
+  const isFullyCompletedFromServer = Boolean(
+    sheetAccess?.isFullyCompleted ||
+      (sheet.userResult as any)?.isCompleted ||
+      existingResultData.photoVerified,
+  );
+  const isPathLocked = Boolean(isVerbSheet && sheetAccess?.isPathLocked);
+  const maxUnlockedTouch: 0 | 1 | 2 | 3 =
+    sheetAccess?.maxUnlockedTouch ?? 3;
+  const isFullSheetUnlocked =
+    !isVerbSheet || isFullyCompletedFromServer || maxUnlockedTouch === 3;
+
+  // Clamp requested ?touch= so users cannot bypass Touch 1 or Touch 2 via URL
+  const activeTouch: 1 | 2 | 3 | null = useMemo(() => {
+    if (!isVerbSheet) return null;
+    if (isFullyCompletedFromServer) {
+      return requestedTouch;
+    }
+    if (sheetAccess) {
+      if (maxUnlockedTouch === 0) return null;
+      if (requestedTouch && requestedTouch <= maxUnlockedTouch) {
+        return requestedTouch;
+      }
+      return (sheetAccess.currentRequiredTouch ?? maxUnlockedTouch) as
+        | 1
+        | 2
+        | 3;
+    }
+    return requestedTouch;
+  }, [
+    isVerbSheet,
+    isFullyCompletedFromServer,
+    sheetAccess,
+    maxUnlockedTouch,
+    requestedTouch,
+  ]);
+
+  const isTouch1Only =
+    isVerbSheet && !isFullyCompletedFromServer && activeTouch === 1;
+  const isTouch2Only =
+    isVerbSheet && !isFullyCompletedFromServer && activeTouch === 2;
+  const isCurrentTouchAlreadyDone = Boolean(
+    isFullyCompletedFromServer ||
+      (activeTouch === 1 &&
+        Boolean(sheetAccess?.touch1Done || existingResultData.touch1Done)) ||
+      (activeTouch === 2 &&
+        Boolean(sheetAccess?.touch2Done || existingResultData.touch2Done)),
+  );
 
   const [voiceGender, setVoiceGender] = useState<"male" | "female">("male");
   const targetLangCode = toLanguageCode(sheet.targetLanguage || "French");
@@ -137,16 +210,6 @@ export function SheetProvider({
     [verbIntros, contentObj.verbImages, signedS3Urls],
   );
 
-  const existingResultData = (sheet.userResult?.result ?? {}) as {
-    answers?: Record<string, string>;
-    photoVerified?: boolean;
-    gradedItems?: GradedSheetItem[];
-    aiShared?: boolean;
-    voiceSecondsUsed?: number;
-    voiceBudgetDate?: string;
-    aiReviewFinished?: boolean;
-  };
-
   const todayKey = new Date().toISOString().slice(0, 10);
   const initialUsedToday =
     typeof (sheet as any).voiceSecondsUsedToday === "number"
@@ -188,7 +251,23 @@ export function SheetProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questions]);
 
-  const [activeTab, setActiveTab] = useState<ActiveSlideTab>("PAGE_1");
+  const [activeTabState, setActiveTabState] =
+    useState<ActiveSlideTab>("PAGE_1");
+
+  const setActiveTab = useCallback(
+    (next: ActiveSlideTab) => {
+      if (
+        (isTouch1Only || isTouch2Only) &&
+        (next === "WHITEBOARD" || next === "SUBMIT")
+      ) {
+        return;
+      }
+      setActiveTabState(next);
+    },
+    [isTouch1Only, isTouch2Only],
+  );
+  const activeTab = activeTabState;
+
   const [answers, setAnswers] = useState<Record<string, string>>(
     normalizedInitialAnswers,
   );
@@ -270,28 +349,32 @@ export function SheetProvider({
     } else if (activeTouch === 2) {
       const firstS2 = questions.find((q) => q.tableId === "t2");
       if (firstS2) setFocusedQuestionId(firstS2.id);
-    } else if (activeTouch === 3 && isAiUnlocked) {
-      setActiveTab("WHITEBOARD");
+    } else if (activeTouch === 3 && isAiUnlocked && !isTouch1Only && !isTouch2Only) {
+      setActiveTabState("WHITEBOARD");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTouch]);
 
   const saveTouchAndReturnToHub = useCallback(
     async (touch: 1 | 2) => {
-      const normalizedAnswers = { ...answers };
-      questions.forEach((q) => {
-        const val = (normalizedAnswers[q.id] || "").trim();
-        const corr = (q.correctAnswer || "").trim();
-        if (val && foldAccents(val) === foldAccents(corr)) {
-          normalizedAnswers[q.id] = corr;
-        }
-      });
-      setAnswers(normalizedAnswers);
+      const targetTableId = touch === 1 ? "t1" : "t2";
+      const scopedAnswers: Record<string, string> = {};
+
+      questions
+        .filter((q) => (q.tableId || "t1") === targetTableId)
+        .forEach((q) => {
+          const val = (answers[q.id] || "").trim();
+          const corr = (q.correctAnswer || "").trim();
+          scopedAnswers[q.id] =
+            val && foldAccents(val) === foldAccents(corr) ? corr : val;
+        });
+
+      setAnswers((prev) => ({ ...prev, ...scopedAnswers }));
       playSfx("victory");
 
       await completeSpoonSheet({
         sheetId: sheet.id,
-        answers: normalizedAnswers,
+        answers: scopedAnswers,
         ...(touch === 1 ? { touch1Done: true } : { touch2Done: true }),
       });
 
@@ -300,10 +383,10 @@ export function SheetProvider({
           ? "Part 1 (Singulars) Locked In! 🎉"
           : "Part 2 (Plurals) Locked In! 🎉",
       );
-      router.push("/learning-hub");
+      router.push(isFromHub ? "/learning-hub" : "/sheets");
       router.refresh();
     },
-    [answers, questions, sheet.id, router],
+    [answers, questions, sheet.id, isFromHub, router],
   );
 
   const gradedByQuestionId = useMemo(() => {
@@ -421,12 +504,12 @@ export function SheetProvider({
   }, []);
 
   const highlightRowFromAgent = useCallback((rowId: string) => {
-    setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_1"));
+    setActiveTabState((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_1"));
     setHighlightedRowId(rowId);
   }, []);
 
   const focusQuestionFromAgent = useCallback((questionId: string) => {
-    setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
+    setActiveTabState((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
     setFocusedQuestionId(questionId);
   }, []);
 
@@ -470,7 +553,7 @@ export function SheetProvider({
     if (nextIdx < reviewSteps.length) {
       const nextStep = reviewSteps[nextIdx];
       setCurrentReviewStepIdx(nextIdx);
-      setActiveTab((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
+      setActiveTabState((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
       setFocusedQuestionId(nextStep.questionId);
       if (nextStep.rowId) setHighlightedRowId(nextStep.rowId);
     } else {
@@ -571,6 +654,10 @@ export function SheetProvider({
   }, []);
 
   const checkAnswersAndUnlockAi = useCallback(async () => {
+    if (isTouch1Only || isTouch2Only) {
+      toast.info("Live AI Review unlocks on Part 3 after Spoon 3!");
+      return;
+    }
     if (isSharingAi || isAnalyzingSheet) return;
 
     if (answeredCount === 0 && !isCompleted) {
@@ -578,7 +665,7 @@ export function SheetProvider({
         description:
           "Fill in your answers on Page 2 to run the AI sheet analyzer.",
       });
-      setActiveTab("PAGE_2");
+      setActiveTabState("PAGE_2");
       return;
     }
 
@@ -635,7 +722,7 @@ export function SheetProvider({
       setCurrentReviewStepIdx(0);
       if (queue[0]) setFocusedQuestionId(queue[0].questionId);
       setIsSharedWithAi(true);
-      setActiveTab("WHITEBOARD");
+      setActiveTabState("WHITEBOARD");
       playSfx("spark");
     } catch (err: any) {
       toast.error(err?.message || "Failed to analyze answers");
@@ -644,6 +731,8 @@ export function SheetProvider({
       setIsSharingAi(false);
     }
   }, [
+    isTouch1Only,
+    isTouch2Only,
     isSharingAi,
     isAnalyzingSheet,
     answeredCount,
@@ -657,6 +746,10 @@ export function SheetProvider({
   ]);
 
   const submitPhotoAndGrade = useCallback(async () => {
+    if (isTouch1Only || isTouch2Only) {
+      toast.info("Photo verification unlocks on Part 3 after Spoon 3!");
+      return;
+    }
     if (isSubmitting) return;
     if (rawFiles.length === 0) {
       fileInputRef.current?.click();
@@ -694,7 +787,15 @@ export function SheetProvider({
     } finally {
       setIsSubmitting(false);
     }
-  }, [isSubmitting, rawFiles, sheet.currentUserId, sheet.id, router]);
+  }, [
+    isTouch1Only,
+    isTouch2Only,
+    isSubmitting,
+    rawFiles,
+    sheet.currentUserId,
+    sheet.id,
+    router,
+  ]);
 
   const value = useMemo<SheetContextValue>(
     () => ({
@@ -712,6 +813,12 @@ export function SheetProvider({
       setVoiceGender,
       activeTouch,
       isFromHub,
+      isPathLocked,
+      maxUnlockedTouch,
+      isFullSheetUnlocked,
+      isTouch1Only,
+      isTouch2Only,
+      isCurrentTouchAlreadyDone,
       singularsAnsweredCount,
       pluralsAnsweredCount,
       saveTouchAndReturnToHub,
@@ -780,9 +887,16 @@ export function SheetProvider({
       isJsonSheet,
       pageUrls,
       activeTab,
+      setActiveTab,
       voiceGender,
       activeTouch,
       isFromHub,
+      isPathLocked,
+      maxUnlockedTouch,
+      isFullSheetUnlocked,
+      isTouch1Only,
+      isTouch2Only,
+      isCurrentTouchAlreadyDone,
       singularsAnsweredCount,
       pluralsAnsweredCount,
       saveTouchAndReturnToHub,

@@ -94,9 +94,15 @@ export interface SheetContextValue {
   voiceGender: "male" | "female";
   setVoiceGender: (g: "male" | "female") => void;
 
-  // 3-Touch Learning Hub Integration
+  // 3-Touch Learning Hub Integration & Strict Touch Isolation
   activeTouch: 1 | 2 | 3 | null;
   isFromHub: boolean;
+  isPathLocked: boolean;
+  maxUnlockedTouch: 0 | 1 | 2 | 3;
+  isFullSheetUnlocked: boolean;
+  isTouch1Only: boolean;
+  isTouch2Only: boolean;
+  isCurrentTouchAlreadyDone: boolean;
   singularsAnsweredCount: number;
   pluralsAnsweredCount: number;
   saveTouchAndReturnToHub: (touch: 1 | 2) => Promise<void>;

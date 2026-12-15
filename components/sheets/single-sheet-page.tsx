@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Camera,
   CheckCircle2,
+  Lock,
   Printer,
   Sparkles,
   Volume2,
@@ -24,7 +25,6 @@ import { SheetAiSidebar } from "./sheet-ai-sidebar";
 import { SheetAiWhiteboard } from "./sheet-ai-whiteboard";
 
 function formatCleanHeaderTitle(title: string, targets?: string[] | null) {
-  // e.g. "French (Présent): avoir & être" -> prefix: "French · Présent", focus: "avoir & être"
   const colonIdx = title.indexOf(":");
   if (colonIdx !== -1) {
     const left = title
@@ -84,6 +84,11 @@ function SheetEngineShell() {
     setActiveTab,
     voiceGender,
     setVoiceGender,
+    isFromHub,
+    isPathLocked,
+    isTouch1Only,
+    isTouch2Only,
+    isCurrentTouchAlreadyDone,
     answers,
     setAnswer,
     answeredCount,
@@ -105,151 +110,212 @@ function SheetEngineShell() {
   } = useSheet();
 
   const { prefix, focus } = formatCleanHeaderTitle(sheet.title, sheet.targets);
+  const isPartialTouch = isTouch1Only || isTouch2Only;
+  const backHref = isFromHub ? "/learning-hub" : "/sheets";
+  const milestoneNum =
+    (sheet as any).sheetAccess?.milestoneIndex ?? sheet.orderIndex ?? 1;
+
+  // Hard gate if user direct-URLs into a locked verb sheet
+  if (isPathLocked) {
+    return (
+      <div className="flex min-h-[85vh] flex-col items-center justify-center p-6 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-3xl border-2 border-b-4 border-emerald-200 bg-emerald-50 text-emerald-600 shadow-sm">
+          <Lock className="h-8 w-8" />
+        </div>
+        <span className="mt-4 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-black tracking-wider text-slate-600 uppercase">
+          Milestone {milestoneNum} • Pathing Exclusive
+        </span>
+        <h2 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">
+          Unlock This Verb Sheet on Your Learning Hub
+        </h2>
+        <p className="mt-2 max-w-md text-sm font-medium text-slate-500">
+          Verb sheets unlock step-by-step inside your Learning Hub adventure
+          map—Singulars after Spoon {(milestoneNum - 1) * 3 + 1}, Plurals after
+          Spoon {(milestoneNum - 1) * 3 + 2}, and Live AI Review after Spoon{" "}
+          {milestoneNum * 3}.
+        </p>
+        <Link
+          href="/learning-hub"
+          className="mt-6 inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-7 py-3 text-sm font-black text-white shadow-md transition hover:brightness-105"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Go to Learning Hub</span>
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <>
-      {/* INTERACTIVE SCREEN WORKSPACE (Hidden when printing) */}
-      <div className="flex h-[100dvh] flex-col overflow-hidden animate-bg p-2.5 pb-4 font-sans text-slate-900 sm:p-4 sm:pb-5 print:hidden">
-        <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col gap-3">
-          {/* 1. DECOUPLED FULL-WIDTH TOP BAR */}
+      {/* INTERACTIVE SCREEN WORKSPACE (Scrollable on Mobile, Split Viewport on Desktop) */}
+      <div className="flex min-h-[100dvh] flex-col animate-bg p-2.5 pb-10 font-sans text-slate-900 sm:p-4 sm:pb-6 md:h-[100dvh] md:overflow-hidden print:hidden">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 md:min-h-0">
+          {/* 1. COMPACT RESPONSIVE TOP BAR */}
           <Reveal
             as="header"
             y={-22}
             duration={0.55}
-            className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 shadow-xs lg:flex-nowrap"
+            className="flex shrink-0 flex-col gap-2.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-2.5 shadow-xs sm:px-4 lg:flex-row lg:items-center lg:justify-between lg:gap-3"
           >
-            {/* Left: Back Arrow + Clean Editorial Title (Zero Flame Badge Clutter) */}
-            <div className="flex min-w-0 items-center gap-3">
-              <Link
-                href="/sheets"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                title="Back to All Spoon Sheets"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
+            {/* Row 1 on mobile: Back + Title Left | Voice + Print Right */}
+            <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
+              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 lg:order-1">
+                <Link
+                  href={backHref}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                  title={
+                    isFromHub
+                      ? "Back to Learning Hub"
+                      : "Back to All Spoon Sheets"
+                  }
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </Link>
 
-              <div className="flex min-w-0 items-baseline gap-2">
-                {prefix && (
-                  <span className="shrink-0 text-xs font-bold tracking-wide text-slate-400 uppercase">
-                    {prefix}
-                  </span>
-                )}
-                <h1 className="truncate font-serif text-base sm:text-lg font-black italic text-slate-900">
-                  {focus}
-                </h1>
-                {isCompleted && (
-                  <span className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                    Verified
-                  </span>
-                )}
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  {prefix && (
+                    <span className="hidden shrink-0 text-[11px] font-bold tracking-wide text-slate-400 uppercase sm:inline sm:text-xs">
+                      {prefix}
+                    </span>
+                  )}
+                  <h1 className="truncate font-serif text-base font-black italic text-slate-900 sm:text-lg">
+                    {focus}
+                  </h1>
+                  {isTouch1Only && (
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-blue-800 uppercase">
+                      Part 1/3 · Singulars
+                      {isCurrentTouchAlreadyDone ? " ✓" : ""}
+                    </span>
+                  )}
+                  {isTouch2Only && (
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-black text-purple-800 uppercase">
+                      Part 2/3 · Plurals
+                      {isCurrentTouchAlreadyDone ? " ✓" : ""}
+                    </span>
+                  )}
+                  {!isPartialTouch && isCompleted && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                      Verified
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Right controls: compact Male/Female toggle + Print */}
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-3">
+                <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-black sm:text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setVoiceGender("male")}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
+                      voiceGender === "male"
+                        ? "bg-white text-blue-600 shadow-2xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    <Volume2 className="hidden h-3 w-3 sm:inline" />
+                    <span>♂</span>
+                    <span className="hidden sm:inline">Male</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVoiceGender("female")}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
+                      voiceGender === "female"
+                        ? "bg-white text-pink-600 shadow-2xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    <span>♀</span>
+                    <span className="hidden sm:inline">Female</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100 sm:inline-flex"
+                  title="Print Clean Worksheet"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">Print</span>
+                </button>
               </div>
             </div>
 
-            {/* Center: Page Tabs */}
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {/* Row 2 on mobile (Center on desktop): Clean non-clipping tabs */}
+            <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center lg:order-2 lg:shrink-0">
               {(
                 [
-                  { id: "PAGE_1", label: "Page 1: Tables" },
-                  { id: "PAGE_2", label: "Page 2: Drills" },
+                  { id: "PAGE_1", short: "1. Tables", full: "Page 1: Tables" },
+                  { id: "PAGE_2", short: "2. Drills", full: "Page 2: Drills" },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                  className={`rounded-xl px-2.5 py-1.5 text-center text-xs font-black whitespace-nowrap transition sm:px-3 ${
                     activeTab === tab.id
                       ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
-                  {tab.label}
+                  <span className="sm:hidden">{tab.short}</span>
+                  <span className="hidden sm:inline">{tab.full}</span>
                 </button>
               ))}
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("WHITEBOARD")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                  activeTab === "WHITEBOARD"
-                    ? "border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 text-white shadow-xs"
-                    : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>AI Whiteboard</span>
-                {isAiSessionLive && (
-                  <span className="ml-0.5 h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-                )}
-              </button>
+              {!isPartialTouch && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("WHITEBOARD")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black whitespace-nowrap transition sm:px-3 ${
+                      activeTab === "WHITEBOARD"
+                        ? "border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 text-white shadow-xs"
+                        : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span className="sm:hidden">Whiteboard</span>
+                    <span className="hidden sm:inline">AI Whiteboard</span>
+                    {isAiSessionLive && (
+                      <span className="ml-0.5 h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                    )}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("SUBMIT")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                  activeTab === "SUBMIT"
-                    ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
-                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Upload Photo</span>
-              </button>
-            </div>
-
-            {/* Right: Simple Male/Female Voice Toggle + Print */}
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-black">
-                <button
-                  type="button"
-                  onClick={() => setVoiceGender("male")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
-                    voiceGender === "male"
-                      ? "bg-white text-blue-600 shadow-2xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  <Volume2 className="h-3 w-3" />
-                  <span>♂ Male</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVoiceGender("female")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
-                    voiceGender === "female"
-                      ? "bg-white text-pink-600 shadow-2xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  <span>♀ Female</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
-                title="Print Clean Worksheet"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Print</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("SUBMIT")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black whitespace-nowrap transition sm:px-3 ${
+                      activeTab === "SUBMIT"
+                        ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
+                        : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    }`}
+                  >
+                    <Camera className="h-3.5 w-3.5 shrink-0" />
+                    <span className="sm:hidden">Photo</span>
+                    <span className="hidden sm:inline">Upload Photo</span>
+                  </button>
+                </>
+              )}
             </div>
           </Reveal>
 
-          {/* 2. MAIN FLEX-1 SPLIT */}
-          <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
+          {/* 2. MAIN WORKSPACE: Stacked natural scroll on mobile, side-by-side split on desktop */}
+          <div className="flex flex-1 flex-col gap-3 md:min-h-0 md:flex-row md:gap-4">
             <Reveal
               key={activeTab}
               y={24}
               duration={0.55}
-              className="min-h-0 flex-1 overflow-y-auto rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm"
+              className="w-full rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-sm md:min-h-0 md:flex-1 md:overflow-y-auto"
             >
               {activeTab === "WHITEBOARD" ? (
                 <SheetAiWhiteboard />
               ) : activeTab === "SUBMIT" ? (
-                <div className="p-5 sm:p-7">
+                <div className="p-4 sm:p-7">
                   <SheetSubmitPanel
                     uploadedFiles={uploadedFiles}
                     onUploadClick={openFilePicker}
@@ -269,7 +335,7 @@ function SheetEngineShell() {
               ) : isJsonSheet ? (
                 <VerbSheetRenderer />
               ) : (
-                <div className="p-5">
+                <div className="p-4 sm:p-5">
                   <SheetPagesViewer
                     title={sheet.title}
                     pageUrls={pageUrls}

@@ -140,12 +140,12 @@ export function SheetAiSidebar() {
   );
 
   return (
-    <Reveal
+   <Reveal
       as="aside"
       x={14}
       y={0}
       duration={0.35}
-      className="flex h-full w-full shrink-0 flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-slate-50 shadow-sm md:w-[360px] lg:w-[400px] print:hidden"
+      className="flex h-auto w-full shrink-0 flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-slate-50 shadow-sm md:h-full md:w-[360px] lg:w-[400px] print:hidden"
     >
       {liveSession ? (
         <LiveKitRoom
