@@ -298,7 +298,7 @@ export function SpriteProvider({
     [isChatOpen, playAudioUrl, stopAudio],
   );
 
-  const summonSpriteNode = useCallback(
+ const summonSpriteNode = useCallback(
     async ({
       orderIndex,
       stepType,
@@ -307,15 +307,23 @@ export function SpriteProvider({
       onAction,
     }: {
       orderIndex: number;
-      stepType?: "SPOON" | "BRIDGE" | "BOSS";
+      stepType?: "SPOON" | "BRIDGE" | "SHEET" | "BOSS";
       dedupeKey?: string;
       actionLabel?: string;
       onAction?: () => void;
     }) => {
       if (!spriteData?.sprite) return;
 
+      // Only apply the % 7 Boss-index guard to legacy Spoon/Bridge/Boss indices (< 20000)
       if (stepType === "BOSS" && orderIndex % 7 !== 0) return;
-      if (stepType !== "BOSS" && orderIndex % 7 === 0) return;
+      if (
+        stepType !== "BOSS" &&
+        stepType !== "SHEET" &&
+        orderIndex < 20000 &&
+        orderIndex % 7 === 0
+      ) {
+        return;
+      }
 
       const storageKey = dedupeKey || `sprite_seen_${orderIndex}`;
       if (
@@ -338,6 +346,7 @@ export function SpriteProvider({
 
       const isAccidentalBossNode =
         stepType !== "BOSS" &&
+        stepType !== "SHEET" &&
         /boss/i.test(`${node.header ?? ""} ${node.action ?? ""}`);
 
       if (isAccidentalBossNode) {

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Headphones,
   Loader2,
+  Lock,
   Quote,
 } from "lucide-react";
 import type { UserSheets } from "@/app/actions/spoon-sheet-actions";
@@ -59,7 +60,6 @@ export function extractSheetDisplayInfo(sheet: SheetItem) {
     ? sheet.verbMeta.meanings
     : intros.map((i) => i.meaning).filter((m): m is string => Boolean(m));
 
-  // Deduplicate base meanings on 1-verb sheets so "to have (I, you)" + "to have (we, they)" displays as "to have"
   const cleanMeanings = Array.from(
     new Set(
       rawMeanings
@@ -150,6 +150,41 @@ export function SheetPrimaryHero({
   const score = resJson.photoScore ?? resJson.digitalScore;
   const total = resJson.photoTotal ?? resJson.digitalTotal;
 
+  const access = (sheet as any).sheetAccess as
+    | {
+        isPathLocked: boolean;
+        maxUnlockedTouch: 0 | 1 | 2 | 3;
+        touch1Done: boolean;
+        touch2Done: boolean;
+        isFullyCompleted: boolean;
+        currentRequiredTouch: 1 | 2 | 3 | null;
+        milestoneIndex: number;
+      }
+    | undefined;
+
+  const isVerbPathLocked = !isBook && Boolean(access?.isPathLocked);
+  const milestoneIndex = access?.milestoneIndex ?? sheet.orderIndex ?? 1;
+  const maxUnlockedTouch = access?.maxUnlockedTouch ?? 3;
+  const touch1Done = Boolean(access?.touch1Done || isCompleted);
+  const touch2Done = Boolean(access?.touch2Done || isCompleted);
+  const currentTouch = access?.currentRequiredTouch ?? null;
+
+  const sheetOpenHref =
+    !isBook && !isCompleted && currentTouch
+      ? `/sheets/${sheet.id}?touch=${currentTouch}`
+      : `/sheets/${sheet.id}`;
+
+  const activeVerbCtaLabel =
+    currentTouch === 1
+      ? touch1Done
+        ? "Review Part 1: Singulars"
+        : "Start Part 1: Singulars"
+      : currentTouch === 2
+        ? touch2Done
+          ? "Review Part 2: Plurals"
+          : "Start Part 2: Plurals"
+        : "Continue Final Sheet & AI Review";
+
   const themeClass = isBook
     ? "border-purple-950/40 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-700 shadow-[0_12px_30px_rgba(147,51,234,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]"
     : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 shadow-[0_12px_30px_rgba(37,99,235,0.25),inset_0_2px_0_rgba(255,255,255,0.3)]";
@@ -175,7 +210,6 @@ export function SheetPrimaryHero({
           }`}
         />
 
-        {/* Right-Side Masked Artwork */}
         {coverUrl && (
           <div
             className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[56%] ${IMAGE_PANEL_MASK}`}
@@ -192,7 +226,6 @@ export function SheetPrimaryHero({
         )}
 
         <div className="relative z-10 flex h-full flex-col justify-between gap-3.5">
-          {/* Clean Title Row */}
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
               {headline}
@@ -204,12 +237,10 @@ export function SheetPrimaryHero({
             )}
           </div>
 
-          {/* Concise Summary */}
           <p className="max-w-md text-xs font-medium leading-relaxed text-white/90 sm:text-sm">
             {summary}
           </p>
 
-          {/* Bottom Controls Inside Hero: Singular <-> Plural Switcher + Example Quote */}
           <div className="space-y-2.5 pt-1">
             {!isBook && switcherItems.length > 1 && (
               <div className="inline-flex rounded-xl bg-slate-950/30 p-1 backdrop-blur-md">
@@ -275,79 +306,191 @@ export function SheetPrimaryHero({
                     : "Verified"}
                 </span>
               </span>
+            ) : isVerbPathLocked ? (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-400">
+                <Lock className="h-3 w-3" />
+                <span>Milestone {milestoneIndex}</span>
+              </span>
             ) : (
-              <span className="text-xs font-bold text-slate-400">
-                In Progress
+              <span className="text-xs font-bold text-slate-500">
+                {!isBook
+                  ? `Part ${currentTouch ?? maxUnlockedTouch} of 3`
+                  : "In Progress"}
               </span>
             )}
           </div>
 
-          <div className="divide-y divide-slate-100 text-xs">
-            <div className="flex items-center justify-between py-2.5">
-              <span className="flex items-center gap-2.5 font-semibold text-slate-700">
-                <Check
-                  className={`h-3.5 w-3.5 stroke-[2.75] ${
-                    drillsDone ? "text-emerald-600" : "text-slate-300"
-                  }`}
-                />
-                <span>1. Digital Drills</span>
-              </span>
-              <span
-                className={
-                  drillsDone
-                    ? "font-bold text-slate-900"
-                    : "font-medium text-slate-400"
-                }
-              >
-                {drillsDone ? "Done" : "Pending"}
-              </span>
-            </div>
+          {!isBook ? (
+            <div className="divide-y divide-slate-100 text-xs">
+              <div className="flex items-center justify-between py-2.5">
+                <span className="flex items-center gap-2.5 font-semibold text-slate-700">
+                  {touch1Done ? (
+                    <Check className="h-3.5 w-3.5 stroke-[2.75] text-emerald-600" />
+                  ) : maxUnlockedTouch >= 1 ? (
+                    <Check className="h-3.5 w-3.5 stroke-[2.75] text-blue-500" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-slate-300" />
+                  )}
+                  <span>1. Part 1 · Singulars</span>
+                </span>
+                <span
+                  className={
+                    touch1Done
+                      ? "font-bold text-emerald-700"
+                      : maxUnlockedTouch >= 1
+                        ? "font-bold text-blue-600"
+                        : "font-medium text-slate-400"
+                  }
+                >
+                  {touch1Done
+                    ? "Done"
+                    : maxUnlockedTouch >= 1
+                      ? "Unlocked"
+                      : `Spoon ${(milestoneIndex - 1) * 3 + 1}`}
+                </span>
+              </div>
 
-            <div className="flex items-center justify-between py-2.5">
-              <span className="flex items-center gap-2.5 font-semibold text-slate-700">
-                <Headphones
-                  className={`h-3.5 w-3.5 ${
-                    aiDone ? "text-emerald-600" : "text-slate-300"
-                  }`}
-                />
-                <span>2. Live AI Coach</span>
-              </span>
-              <span
-                className={
-                  aiDone
-                    ? "font-bold text-slate-900"
-                    : "font-medium text-slate-400"
-                }
-              >
-                {aiDone ? "Done" : "Pending"}
-              </span>
-            </div>
+              <div className="flex items-center justify-between py-2.5">
+                <span className="flex items-center gap-2.5 font-semibold text-slate-700">
+                  {touch2Done ? (
+                    <Check className="h-3.5 w-3.5 stroke-[2.75] text-emerald-600" />
+                  ) : maxUnlockedTouch >= 2 ? (
+                    <Check className="h-3.5 w-3.5 stroke-[2.75] text-purple-500" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-slate-300" />
+                  )}
+                  <span>2. Part 2 · Plurals</span>
+                </span>
+                <span
+                  className={
+                    touch2Done
+                      ? "font-bold text-emerald-700"
+                      : maxUnlockedTouch >= 2
+                        ? "font-bold text-purple-600"
+                        : "font-medium text-slate-400"
+                  }
+                >
+                  {touch2Done
+                    ? "Done"
+                    : maxUnlockedTouch >= 2
+                      ? "Unlocked"
+                      : `Spoon ${(milestoneIndex - 1) * 3 + 2}`}
+                </span>
+              </div>
 
-            <div className="flex items-center justify-between py-2.5">
-              <span className="flex items-center gap-2.5 font-semibold text-slate-700">
-                <Camera
-                  className={`h-3.5 w-3.5 ${
-                    photoDone ? "text-emerald-600" : "text-slate-300"
-                  }`}
-                />
-                <span>3. Paper Photo</span>
-              </span>
-              <span
-                className={
-                  photoDone
-                    ? "font-bold text-slate-900"
-                    : "font-semibold text-slate-500"
-                }
-              >
-                {photoDone ? "Verified" : "Required"}
-              </span>
+              <div className="flex items-center justify-between py-2.5">
+                <span className="flex items-center gap-2.5 font-semibold text-slate-700">
+                  {isCompleted ? (
+                    <Camera className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : maxUnlockedTouch >= 3 ? (
+                    <Headphones className="h-3.5 w-3.5 text-indigo-600" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-slate-300" />
+                  )}
+                  <span>3. Part 3 · AI &amp; Photo</span>
+                </span>
+                <span
+                  className={
+                    isCompleted
+                      ? "font-bold text-emerald-700"
+                      : maxUnlockedTouch >= 3
+                        ? "font-bold text-indigo-600"
+                        : "font-medium text-slate-400"
+                  }
+                >
+                  {isCompleted
+                    ? "Verified"
+                    : maxUnlockedTouch >= 3
+                      ? "Ready"
+                      : `Spoon ${milestoneIndex * 3}`}
+                </span>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              <div className="flex items-center justify-between py-2.5">
+                <span className="flex items-center gap-2.5 font-semibold text-slate-700">
+                  <Check
+                    className={`h-3.5 w-3.5 stroke-[2.75] ${
+                      drillsDone ? "text-emerald-600" : "text-slate-300"
+                    }`}
+                  />
+                  <span>1. Digital Drills</span>
+                </span>
+                <span
+                  className={
+                    drillsDone
+                      ? "font-bold text-slate-900"
+                      : "font-medium text-slate-400"
+                  }
+                >
+                  {drillsDone ? "Done" : "Pending"}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between py-2.5">
+                <span className="flex items-center gap-2.5 font-semibold text-slate-700">
+                  <Headphones
+                    className={`h-3.5 w-3.5 ${
+                      aiDone ? "text-emerald-600" : "text-slate-300"
+                    }`}
+                  />
+                  <span>2. Live AI Coach</span>
+                </span>
+                <span
+                  className={
+                    aiDone
+                      ? "font-bold text-slate-900"
+                      : "font-medium text-slate-400"
+                  }
+                >
+                  {aiDone ? "Done" : "Pending"}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between py-2.5">
+                <span className="flex items-center gap-2.5 font-semibold text-slate-700">
+                  <Camera
+                    className={`h-3.5 w-3.5 ${
+                      photoDone ? "text-emerald-600" : "text-slate-300"
+                    }`}
+                  />
+                  <span>3. Paper Photo</span>
+                </span>
+                <span
+                  className={
+                    photoDone
+                      ? "font-bold text-slate-900"
+                      : "font-semibold text-slate-500"
+                  }
+                >
+                  {photoDone ? "Verified" : "Required"}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
-        {isReady ? (
+        {!isReady ? (
+          <div className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs font-black text-slate-400">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Baking Sheet...</span>
+          </div>
+        ) : isVerbPathLocked ? (
           <Link
-            href={`/sheets/${sheet.id}`}
+            href="/learning-hub"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-slate-400 bg-slate-200 px-5 py-3.5 text-sm font-black text-slate-700 transition-all hover:bg-slate-300/80"
+          >
+            <Lock className="h-4 w-4" />
+            <span>
+              {milestoneIndex > 22
+                ? "Unlocks After Milestone 22"
+                : `Unlock in Learning Hub (M${milestoneIndex})`}
+            </span>
+          </Link>
+        ) : (
+          <Link
+            href={sheetOpenHref}
             className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-5 py-3.5 text-sm font-black shadow-md transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${
               isCompleted
                 ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
@@ -359,17 +502,14 @@ export function SheetPrimaryHero({
             <span>
               {isCompleted
                 ? "Review Completed Sheet"
-                : drillsDone
-                  ? "Continue Spoon Sheet"
-                  : "Start Spoon Sheet"}
+                : !isBook
+                  ? activeVerbCtaLabel
+                  : drillsDone
+                    ? "Continue Spoon Sheet"
+                    : "Start Spoon Sheet"}
             </span>
             <ArrowRight className="h-4 w-4" />
           </Link>
-        ) : (
-          <div className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs font-black text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Baking Sheet...</span>
-          </div>
         )}
       </div>
     </Reveal>

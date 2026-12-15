@@ -75,6 +75,18 @@ export function SheetCard({
     userResult?.photoVerified || resJson.photoVerified,
   );
 
+  const access = (sheet as any).sheetAccess as
+    | {
+        isPathLocked: boolean;
+        touch1Done: boolean;
+        touch2Done: boolean;
+        milestoneIndex: number;
+      }
+    | undefined;
+  const touch1Done = Boolean(access?.touch1Done || isCompleted);
+  const touch2Done = Boolean(access?.touch2Done || isCompleted);
+  const milestoneIndex = access?.milestoneIndex ?? sheet.orderIndex ?? 1;
+
   return (
     <Reveal y={12} delay={delay}>
       <button
@@ -144,32 +156,72 @@ export function SheetCard({
 
         {/* Bottom Micro-Status Dots */}
         <div className="mt-2.5 flex w-full items-center justify-between border-t border-slate-100 pt-2 text-[10px] font-bold">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-0.5 ${
-                drillsDone ? "text-emerald-600" : "text-slate-300"
-              }`}
-            >
-              <Check className="h-3 w-3 stroke-[3]" />
-              <span>Drills</span>
-            </span>
-            <span
-              className={`inline-flex items-center gap-0.5 ${
-                aiDone ? "text-indigo-600" : "text-slate-300"
-              }`}
-            >
-              <Headphones className="h-3 w-3" />
-              <span>AI</span>
-            </span>
-            <span
-              className={`inline-flex items-center gap-0.5 ${
-                photoDone ? "text-emerald-600" : "text-slate-300"
-              }`}
-            >
-              <Camera className="h-3 w-3" />
-              <span>Paper</span>
-            </span>
-          </div>
+          {!isBook ? (
+            isLockedByPrev ? (
+              <span className="inline-flex items-center gap-1 text-slate-400">
+                <Lock className="h-3 w-3" />
+                <span>
+                  {milestoneIndex > 22
+                    ? "Post-M22"
+                    : `Milestone ${milestoneIndex}`}
+                </span>
+              </span>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`inline-flex items-center gap-0.5 ${
+                    touch1Done ? "text-emerald-600" : "text-slate-300"
+                  }`}
+                >
+                  <Check className="h-3 w-3 stroke-[3]" />
+                  <span>P1</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-0.5 ${
+                    touch2Done ? "text-emerald-600" : "text-slate-300"
+                  }`}
+                >
+                  <Check className="h-3 w-3 stroke-[3]" />
+                  <span>P2</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-0.5 ${
+                    isCompleted ? "text-emerald-600" : "text-slate-300"
+                  }`}
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>P3</span>
+                </span>
+              </div>
+            )
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`inline-flex items-center gap-0.5 ${
+                  drillsDone ? "text-emerald-600" : "text-slate-300"
+                }`}
+              >
+                <Check className="h-3 w-3 stroke-[3]" />
+                <span>Drills</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-0.5 ${
+                  aiDone ? "text-indigo-600" : "text-slate-300"
+                }`}
+              >
+                <Headphones className="h-3 w-3" />
+                <span>AI</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-0.5 ${
+                  photoDone ? "text-emerald-600" : "text-slate-300"
+                }`}
+              >
+                <Camera className="h-3 w-3" />
+                <span>Paper</span>
+              </span>
+            </div>
+          )}
 
           {isSelected && (
             <span className="text-[10px] font-black text-blue-600 uppercase">
