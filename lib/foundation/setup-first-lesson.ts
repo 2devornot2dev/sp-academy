@@ -1,17 +1,14 @@
 // lib/foundation/setup-first-lesson.ts
 "use server";
 
-import { Gender, Languages, SystemTaskType } from "@prisma/client";
-import type {
-  InvokeEduBuilderPayload,
-  LessonDbContext,
-} from "@/app/actions/invoke-edu-builder";
+import { Gender, Languages } from "@prisma/client";
+import type { InvokeEduBuilderPayload } from "@/app/actions/invoke-edu-builder";
 import { prisma } from "@/lib/prisma";
 import { getLockedSpriteVoices } from "@/lib/sprites/voices";
-import { getSpoonSpriteOrderIndex, getBridgeSpriteOrderIndex } from "./tools";
-
-const BASE = `${process.env.NEXT_PUBLIC_APP_URL2 ?? "https://spoonacademy.com"}/api/webhooks/system-tasks`;
-const hookUrl = (taskId: string) => `${BASE}/${taskId}`;
+import {
+  createLessonBuildTasks,
+  type LessonDbContext,
+} from "./lesson-tasks";
 
 const CODE_TO_ENUM: Record<string, string> = {
   en: "ENGLISH",
@@ -43,7 +40,6 @@ export async function setupFirstLesson(
   payload: InvokeEduBuilderPayload,
 ): Promise<LessonDbContext> {
   return prisma.$transaction(async (tx) => {
-    // 0. Sync chosen languages & grammatical gender onto the User row
     await tx.user.update({
       where: { id: payload.userId },
       data: {
@@ -53,7 +49,6 @@ export async function setupFirstLesson(
       },
     });
 
-    // 1. Lookup chosen Sprite (vox | vivi | dex | deva) & lock its voice set
     const {
       spriteSlug: chosenSlug,
       nativeVoiceId,
@@ -97,16 +92,10 @@ export async function setupFirstLesson(
       },
     });
 
-    // 2. Idempotent Upsert for Course & Lesson 1
     const cacheKey = `${payload.userId}-${payload.nativeLanguage}-${payload.targetLanguage}-${payload.levelBand}-${payload.goal}`;
 
     const course = await tx.foundationCourse.upsert({
-      where: {
-        userId_cacheKey: {
-          userId: payload.userId,
-          cacheKey,
-        },
-      },
+      where: { userId_cacheKey: { userId: payload.userId, cacheKey } },
       update: {
         targetLanguage: payload.targetLanguage,
         nativeLanguage: payload.nativeLanguage,
@@ -135,140 +124,13 @@ export async function setupFirstLesson(
       },
     });
 
-    // 3. Cache Check: Spoon 1 Node + Bridge 1 Node
-    const spriteOrderIndex = getSpoonSpriteOrderIndex(payload.spoon);
-    const nodeId = `${chosenSlug}:${nativeVoiceId}:${targetVoiceId}:${spriteOrderIndex}`;
-
-    const bridgeOrderIndex = getBridgeSpriteOrderIndex(payload.spoon);
-    const bridgeNodeId = `${chosenSlug}:${nativeVoiceId}:${targetVoiceId}:${bridgeOrderIndex}`;
-
-    const [cachedSpriteNode, cachedBridgeNode] = await Promise.all([
-      tx.spriteNode.findUnique({ where: { nodeId } }),
-      tx.spriteNode.findUnique({ where: { nodeId: bridgeNodeId } }),
-    ]);
-
-    const taskPayload = JSON.stringify({
-      ...payload,
-      spriteSlug: chosenSlug,
-      spriteName: sprite.name,
-      persona: sprite.persona,
-      nativeVoiceId,
-      targetVoiceId,
-      foundationCourseId: course.id,
-      foundationLessonId: lesson.id,
-      spriteProfileId: spriteProfile.id,
-      spriteOrderIndex,
-      orderIndex: spriteOrderIndex,
-      nodeId,
-    });
-
-    const metadata = {
-      type: payload.type,
-      userId: payload.userId,
+    return createLessonBuildTasks(tx, {
+      payload,
       courseId: course.id,
-      foundationCourseId: course.id,
-      foundationLessonId: lesson.id,
-      spriteProfileId: spriteProfile.id,
-      spriteOrderIndex,
-      orderIndex: spriteOrderIndex,
-      nativeLanguage: payload.nativeLanguage,
-      targetLanguage: payload.targetLanguage,
-      nodeId,
-      day: payload.spoon,
-      spoon: payload.spoon,
-    };
-
-    // 4. Create Core Spoon & Vocab Tasks
-    const lessonTask = await tx.systemTask.create({
-      data: {
-        type: SystemTaskType.SPOON_GENERATION,
-        payload: taskPayload,
-        metadata,
-      },
-    });
-
-    const vocabTask = await tx.systemTask.create({
-      data: {
-        type: SystemTaskType.VOCAB_BRIDGE_GENERATION,
-        payload: taskPayload,
-        metadata,
-      },
-    });
-
-    // 5. Create Sprite Tasks if not cached
-    let spriteTaskId: string | null = null;
-    let spriteWebhookUrl: string | null = null;
-
-    if (!cachedSpriteNode) {
-      const spriteTask = await tx.systemTask.create({
-        data: {
-          type: SystemTaskType.SPRITE_NOTIFICATION_GENERATION,
-          payload: taskPayload,
-          metadata,
-        },
-      });
-      spriteTaskId = spriteTask.id;
-      spriteWebhookUrl = hookUrl(spriteTask.id);
-    }
-
-    let bridgeTaskId: string | null = null;
-    let bridgeWebhookUrl: string | null = null;
-
-    if (bridgeNodeId && bridgeOrderIndex && !cachedBridgeNode) {
-      const bridgeTaskPayload = JSON.stringify({
-        ...payload,
-        stepType: "BRIDGE",
-        spriteSlug: chosenSlug,
-        spriteName: sprite.name,
-        persona: sprite.persona,
-        nativeVoiceId,
-        targetVoiceId,
-        foundationCourseId: course.id,
-        foundationLessonId: lesson.id,
-        spriteProfileId: spriteProfile.id,
-        spriteOrderIndex: bridgeOrderIndex,
-        orderIndex: bridgeOrderIndex,
-        nodeId: bridgeNodeId,
-      });
-
-      const bridgeTask = await tx.systemTask.create({
-        data: {
-          type: SystemTaskType.SPRITE_NOTIFICATION_GENERATION,
-          payload: bridgeTaskPayload,
-          metadata: {
-            ...metadata,
-            stepType: "BRIDGE",
-            orderIndex: bridgeOrderIndex,
-            nodeId: bridgeNodeId,
-          },
-        },
-      });
-      bridgeTaskId = bridgeTask.id;
-      bridgeWebhookUrl = hookUrl(bridgeTask.id);
-    }
-
-    return {
-      courseId: course.id,
+      isHardMode: false,
       lessonId: lesson.id,
-      taskId: lessonTask.id,
-      vocabTaskId: vocabTask.id,
-      spriteTaskId,
-      spriteProfileId: spriteProfile.id,
-      webhookUrl: hookUrl(lessonTask.id),
-      vocabWebhookUrl: hookUrl(vocabTask.id),
-      spriteWebhookUrl,
-      cachedSpriteNode,
-      spriteSlug: chosenSlug,
-      spriteName: sprite.name,
-      persona: sprite.persona,
-      nativeVoiceId,
-      targetVoiceId,
-      spriteOrderIndex,
-      nodeId,
-      bridgeTaskId,
-      bridgeWebhookUrl,
-      bridgeOrderIndex: bridgeOrderIndex ?? undefined,
-      bridgeNodeId: bridgeNodeId ?? undefined,
-    };
+      spriteProfile,
+      sprite,
+    });
   });
 }

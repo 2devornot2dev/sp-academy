@@ -1,17 +1,13 @@
 // lib/foundation/setup-next-lesson.ts
 "use server";
 
-import { SystemTaskType } from "@prisma/client";
+import type { InvokeEduBuilderPayload } from "@/app/actions/invoke-edu-builder";
 import { prisma } from "@/lib/prisma";
-import type {
-  InvokeEduBuilderPayload,
-  LessonDbContext,
-} from "@/app/actions/invoke-edu-builder";
 import { getLockedSpriteVoices } from "@/lib/sprites/voices";
-import { getSpoonSpriteOrderIndex, getBridgeSpriteOrderIndex } from "./tools";
-
-const BASE = `${process.env.NEXT_PUBLIC_APP_URL2 ?? "https://spoonacademy.com"}/api/webhooks/system-tasks`;
-const hookUrl = (taskId: string) => `${BASE}/${taskId}`;
+import {
+  createLessonBuildTasks,
+  type LessonDbContext,
+} from "./lesson-tasks";
 
 export async function setupNextLesson(
   payload: InvokeEduBuilderPayload,
@@ -33,7 +29,11 @@ export async function setupNextLesson(
   }
 
   return prisma.$transaction(async (tx) => {
-    // 1. Lookup existing SpriteProfile
+    const course = await tx.foundationCourse.findUnique({
+      where: { id: foundationCourseId },
+      select: { isHardMode: true },
+    });
+
     let spriteProfile = await tx.spriteProfile.findUnique({
       where: { userId },
       include: { sprite: true },
@@ -75,7 +75,6 @@ export async function setupNextLesson(
       });
     }
 
-    // 2. Upsert Lesson
     const lesson = await tx.foundationLesson.upsert({
       where: {
         foundationCourseId_orderIndex: {
@@ -91,139 +90,13 @@ export async function setupNextLesson(
       update: {},
     });
 
-    // 3. Option 1 Cache Check: Spoon Node + This Spoon's Vocab Bridge Node
-    const spriteOrderIndex = getSpoonSpriteOrderIndex(spoon);
-    const spriteSlug = spriteProfile.sprite.slug;
-    const nodeId = `${spriteSlug}:${spriteProfile.nativeVoiceId}:${spriteProfile.targetVoiceId}:${spriteOrderIndex}`;
-
-    const bridgeOrderIndex = getBridgeSpriteOrderIndex(spoon);
-    const bridgeNodeId = `${spriteSlug}:${spriteProfile.nativeVoiceId}:${spriteProfile.targetVoiceId}:${bridgeOrderIndex}`;
-
-    const [cachedSpriteNode, cachedBridgeNode] = await Promise.all([
-      tx.spriteNode.findUnique({ where: { nodeId } }),
-      tx.spriteNode.findUnique({ where: { nodeId: bridgeNodeId } }),
-    ]);
-
-    const taskPayload = JSON.stringify({
-      ...payload,
-      spriteSlug,
-      spriteName: spriteProfile.sprite.name,
-      persona: spriteProfile.sprite.persona,
-      nativeVoiceId: spriteProfile.nativeVoiceId,
-      targetVoiceId: spriteProfile.targetVoiceId,
-      foundationLessonId: lesson.id,
-      spriteProfileId: spriteProfile.id,
-      spriteOrderIndex,
-      orderIndex: spriteOrderIndex,
-      nodeId,
-    });
-
-    const metadata = {
-      type: payload.type,
-      userId,
+    return createLessonBuildTasks(tx, {
+      payload,
       courseId: foundationCourseId,
-      foundationCourseId,
-      foundationLessonId: lesson.id,
-      spriteProfileId: spriteProfile.id,
-      spriteOrderIndex,
-      orderIndex: spriteOrderIndex,
-      nativeLanguage: spriteProfile.nativeLanguage,
-      targetLanguage: spriteProfile.targetLanguage,
-      nodeId,
-      day: spoon,
-      spoon,
-    };
-
-    // 4. Create Core Spoon & Vocab Tasks
-    const lessonTask = await tx.systemTask.create({
-      data: {
-        type: SystemTaskType.SPOON_GENERATION,
-        payload: taskPayload,
-        metadata,
-      },
-    });
-
-    const vocabTask = await tx.systemTask.create({
-      data: {
-        type: SystemTaskType.VOCAB_BRIDGE_GENERATION,
-        payload: taskPayload,
-        metadata,
-      },
-    });
-
-    // 5. Create Sprite Tasks if not cached
-    let spriteTaskId: string | null = null;
-    let spriteWebhookUrl: string | null = null;
-
-    if (!cachedSpriteNode) {
-      const spriteTask = await tx.systemTask.create({
-        data: {
-          type: SystemTaskType.SPRITE_NOTIFICATION_GENERATION,
-          payload: taskPayload,
-          metadata,
-        },
-      });
-      spriteTaskId = spriteTask.id;
-      spriteWebhookUrl = hookUrl(spriteTask.id);
-    }
-
-    let bridgeTaskId: string | null = null;
-    let bridgeWebhookUrl: string | null = null;
-
-    if (bridgeNodeId && bridgeOrderIndex && !cachedBridgeNode) {
-      const bridgeTaskPayload = JSON.stringify({
-        ...payload,
-        stepType: "BRIDGE",
-        spriteSlug,
-        spriteName: spriteProfile.sprite.name,
-        persona: spriteProfile.sprite.persona,
-        nativeVoiceId: spriteProfile.nativeVoiceId,
-        targetVoiceId: spriteProfile.targetVoiceId,
-        foundationLessonId: lesson.id,
-        spriteProfileId: spriteProfile.id,
-        spriteOrderIndex: bridgeOrderIndex,
-        orderIndex: bridgeOrderIndex,
-        nodeId: bridgeNodeId,
-      });
-
-      const bridgeTask = await tx.systemTask.create({
-        data: {
-          type: SystemTaskType.SPRITE_NOTIFICATION_GENERATION,
-          payload: bridgeTaskPayload,
-          metadata: {
-            ...metadata,
-            stepType: "BRIDGE",
-            orderIndex: bridgeOrderIndex,
-            nodeId: bridgeNodeId,
-          },
-        },
-      });
-      bridgeTaskId = bridgeTask.id;
-      bridgeWebhookUrl = hookUrl(bridgeTask.id);
-    }
-
-    return {
-      courseId: foundationCourseId,
+      isHardMode: Boolean(course?.isHardMode),
       lessonId: lesson.id,
-      taskId: lessonTask.id,
-      vocabTaskId: vocabTask.id,
-      spriteTaskId,
-      spriteProfileId: spriteProfile.id,
-      webhookUrl: hookUrl(lessonTask.id),
-      vocabWebhookUrl: hookUrl(vocabTask.id),
-      spriteWebhookUrl,
-      cachedSpriteNode,
-      spriteSlug,
-      spriteName: spriteProfile.sprite.name,
-      persona: spriteProfile.sprite.persona,
-      nativeVoiceId: spriteProfile.nativeVoiceId,
-      targetVoiceId: spriteProfile.targetVoiceId,
-      spriteOrderIndex,
-      nodeId,
-      bridgeTaskId,
-      bridgeWebhookUrl,
-      bridgeOrderIndex: bridgeOrderIndex ?? undefined,
-      bridgeNodeId: bridgeNodeId ?? undefined,
-    };
+      spriteProfile,
+      sprite: spriteProfile.sprite,
+    });
   });
 }

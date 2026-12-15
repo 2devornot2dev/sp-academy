@@ -15,3 +15,9 @@ export function getBridgeSpriteOrderIndex(spoon: number): number {
 export function getBossSpriteOrderIndex(milestoneIndex: number): number {
   return milestoneIndex * 7;
 }
+
+// Verb Sheet Touches (Milestones 1–22 -> Spoons 1–66)
+// Dedicated 20000+ range so existing Spoon/Bridge/Boss SpriteNodes stay cached
+export function getSheetSpriteOrderIndex(spoon: number): number {
+  return 20000 + spoon;
+}
