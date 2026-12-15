@@ -31,6 +31,9 @@ export function VerbPage2Drills() {
     answeredCount,
     activeTouch,
     isFromHub,
+    isTouch1Only,
+    isTouch2Only,
+    isCurrentTouchAlreadyDone,
     singularsAnsweredCount,
     pluralsAnsweredCount,
     saveTouchAndReturnToHub,
@@ -44,6 +47,8 @@ export function VerbPage2Drills() {
     speakText,
   } = useSheet();
 
+  const isPartialTouch = isTouch1Only || isTouch2Only;
+
   const s1Questions = useMemo(
     () => questions.filter((q) => (q.tableId || "t1") === "t1"),
     [questions],
@@ -53,15 +58,22 @@ export function VerbPage2Drills() {
     [questions],
   );
 
+  const scopedQuestions = useMemo(() => {
+    if (isTouch1Only) return s1Questions;
+    if (isTouch2Only) return s2Questions;
+    return questions;
+  }, [isTouch1Only, isTouch2Only, s1Questions, s2Questions, questions]);
+
   const s1Total = s1Questions.length || 6;
   const s2Total = s2Questions.length || 6;
 
-  const isTouch1Complete =
-    activeTouch === 1 && singularsAnsweredCount >= s1Total;
-  const isTouch2Complete =
-    activeTouch === 2 && pluralsAnsweredCount >= s2Total;
+  const isTouch1Complete = isTouch1Only && singularsAnsweredCount >= s1Total;
+  const isTouch2Complete = isTouch2Only && pluralsAnsweredCount >= s2Total;
   const allAnswered =
-    questions.length > 0 && answeredCount >= questions.length;
+    !isPartialTouch &&
+    questions.length > 0 &&
+    answeredCount >= questions.length;
+
   const shouldAutoShowSpotlight =
     isTouch1Complete || isTouch2Complete || allAnswered;
 
@@ -72,59 +84,69 @@ export function VerbPage2Drills() {
   );
 
   const [showCompletionSpotlight, setShowCompletionSpotlight] =
-    useState<boolean>(shouldAutoShowSpotlight);
+    useState<boolean>(
+      isCurrentTouchAlreadyDone && isPartialTouch
+        ? false
+        : shouldAutoShowSpotlight,
+    );
 
   useEffect(() => {
-    if (shouldAutoShowSpotlight) {
+    if (
+      shouldAutoShowSpotlight &&
+      !(isCurrentTouchAlreadyDone && isPartialTouch)
+    ) {
       setShowCompletionSpotlight(true);
     }
-  }, [shouldAutoShowSpotlight]);
+  }, [shouldAutoShowSpotlight, isCurrentTouchAlreadyDone, isPartialTouch]);
 
   const activeQuestion = useMemo(() => {
     if (focusedQuestionId) {
-      const found = questions.find((q) => q.id === focusedQuestionId);
+      const found = scopedQuestions.find((q) => q.id === focusedQuestionId);
       if (found) return found;
     }
-    return questions[0] || null;
-  }, [questions, focusedQuestionId]);
+    return scopedQuestions[0] || questions[0] || null;
+  }, [scopedQuestions, questions, focusedQuestionId]);
 
   const activeQuestionIdx = useMemo(() => {
     if (!activeQuestion) return 0;
-    const idx = questions.findIndex((q) => q.id === activeQuestion.id);
+    const idx = scopedQuestions.findIndex((q) => q.id === activeQuestion.id);
     return idx >= 0 ? idx : 0;
-  }, [questions, activeQuestion]);
+  }, [scopedQuestions, activeQuestion]);
 
   const questionSectionIdx = useMemo(() => {
+    if (isTouch1Only) return 0;
+    if (isTouch2Only) return 1;
     if (!activeQuestion) return 0;
     return activeQuestion.tableId === "t2" ||
       (activeQuestion.id || "").startsWith("s2")
       ? 1
       : 0;
-  }, [activeQuestion]);
+  }, [isTouch1Only, isTouch2Only, activeQuestion]);
 
   const isSecondQuestionVerb = questionSectionIdx === 1;
-  const [sceneIdx, setSceneIdx] = useState(0);
-  const isSecondSceneVerb = sceneIdx === 1;
+  const [sceneIdx, setSceneIdx] = useState(questionSectionIdx);
+  const effectiveSceneIdx = isTouch1Only ? 0 : isTouch2Only ? 1 : sceneIdx;
+  const isSecondSceneVerb = effectiveSceneIdx === 1;
 
   useEffect(() => {
     setSceneIdx(questionSectionIdx);
   }, [questionSectionIdx]);
 
   const activeSceneData = useMemo(() => {
-    const tbl = tables[sceneIdx] || tables[0];
+    const tbl = tables[effectiveSceneIdx] || tables[0];
     const verb =
       tbl?.verb ||
-      sheet.targets?.[sceneIdx] ||
+      sheet.targets?.[effectiveSceneIdx] ||
       sheet.targets?.[0] ||
       "avoir";
     const intro =
       verbIntros.find((i) => i.verb.toLowerCase() === verb.toLowerCase()) ||
-      verbIntros[sceneIdx] ||
+      verbIntros[effectiveSceneIdx] ||
       verbIntros[0];
 
     const imageUrl =
       verbIntroImageUrls[verb.toLowerCase()] ||
-      Object.values(verbIntroImageUrls)[sceneIdx] ||
+      Object.values(verbIntroImageUrls)[effectiveSceneIdx] ||
       Object.values(verbIntroImageUrls)[0];
 
     const sentence =
@@ -135,34 +157,24 @@ export function VerbPage2Drills() {
     const meaning = intro?.meaning || tbl?.meaning || "";
 
     return { verb, meaning, imageUrl, sentence, translation };
-  }, [sceneIdx, tables, sheet.targets, verbIntros, verbIntroImageUrls]);
+  }, [effectiveSceneIdx, tables, sheet.targets, verbIntros, verbIntroImageUrls]);
 
   const advanceToNextQuestion = () => {
-    if (questions.length === 0) return;
+    if (scopedQuestions.length === 0) return;
 
     if (isTouch1Complete || isTouch2Complete || allAnswered) {
       setShowCompletionSpotlight(true);
       return;
     }
 
-    // If user is on Touch 1 or Touch 2, prioritize unanswered questions in that touch's section first
-    const scopedPool =
-      activeTouch === 1
-        ? s1Questions
-        : activeTouch === 2
-          ? s2Questions
-          : questions;
-
-    const scopedUnanswered = scopedPool.find((q) => !answers[q.id]?.trim());
-    const nextUnanswered = questions.find(
+    const nextAfterCurrent = scopedQuestions.find(
       (q, idx) => idx > activeQuestionIdx && !answers[q.id]?.trim(),
     );
-    const fallbackUnanswered = questions.find((q) => !answers[q.id]?.trim());
+    const firstUnanswered = scopedQuestions.find((q) => !answers[q.id]?.trim());
     const nextQ =
-      scopedUnanswered ||
-      nextUnanswered ||
-      fallbackUnanswered ||
-      questions[(activeQuestionIdx + 1) % questions.length];
+      nextAfterCurrent ||
+      firstUnanswered ||
+      scopedQuestions[(activeQuestionIdx + 1) % scopedQuestions.length];
 
     if (nextQ) {
       setShowCompletionSpotlight(false);
@@ -170,191 +182,228 @@ export function VerbPage2Drills() {
     }
   };
 
-  const sectionGroups = useMemo(() => {
-    if (s1Questions.length > 0 && s2Questions.length > 0) {
-      return [
-        {
-          title:
-            s1Questions[0]?.sectionTitle ||
-            `SECTION 1 — ${tables[0]?.verb?.toUpperCase() || "SINGULIER"}`,
-          items: s1Questions,
-        },
-        {
-          title:
-            s2Questions[0]?.sectionTitle ||
-            `SECTION 2 — ${tables[1]?.verb?.toUpperCase() || "PLURIEL"}`,
-          items: s2Questions,
-        },
-      ];
-    }
-    const half = Math.ceil(questions.length / 2);
-    return [
-      { title: "SECTION 1", items: questions.slice(0, half) },
-      { title: "SECTION 2", items: questions.slice(half) },
-    ];
-  }, [s1Questions, s2Questions, questions, tables]);
+  // ONLY render the section(s) the user is pathed to see
+  const visibleSectionGroups = useMemo(() => {
+    const g1 = {
+      groupIdx: 0,
+      title:
+        s1Questions[0]?.sectionTitle ||
+        `SECTION 1 — ${tables[0]?.verb?.toUpperCase() || "SINGULIER"}`,
+      items: s1Questions.length > 0 ? s1Questions : questions.slice(0, 6),
+    };
+    const g2 = {
+      groupIdx: 1,
+      title:
+        s2Questions[0]?.sectionTitle ||
+        `SECTION 2 — ${tables[1]?.verb?.toUpperCase() || "PLURIEL"}`,
+      items: s2Questions.length > 0 ? s2Questions : questions.slice(6),
+    };
+
+    if (isTouch1Only) return [g1];
+    if (isTouch2Only) return [g2];
+    return [g1, g2].filter((g) => g.items.length > 0);
+  }, [isTouch1Only, isTouch2Only, s1Questions, s2Questions, questions, tables]);
 
   const splitPrompt = activeQuestion
     ? (activeQuestion.prompt || "").split(/_{2,}/)
     : ["", ""];
 
+  const scopedDoneCount = isTouch1Only
+    ? singularsAnsweredCount
+    : isTouch2Only
+      ? pluralsAnsweredCount
+      : answeredCount;
+
   return (
-    <div className="flex h-full flex-col justify-between gap-3 p-4 sm:p-5">
-      {/* 1. SINGLE-ROW TOP HEADER: Badge Left | Clear 3-Step Action Tracker Opposite Right */}
+    <div className="flex flex-col justify-between gap-3 p-3.5 sm:p-5 md:h-full">
+      {/* 1. COMPACT TOP HEADER */}
       <Reveal
         y={12}
         delay={0.04}
         className="flex shrink-0 flex-wrap items-center justify-between gap-2"
       >
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-black tracking-wider text-indigo-800 uppercase">
-          Page 2 of 2 • Drills ({answeredCount}/{questions.length})
-          {activeTouch ? ` • Touch ${activeTouch} of 3` : ""}
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-1 text-[10px] font-black tracking-wider text-indigo-800 uppercase sm:px-3 sm:text-[11px]">
+          {isTouch1Only
+            ? `Part 1 · Singulars (${singularsAnsweredCount}/${s1Total})`
+            : isTouch2Only
+              ? `Part 2 · Plurals (${pluralsAnsweredCount}/${s2Total})`
+              : `Drills (${answeredCount}/${questions.length})${activeTouch ? ` · Part ${activeTouch}/3` : ""}`}
         </span>
 
-        {/* 3-Step Progression Bar */}
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black">
-          <button
-            type="button"
-            onClick={() => setShowCompletionSpotlight(false)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
-              allAnswered || isTouch1Complete || isTouch2Complete
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-indigo-600 text-white shadow-2xs"
-            }`}
-          >
-            {allAnswered || isTouch1Complete || isTouch2Complete ? (
+        {isPartialTouch ? (
+          (isTouch1Complete || isTouch2Complete) && (
+            <button
+              type="button"
+              onClick={() =>
+                void saveTouchAndReturnToHub(isTouch1Only ? 1 : 2)
+              }
+              className="inline-flex items-center gap-1 rounded-xl border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-3 py-1 text-[11px] font-black text-white shadow-2xs transition hover:brightness-105"
+            >
               <Check className="h-3 w-3 stroke-[3]" />
-            ) : (
-              <CircleDot className="h-3 w-3 animate-pulse" />
-            )}
-            <span>
-              1. Drills ({answeredCount}/{questions.length})
-            </span>
-          </button>
+              <span>{isCurrentTouchAlreadyDone ? "Save" : "Save & Unlock"}</span>
+            </button>
+          )
+        ) : (
+          /* Single compact row on mobile (1. Drills · 2. AI · 3. Photo) */
+          <div className="grid w-full grid-cols-3 gap-1 text-[10px] font-black sm:flex sm:w-auto sm:items-center sm:gap-1.5 sm:text-[11px]">
+            <button
+              type="button"
+              onClick={() => setShowCompletionSpotlight(false)}
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 whitespace-nowrap transition sm:px-2.5 ${
+                allAnswered
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-indigo-600 text-white shadow-2xs"
+              }`}
+            >
+              {allAnswered ? (
+                <Check className="h-3 w-3 shrink-0 stroke-[3]" />
+              ) : (
+                <CircleDot className="h-3 w-3 shrink-0 animate-pulse" />
+              )}
+              <span className="sm:hidden">
+                1. {answeredCount}/{questions.length}
+              </span>
+              <span className="hidden sm:inline">
+                1. Drills ({answeredCount}/{questions.length})
+              </span>
+            </button>
 
-          <span className="text-slate-300">→</span>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (allAnswered) void checkAnswersAndUnlockAi();
-            }}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
-              isAiStepDone
-                ? "bg-emerald-100 text-emerald-800"
-                : allAnswered
-                  ? "animate-pulse bg-indigo-600 text-white shadow-2xs"
-                  : "bg-slate-100 text-slate-400"
-            }`}
-          >
-            {isAiStepDone ? (
-              <Check className="h-3 w-3 stroke-[3]" />
-            ) : allAnswered ? (
-              <Sparkles className="h-3 w-3" />
-            ) : null}
-            <span>
-              2. AI Review{allAnswered && !isAiStepDone ? " (Action)" : ""}
-            </span>
-          </button>
-
-          <span className="text-slate-300">→</span>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("SUBMIT")}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
-              isPhotoStepDone
-                ? "bg-emerald-100 text-emerald-800"
-                : isAiStepDone
-                  ? "bg-amber-500 text-slate-950 shadow-2xs"
-                  : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-            }`}
-          >
-            {isPhotoStepDone ? (
-              <Check className="h-3 w-3 stroke-[3]" />
-            ) : (
-              <Camera className="h-3 w-3" />
-            )}
-            <span>
-              3. Paper Photo{isAiStepDone && !isPhotoStepDone ? " (Required)" : ""}
-            </span>
-          </button>
-        </div>
-      </Reveal>
-
-      {/* 2. TOP STAGE (flex-1) */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 lg:grid-cols-12">
-        {/* LEFT 5 COLS: Illustrative Frame */}
-        <Reveal
-          y={14}
-          delay={0.08}
-          className={`group relative flex min-h-[180px] flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] p-3.5 shadow-xs transition-colors duration-300 lg:col-span-5 ${
-            isSecondSceneVerb
-              ? "border-purple-200 border-b-purple-400 bg-purple-100"
-              : "border-sky-200 border-b-blue-300 bg-sky-100"
-          }`}
-        >
-          {activeSceneData.imageUrl ? (
-            <img
-              key={activeSceneData.imageUrl}
-              src={activeSceneData.imageUrl}
-              alt={activeSceneData.verb}
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-            />
-          ) : (
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600" />
-          )}
-
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t to-transparent ${
-              isSecondSceneVerb
-                ? "from-purple-950/45 via-purple-800/15"
-                : "from-blue-900/45 via-blue-700/15"
-            }`}
-          />
-
-          <div className="relative z-10 flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/90 p-0.5 shadow-sm backdrop-blur-md">
-              {tables.map((t, idx) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSceneIdx(idx)}
-                  className={`rounded-lg px-3 py-1 text-xs font-black transition ${
-                    sceneIdx === idx
-                      ? idx === 0
-                        ? "bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                        : "bg-gradient-to-b from-purple-500 to-indigo-600 text-white shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <span className="font-serif italic">{t.verb}</span>
-                </button>
-              ))}
-            </div>
+            <span className="hidden text-slate-300 sm:inline">→</span>
 
             <button
               type="button"
-              onClick={() => speakText(activeSceneData.sentence)}
-              className={`flex h-8 w-8 items-center justify-center rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/95 shadow-sm backdrop-blur-md transition hover:scale-105 hover:bg-white ${
-                isSecondSceneVerb ? "text-purple-600" : "text-blue-600"
+              onClick={() => {
+                if (allAnswered) void checkAnswersAndUnlockAi();
+              }}
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 whitespace-nowrap transition sm:px-2.5 ${
+                isAiStepDone
+                  ? "bg-emerald-100 text-emerald-800"
+                  : allAnswered
+                    ? "animate-pulse bg-indigo-600 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-400"
               }`}
-              title="Hear Illustrated Sentence"
             >
-              <Volume2 className="h-4 w-4" />
+              {isAiStepDone ? (
+                <Check className="h-3 w-3 shrink-0 stroke-[3]" />
+              ) : allAnswered ? (
+                <Sparkles className="h-3 w-3 shrink-0" />
+              ) : null}
+              <span className="sm:hidden">2. AI</span>
+              <span className="hidden sm:inline">
+                2. AI Review{allAnswered && !isAiStepDone ? " (Action)" : ""}
+              </span>
+            </button>
+
+            <span className="hidden text-slate-300 sm:inline">→</span>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("SUBMIT")}
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 whitespace-nowrap transition sm:px-2.5 ${
+                isPhotoStepDone
+                  ? "bg-emerald-100 text-emerald-800"
+                  : isAiStepDone
+                    ? "bg-amber-500 text-slate-950 shadow-2xs"
+                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+              }`}
+            >
+              {isPhotoStepDone ? (
+                <Check className="h-3 w-3 shrink-0 stroke-[3]" />
+              ) : (
+                <Camera className="h-3 w-3 shrink-0" />
+              )}
+              <span className="sm:hidden">3. Photo</span>
+              <span className="hidden sm:inline">
+                3. Paper Photo
+                {isAiStepDone && !isPhotoStepDone ? " (Required)" : ""}
+              </span>
             </button>
           </div>
+        )}
+      </Reveal>
 
+      {/* 2. TOP STAGE */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* LEFT 5 COLS: Full unobstructed image on mobile + seamless bottom caption; overlay on sm+ */}
+        <Reveal
+          y={14}
+          delay={0.08}
+          className={`group relative flex flex-col overflow-hidden rounded-3xl border-2 border-b-[5px] shadow-xs transition-colors duration-300 sm:min-h-[200px] sm:justify-between sm:p-3.5 lg:col-span-5 ${
+            isSecondSceneVerb
+              ? "border-purple-200 border-b-purple-400 bg-white sm:bg-purple-100"
+              : "border-sky-200 border-b-blue-300 bg-white sm:bg-sky-100"
+          }`}
+        >
+          {/* Image Wrapper: natural 16:9 block on mobile so full artwork shows; full-bleed background on sm+ */}
+          <div className="relative h-44 w-full shrink-0 overflow-hidden sm:static sm:h-auto">
+            {activeSceneData.imageUrl ? (
+              <img
+                key={activeSceneData.imageUrl}
+                src={activeSceneData.imageUrl}
+                alt={activeSceneData.verb}
+                className="pointer-events-none h-full w-full object-cover transition-transform duration-700 group-hover:scale-105 sm:absolute sm:inset-0"
+              />
+            ) : (
+              <div className="pointer-events-none h-full w-full bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 sm:absolute sm:inset-0" />
+            )}
+
+            <div
+              className={`pointer-events-none hidden sm:block sm:absolute sm:inset-x-0 sm:bottom-0 sm:h-28 sm:bg-gradient-to-t sm:to-transparent ${
+                isSecondSceneVerb
+                  ? "from-purple-950/45 via-purple-800/15"
+                  : "from-blue-900/45 via-blue-700/15"
+              }`}
+            />
+
+            {/* Floating top controls: clean speaker button (+ switcher ONLY when full sheet unlocked) */}
+            <div className="absolute inset-x-2.5 top-2.5 z-10 flex items-center justify-between gap-2 sm:relative sm:inset-auto">
+              {!isPartialTouch && tables.length > 1 ? (
+                <div className="inline-flex rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/90 p-0.5 shadow-sm backdrop-blur-md">
+                  {tables.map((t, idx) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSceneIdx(idx)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-black transition sm:px-3 sm:text-xs ${
+                        effectiveSceneIdx === idx
+                          ? idx === 0
+                            ? "bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                            : "bg-gradient-to-b from-purple-500 to-indigo-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <span className="font-serif italic">{t.verb}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span />
+              )}
+
+              <button
+                type="button"
+                onClick={() => speakText(activeSceneData.sentence)}
+                className={`flex h-8 w-8 items-center justify-center rounded-xl border border-b-2 border-white/80 border-b-slate-300 bg-white/95 shadow-sm backdrop-blur-md transition hover:scale-105 hover:bg-white ${
+                  isSecondSceneVerb ? "text-purple-600" : "text-blue-600"
+                }`}
+                title="Hear Illustrated Sentence"
+              >
+                <Volume2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Caption: seamlessly attached below image on mobile; floating glass card on sm+ */}
           <div
-            className={`relative z-10 rounded-2xl border border-b-[4px] border-white/90 bg-white/95 px-3.5 py-2 text-slate-900 shadow-md backdrop-blur-md ${
+            className={`relative z-10 border-t border-slate-100 bg-white px-3.5 py-2.5 text-slate-900 sm:rounded-2xl sm:border sm:border-b-[4px] sm:border-white/90 sm:bg-white/95 sm:py-2 sm:shadow-md sm:backdrop-blur-md ${
               isSecondSceneVerb
-                ? "border-b-purple-200/90"
-                : "border-b-sky-200/90"
+                ? "sm:border-b-purple-200/90"
+                : "sm:border-b-sky-200/90"
             }`}
           >
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
               <span
-                className={`font-serif text-base font-black italic ${
+                className={`font-serif text-sm font-black italic sm:text-base ${
                   isSecondSceneVerb ? "text-purple-600" : "text-blue-600"
                 }`}
               >
@@ -375,50 +424,47 @@ export function VerbPage2Drills() {
           </div>
         </Reveal>
 
-        {/* RIGHT 7 COLS: Touch 1/2 Completion Stage OR Full 12/12 Next-Action Stage OR Active Question Input */}
-        {showCompletionSpotlight &&
-        (isTouch1Complete || isTouch2Complete) &&
-        !allAnswered ? (
+        {/* RIGHT 7 COLS: Touch 1/2 Completion Stage OR Full 12/12 Stage OR Active Question */}
+        {showCompletionSpotlight && (isTouch1Complete || isTouch2Complete) ? (
           <Reveal
             key="touch-partial-complete"
             y={12}
-            className="relative flex flex-col items-center justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/50 px-6 py-5 text-center lg:col-span-7"
+            className="relative flex flex-col items-center justify-between gap-4 overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/50 px-5 py-5 text-center sm:px-6 lg:col-span-7"
           >
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               <span>
                 {isTouch1Complete
-                  ? "Touch 1 of 3 • Singulars Complete!"
-                  : "Touch 2 of 3 • Plurals Complete!"}
+                  ? "Part 1 of 3 • Singulars Complete!"
+                  : "Part 2 of 3 • Plurals Complete!"}
               </span>
             </span>
 
             <div className="my-auto max-w-md space-y-1.5">
-              <h3 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+              <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-2xl">
                 {isTouch1Complete
                   ? `You locked in the Singular forms of ${sheet.targets?.[0] || "this verb"}!`
                   : `You locked in the Plural forms of ${sheet.targets?.[0] || "this verb"}!`}
               </h3>
               <p className="text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
                 {isTouch1Complete
-                  ? "Save your progress to unlock Spoon 2 on the Learning Hub, or keep going to Plurals right now."
-                  : "Save your progress to unlock Spoon 3 on the Learning Hub!"}
+                  ? "Save your Part 1 progress to return to the Learning Hub and unlock your next Spoon!"
+                  : "Save your Part 2 progress to return to the Learning Hub and unlock Spoon 3 + your Live AI Review next!"}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setShowCompletionSpotlight(false);
-                  const nextUnanswered = questions.find(
-                    (q) => !answers[q.id]?.trim(),
-                  );
-                  if (nextUnanswered) setFocusedQuestionId(nextUnanswered.id);
+                  if (scopedQuestions[0]) {
+                    setFocusedQuestionId(scopedQuestions[0].id);
+                  }
                 }}
                 className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-600 hover:bg-slate-50"
               >
-                {isTouch1Complete ? "Keep Going to Plurals" : "Edit Answers"}
+                Edit Answers
               </button>
 
               <button
@@ -426,12 +472,14 @@ export function VerbPage2Drills() {
                 onClick={() =>
                   void saveTouchAndReturnToHub(isTouch1Complete ? 1 : 2)
                 }
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:px-6 sm:text-sm"
               >
                 <span>
-                  {isFromHub
-                    ? "Save & Unlock Next Spoon"
-                    : `Save ${isTouch1Complete ? "Singulars" : "Plurals"} Progress`}
+                  {isCurrentTouchAlreadyDone
+                    ? "Save & Return to Hub"
+                    : isFromHub
+                      ? "Save & Unlock Next Spoon"
+                      : `Save ${isTouch1Complete ? "Singulars" : "Plurals"}`}
                 </span>
                 <ArrowRight className="h-4 w-4" />
               </button>
@@ -441,17 +489,17 @@ export function VerbPage2Drills() {
           <Reveal
             key="completion-spotlight"
             y={12}
-            className="relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/40 px-6 py-4 lg:col-span-7"
+            className="relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/40 px-5 py-4 sm:px-6 lg:col-span-7"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black tracking-wider text-emerald-800 uppercase">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black tracking-wider text-emerald-800 uppercase sm:text-[11px]">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 <span>
                   {isPhotoStepDone
                     ? "Worksheet 100% Complete"
                     : isAiStepDone
-                      ? "Steps 1 & 2 Complete • Final Step Left"
-                      : "Step 1 Complete • Ready for Step 2"}
+                      ? "Final Step Left"
+                      : "Drills Complete"}
                 </span>
               </span>
 
@@ -460,17 +508,17 @@ export function VerbPage2Drills() {
                 onClick={() => setShowCompletionSpotlight(false)}
                 className="text-xs font-bold text-slate-500 underline hover:text-slate-800"
               >
-                Edit Drill Answers
+                Edit Answers
               </button>
             </div>
 
-            <div className="my-auto space-y-2 py-2">
+            <div className="my-auto space-y-2 py-1">
               <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
                 {isPhotoStepDone
                   ? "All 3 Steps Verified & Locked In! 🏆"
                   : isAiStepDone
-                    ? "Next Action: Upload Your Handwritten Paper Photo"
-                    : "Next Action: Check Answers & Start 1-on-1 AI Review"}
+                    ? "Next: Upload Your Handwritten Photo"
+                    : "Next: Check Answers & Start AI Review"}
               </h3>
 
               <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
@@ -574,7 +622,7 @@ export function VerbPage2Drills() {
                     onClick={() => setActiveTab("WHITEBOARD")}
                     className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-black text-slate-600 hover:bg-slate-50"
                   >
-                    View AI Whiteboard
+                    Whiteboard
                   </button>
                   <button
                     type="button"
@@ -582,7 +630,7 @@ export function VerbPage2Drills() {
                     className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-2.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
                   >
                     <Camera className="h-4 w-4" />
-                    <span>Step 3: Upload Handwritten Paper Photo</span>
+                    <span>Upload Paper Photo</span>
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </>
@@ -601,7 +649,7 @@ export function VerbPage2Drills() {
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4" />
-                      <span>Step 2: Check Answers &amp; Start AI Review</span>
+                      <span>Check Answers &amp; Start AI Review</span>
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}
@@ -614,7 +662,7 @@ export function VerbPage2Drills() {
             <Reveal
               y={14}
               delay={0.12}
-              className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 px-6 py-4 transition-colors duration-300 lg:col-span-7 ${
+              className={`relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 px-4 py-4 transition-colors duration-300 sm:px-6 lg:col-span-7 ${
                 isSecondQuestionVerb
                   ? "border-purple-200/90 bg-purple-50/25"
                   : "border-sky-200/90 bg-sky-50/25"
@@ -622,7 +670,7 @@ export function VerbPage2Drills() {
             >
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute right-5 bottom-2 select-none font-serif text-7xl font-black italic tracking-tighter sm:text-8xl ${
+                className={`pointer-events-none absolute right-4 bottom-2 select-none font-serif text-6xl font-black italic tracking-tighter sm:right-5 sm:text-8xl ${
                   isSecondQuestionVerb
                     ? "text-purple-200/55"
                     : "text-sky-200/65"
@@ -640,7 +688,7 @@ export function VerbPage2Drills() {
                         : "bg-sky-100 text-blue-700"
                     }`}
                   >
-                    {activeQuestionIdx + 1} of {questions.length}
+                    {activeQuestionIdx + 1} of {scopedQuestions.length}
                   </span>
                   <span className="truncate text-xs font-bold tracking-wide text-slate-500 uppercase">
                     {activeQuestion.sectionTitle || "Drill"} #
@@ -651,20 +699,20 @@ export function VerbPage2Drills() {
                 <button
                   type="button"
                   onClick={() => askCoachQuestion(activeQuestion)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3"
                 >
                   <HelpCircle
                     className={`h-3.5 w-3.5 ${
                       isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
                     }`}
                   />
-                  <span>2-Choice Hint</span>
+                  <span>Hint</span>
                 </button>
               </div>
 
               <div className="relative z-10 my-auto py-1">
-                <div className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-                  <div className="flex flex-wrap items-center gap-2.5">
+                <div className="text-xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span>{splitPrompt[0]}</span>
                     <input
                       type="text"
@@ -679,7 +727,7 @@ export function VerbPage2Drills() {
                         }
                       }}
                       placeholder="verb..."
-                      className={`w-36 rounded-2xl border-2 bg-white px-3 py-1 text-center font-serif text-xl font-black italic shadow-inner focus:outline-none sm:text-2xl ${
+                      className={`w-32 rounded-2xl border-2 bg-white px-3 py-1 text-center font-serif text-lg font-black italic shadow-inner focus:outline-none sm:w-36 sm:text-2xl ${
                         isSecondQuestionVerb
                           ? "border-purple-400 text-purple-700 focus:border-purple-600"
                           : "border-sky-400 text-blue-700 focus:border-blue-600"
@@ -695,23 +743,26 @@ export function VerbPage2Drills() {
                 </div>
 
                 {activeQuestion.translation && (
-                  <p className="mt-1.5 text-sm font-medium italic text-slate-500">
+                  <p className="mt-1.5 text-xs font-medium italic text-slate-500 sm:text-sm">
                     &ldquo;{activeQuestion.translation}&rdquo;
                   </p>
                 )}
               </div>
 
               <div className="relative z-10 flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-slate-400">
-                  Press{" "}
-                  <strong className="font-bold text-slate-600">Enter</strong> to
-                  advance to next blank
+                <span className="text-[11px] font-medium text-slate-400 sm:text-xs">
+                  <span className="hidden sm:inline">
+                    Press{" "}
+                    <strong className="font-bold text-slate-600">Enter</strong>{" "}
+                    to advance •{" "}
+                  </span>
+                  {scopedDoneCount}/{scopedQuestions.length} filled
                 </span>
 
                 <button
                   type="button"
                   onClick={advanceToNextQuestion}
-                  className={`inline-flex items-center gap-2 rounded-xl border-b-2 px-4 py-2 text-xs font-black text-white shadow-2xs transition hover:brightness-105 ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-2 px-4 py-2 text-xs font-black whitespace-nowrap text-white shadow-2xs transition hover:brightness-105 ${
                     shouldAutoShowSpotlight
                       ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
                       : isSecondQuestionVerb
@@ -719,11 +770,7 @@ export function VerbPage2Drills() {
                         : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
                   }`}
                 >
-                  <span>
-                    {shouldAutoShowSpotlight
-                      ? "Done • View Next Step"
-                      : "Next Question"}
-                  </span>
+                  <span>{shouldAutoShowSpotlight ? "Done" : "Next"}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -732,10 +779,14 @@ export function VerbPage2Drills() {
         )}
       </div>
 
-      {/* 3. TWO COLUMNS OF 6 QUESTIONS */}
-      <div className="grid shrink-0 grid-cols-1 gap-3.5 lg:grid-cols-2">
-        {sectionGroups.map((group, gIdx) => {
-          const isSecondGroup = gIdx === 1;
+      {/* 3. DRILL LIST: Only renders the pathed section(s) */}
+      <div
+        className={`grid shrink-0 grid-cols-1 gap-3.5 ${
+          visibleSectionGroups.length > 1 ? "lg:grid-cols-2" : "lg:grid-cols-1"
+        }`}
+      >
+        {visibleSectionGroups.map((group, gIdx) => {
+          const isSecondGroup = group.groupIdx === 1;
           return (
             <Reveal
               key={group.title}
@@ -768,7 +819,7 @@ export function VerbPage2Drills() {
                       key={q.id}
                       y={6}
                       delay={0.2 + gIdx * 0.05 + qIdx * 0.02}
-                      className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-1.5 text-xs transition ${
+                      className={`flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-xs transition sm:px-4 sm:py-1.5 ${
                         isFocused
                           ? isSecondGroup
                             ? "bg-purple-50/70 ring-1 ring-inset ring-purple-400"
@@ -826,19 +877,20 @@ export function VerbPage2Drills() {
       <Reveal
         y={10}
         delay={0.28}
-        className="flex shrink-0 items-center justify-between pt-0.5"
+        className="flex shrink-0 items-center justify-between gap-2 pt-0.5"
       >
         <button
           type="button"
           onClick={() => setActiveTab("PAGE_1")}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-black whitespace-nowrap text-slate-700 hover:bg-slate-100"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Page 1: Tables</span>
+          <span className="sm:hidden">Page 1: Tables</span>
+          <span className="hidden sm:inline">Back to Page 1: Tables</span>
         </button>
 
-        <span className="text-xs font-bold text-slate-400">
-          Click any row below to edit an answer
+        <span className="hidden text-xs font-bold text-slate-400 sm:inline">
+          Click any row above to edit an answer
         </span>
       </Reveal>
     </div>
