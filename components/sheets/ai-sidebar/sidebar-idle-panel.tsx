@@ -33,6 +33,12 @@ export function SidebarIdlePanel({
     setActiveTab,
     questions,
     answeredCount,
+    isTouch1Only,
+    isTouch2Only,
+    isCurrentTouchAlreadyDone,
+    singularsAnsweredCount,
+    pluralsAnsweredCount,
+    saveTouchAndReturnToHub,
     isAnalyzingSheet,
     analysisFeedLines,
     reviewSteps,
@@ -48,20 +54,33 @@ export function SidebarIdlePanel({
     speakText,
   } = useSheet();
 
+  const isPartialTouch = isTouch1Only || isTouch2Only;
+  const s1Total =
+    questions.filter((q) => (q.tableId || "t1") === "t1").length || 6;
+  const s2Total = questions.filter((q) => q.tableId === "t2").length || 6;
+  const partCount = isTouch1Only
+    ? singularsAnsweredCount
+    : pluralsAnsweredCount;
+  const partTotal = isTouch1Only ? s1Total : s2Total;
+  const isPartReadyToSave = partCount >= partTotal;
+
   const remainingMins = Math.max(1, Math.ceil(remainingVoiceSeconds / 60));
   const mistakesCount = reviewSteps.filter(
     (s) => s.stepType === "MISTAKE_ENDING",
   ).length;
   const isDoneWithAiHelper = isAiTimeExhausted || isAiReviewFinished;
 
+  const primaryVerb = sheet.targets?.[0] || "this verb";
+  const secondaryVerb = sheet.targets?.[1] || null;
+
   return (
-    <div className="flex h-full flex-col justify-between p-5">
+    <div className="flex flex-col justify-between gap-4 p-4 sm:p-5 md:h-full">
       <div className="space-y-4">
         {/* Coach Header */}
         <Reveal
           y={16}
           delay={0.08}
-          className="flex items-center gap-3 border-b border-slate-200 pb-4"
+          className="flex items-center gap-3 border-b border-slate-200 pb-3.5 sm:pb-4"
         >
           <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl border-2 border-b-4 border-sky-400 bg-white shadow-sm">
             <img
@@ -70,19 +89,62 @@ export function SidebarIdlePanel({
               className="h-full w-full object-cover object-top"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-blue-600 uppercase">
               <Sparkles className="h-3 w-3" />
               1-on-1 Guided Coach
             </span>
-            <h3 className="text-base font-black text-slate-900">
+            <h3 className="truncate text-base font-black text-slate-900">
               {coachName} • Worksheet Review
             </h3>
           </div>
         </Reveal>
 
         {/* Status Card */}
-        {isAnalyzingSheet ? (
+        {isPartialTouch ? (
+          <Reveal
+            key={isTouch1Only ? "touch1-card" : "touch2-card"}
+            y={18}
+            delay={0.14}
+            className="space-y-2.5 rounded-2xl border-2 border-emerald-200 bg-white p-4 text-xs font-semibold leading-relaxed text-slate-600 shadow-2xs"
+          >
+            <div className="flex items-center justify-between text-[11px] font-black uppercase">
+              <span className="text-emerald-700">
+                {isTouch1Only
+                  ? "Part 1 of 3 • Singulars"
+                  : "Part 2 of 3 • Plurals"}
+              </span>
+              <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-700">
+                {partCount}/{partTotal} Filled
+              </span>
+            </div>
+            <p>
+              {isTouch1Only ? (
+                <>
+                  1. Study the <strong>Singular</strong> forms on{" "}
+                  <strong>Page 1</strong>.<br />
+                  2. Fill in the{" "}
+                  <strong>{partTotal} Singular blanks</strong> on{" "}
+                  <strong>Page 2</strong>.<br />
+                  3. Save to return to the Learning Hub! Live AI review with{" "}
+                  <strong>{coachName}</strong> unlocks on{" "}
+                  <strong>Part 3</strong>.
+                </>
+              ) : (
+                <>
+                  1. Study the <strong>Plural</strong> forms on{" "}
+                  <strong>Page 1</strong>.<br />
+                  2. Fill in the{" "}
+                  <strong>{partTotal} Plural blanks</strong> on{" "}
+                  <strong>Page 2</strong>.<br />
+                  3. Save to unlock <strong>Spoon 3</strong>—then we&apos;ll do
+                  our live AI Whiteboard review &amp; paper photo on{" "}
+                  <strong>Part 3</strong>!
+                </>
+              )}
+            </p>
+          </Reveal>
+        ) : isAnalyzingSheet ? (
           <Reveal
             key="analyzing"
             y={18}
@@ -123,8 +185,8 @@ export function SidebarIdlePanel({
                 AI Review Complete! 🎉
               </h4>
               <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-800">
-                Upload your handwritten paper photo on the left stage to verify
-                and finish this worksheet!
+                Upload your handwritten paper photo to verify and finish this
+                worksheet!
               </p>
             </div>
           </Reveal>
@@ -147,13 +209,14 @@ export function SidebarIdlePanel({
             <p className="text-xs font-semibold leading-relaxed text-slate-500">
               Start your 1-on-1 session below. {coachName} will review your
               sheet, practice{" "}
-              <strong className="text-blue-600">
-                {sheet.targets?.[0] || "Verb 1"}
-              </strong>{" "}
-              &amp;{" "}
-              <strong className="text-purple-600">
-                {sheet.targets?.[1] || "Verb 2"}
-              </strong>{" "}
+              <strong className="text-blue-600">{primaryVerb}</strong>
+              {secondaryVerb ? (
+                <>
+                  {" "}
+                  &amp;{" "}
+                  <strong className="text-purple-600">{secondaryVerb}</strong>
+                </>
+              ) : null}{" "}
               pronunciation, and answer your worksheet questions!
             </p>
           </Reveal>
@@ -172,75 +235,114 @@ export function SidebarIdlePanel({
             </div>
             <p>
               1. Study the tables on <strong>Page 1</strong>.<br />
-              2. Fill in all 12 blanks in the <strong>Page 2 Spotlight</strong>{" "}
-              to unlock your live review with <strong>{coachName}</strong>.<br />
+              2. Fill in all {questions.length} blanks in the{" "}
+              <strong>Page 2 Spotlight</strong> to unlock your live review
+              with <strong>{coachName}</strong>.<br />
               3. Upload your handwritten paper photo to complete the sheet!
             </p>
           </Reveal>
         )}
 
         {/* Quick 2-Choice Hint Card */}
-        {activeChoiceHint && !isAnalyzingSheet && !isDoneWithAiHelper && (
-          <Reveal
-            key={activeChoiceHint.questionId}
-            y={16}
-            delay={0.18}
-            className="rounded-2xl border-2 border-b-4 border-indigo-300 bg-white p-4 shadow-2xs"
-          >
-            <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-indigo-600 uppercase">
-              <HelpCircle className="h-3 w-3" />
-              Quick 2-Choice Hint (#{activeChoiceHint.number})
-            </span>
-            <p className="mt-1 text-xs font-bold text-slate-700">
-              {activeChoiceHint.promptCue}
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {activeChoiceHint.options.map((opt, idx) => {
-                const picked = activeChoiceHint.pickedOption;
-                const isRight =
-                  opt.trim().toLowerCase() ===
-                  activeChoiceHint.correctAnswer.trim().toLowerCase();
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => {
-                      playSfx(isRight ? "correct" : "wrong");
-                      setActiveChoiceHint({
-                        ...activeChoiceHint,
-                        pickedOption: opt,
-                      });
-                      speakText(
-                        activeChoiceHint.fullAnswerSentence ||
-                          activeChoiceHint.correctAnswer,
-                      );
-                    }}
-                    className={`rounded-xl border-2 border-b-4 py-2 text-xs font-black transition ${
-                      picked
-                        ? isRight
-                          ? "border-emerald-700 bg-emerald-500 text-white"
-                          : "border-slate-200 bg-slate-100 text-slate-400"
-                        : idx === 0
-                          ? "border-sky-500 bg-sky-400 text-white"
-                          : "border-purple-700 bg-purple-600 text-white"
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
-          </Reveal>
-        )}
+        {activeChoiceHint &&
+          !isAnalyzingSheet &&
+          (isPartialTouch || !isDoneWithAiHelper) && (
+            <Reveal
+              key={activeChoiceHint.questionId}
+              y={16}
+              delay={0.18}
+              className="rounded-2xl border-2 border-b-4 border-indigo-300 bg-white p-4 shadow-2xs"
+            >
+              <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-indigo-600 uppercase">
+                <HelpCircle className="h-3 w-3" />
+                Quick 2-Choice Hint (#{activeChoiceHint.number})
+              </span>
+              <p className="mt-1 text-xs font-bold text-slate-700">
+                {activeChoiceHint.promptCue}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {activeChoiceHint.options.map((opt, idx) => {
+                  const picked = activeChoiceHint.pickedOption;
+                  const isRight =
+                    opt.trim().toLowerCase() ===
+                    activeChoiceHint.correctAnswer.trim().toLowerCase();
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        playSfx(isRight ? "correct" : "wrong");
+                        setActiveChoiceHint({
+                          ...activeChoiceHint,
+                          pickedOption: opt,
+                        });
+                        speakText(
+                          activeChoiceHint.fullAnswerSentence ||
+                            activeChoiceHint.correctAnswer,
+                        );
+                      }}
+                      className={`rounded-xl border-2 border-b-4 py-2 text-xs font-black transition ${
+                        picked
+                          ? isRight
+                            ? "border-emerald-700 bg-emerald-500 text-white"
+                            : "border-slate-200 bg-slate-100 text-slate-400"
+                          : idx === 0
+                            ? "border-sky-500 bg-sky-400 text-white"
+                            : "border-purple-700 bg-purple-600 text-white"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+            </Reveal>
+          )}
       </div>
 
-      {/* Bottom Action Dock (Single Clean Action When Completed — Zero 3-Button Clutter!) */}
+      {/* Bottom Action Dock */}
       <Reveal
         y={18}
         delay={0.22}
         className="space-y-2 border-t border-slate-200 pt-4"
       >
-        {isDoneWithAiHelper ? (
+        {isPartialTouch ? (
+          isPartReadyToSave ? (
+            <button
+              type="button"
+              onClick={() =>
+                void saveTouchAndReturnToHub(isTouch1Only ? 1 : 2)
+              }
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3.5 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>
+                {isCurrentTouchAlreadyDone
+                  ? "Save Updates & Return to Hub"
+                  : "Save Progress & Return to Hub"}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : activeTab !== "PAGE_2" ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab("PAGE_2")}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:brightness-105"
+            >
+              <span>
+                Go to {isTouch1Only ? "Singulars" : "Plurals"} Drills (
+                {partCount}/{partTotal})
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-center text-xs font-bold text-slate-500">
+              Fill all {partTotal} {isTouch1Only ? "Singular" : "Plural"} blanks
+              ({partCount}/{partTotal}) to lock in Part{" "}
+              {isTouch1Only ? "1" : "2"}!
+            </div>
+          )
+        ) : isDoneWithAiHelper ? (
           <div className="space-y-2">
             {spriteEnergy > 0 ? (
               <button
