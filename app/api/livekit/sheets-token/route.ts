@@ -12,8 +12,10 @@ import { toLanguageCode } from "@/lib/languages";
 const MAX_SHEET_VOICE_SECONDS = 600; // 10 minutes per day per sheet
 
 function getTodayDateKey(): string {
-  return new Date().toISOString().slice(0, 10); // e.g. "2026-12-11"
+  return new Date().toISOString().slice(0, 10);
 }
+
+const stripParens = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "").trim();
 
 export async function POST(req: Request) {
   try {
@@ -150,7 +152,7 @@ export async function POST(req: Request) {
     }
 
     // ----------------------------------------------------------------------
-    // ACTION 3: TOKEN (Mint LiveKit JWT if remaining time >= 10s)
+    // ACTION 3: TOKEN (Mint LiveKit JWT if Part 3 unlocked & remaining >= 10s)
     // ----------------------------------------------------------------------
     const remainingSeconds = Math.max(0, MAX_SHEET_VOICE_SECONDS - usedSeconds);
     if (remainingSeconds < 10) {
@@ -170,6 +172,7 @@ export async function POST(req: Request) {
         id: true,
         title: true,
         type: true,
+        orderIndex: true,
         nativeLanguage: true,
         targetLanguage: true,
         targets: true,
@@ -179,6 +182,50 @@ export async function POST(req: Request) {
 
     if (!sheet) {
       return NextResponse.json({ error: "Sheet not found" }, { status: 404 });
+    }
+
+    // Server guard: Verb sheets only unlock Live AI Voice on Part 3 (or when already completed)
+    const isAlreadyCompleted = Boolean(
+      existingResult?.isCompleted ||
+        existingResult?.photoVerified ||
+        prevJson.photoVerified ||
+        prevJson.completedAt,
+    );
+
+    if (sheet.type === "VERBS" && !isAlreadyCompleted) {
+      const milestoneIndex = Math.max(1, sheet.orderIndex || 1);
+      const requiredSpoon3 = milestoneIndex * 3;
+      const standardCourse = await prisma.foundationCourse.findFirst({
+        where: { userId: user.id, isHardMode: false },
+        orderBy: { createdAt: "desc" },
+        select: {
+          lessons: {
+            where: { orderIndex: requiredSpoon3 },
+            select: { completedAt: true },
+            take: 1,
+          },
+          foundationBridges: {
+            where: { bridgeIndex: requiredSpoon3 },
+            select: { passed: true, completedAt: true },
+            take: 1,
+          },
+        },
+      });
+
+      const spoon3Done = Boolean(standardCourse?.lessons?.[0]?.completedAt);
+      const bridge3Done = Boolean(
+        standardCourse?.foundationBridges?.[0]?.passed ||
+          standardCourse?.foundationBridges?.[0]?.completedAt,
+      );
+
+      if (!spoon3Done || !bridge3Done) {
+        return NextResponse.json(
+          {
+            error: `Live AI Coach unlocks on Part 3 after completing Spoon ${requiredSpoon3} & Bridge ${requiredSpoon3}!`,
+          },
+          { status: 403 },
+        );
+      }
     }
 
     const apiKey = process.env.LIVEKIT_API_KEY;
@@ -203,11 +250,23 @@ export async function POST(req: Request) {
       : [];
     const agentContext = contentObj.agentContext || {};
 
+    const primaryVerb = stripParens(
+      sheet.targets?.[0] || rawTables[0]?.verb || sheet.title,
+    );
+    const secondVerb = stripParens(
+      sheet.targets?.[1] || rawTables[1]?.verb || "",
+    );
+    const isSingleVerbSheet =
+      sheet.type === "VERBS" &&
+      (!secondVerb || secondVerb.toLowerCase() === primaryVerb.toLowerCase());
+
     const sheetContext = {
       sheetId: sheet.id,
       title: sheet.title,
       type: sheet.type,
       targets: sheet.targets,
+      primaryVerb,
+      isSingleVerbSheet,
       tables: rawTables.slice(0, 2).map((t: any) => ({
         id: t.id,
         verb: t.verb,
