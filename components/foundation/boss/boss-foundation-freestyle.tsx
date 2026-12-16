@@ -14,12 +14,10 @@ import {
   Heart,
   RotateCcw,
   Zap,
-  Loader2,
   Play,
   Volume2,
   VolumeX,
   Sparkles,
-  Target,
   CheckCircle2,
   XCircle,
 } from "lucide-react";
@@ -44,25 +42,23 @@ function getBossMoodMotion(mood: BossStageMood) {
   switch (mood) {
     case "happy":
       return {
-        scale: [1, 1.14, 1.04],
-        y: [0, -10, 0],
-        rotate: [0, -3, 3, 0],
+        scale: [1, 1.08, 1.02],
+        y: [0, -6, 0],
       };
     case "angry":
       return {
-        scale: [1, 1.08, 1.02],
-        x: [0, -8, 8, -6, 6, -3, 3, 0],
+        scale: [1, 1.05, 1.01],
+        x: [0, -6, 6, -4, 4, 0],
       };
     case "sad":
       return {
-        scale: [1, 0.95, 0.98],
-        y: [0, 6, 3],
-        rotate: [0, -4, -2],
+        scale: [1, 0.96, 0.98],
+        y: [0, 4, 2],
       };
     case "thinking":
       return {
         scale: 1,
-        rotate: [0, -3, 2, 0],
+        rotate: [0, -2, 2, 0],
       };
     default:
       return { scale: 1, x: 0, y: 0, rotate: 0 };
@@ -130,6 +126,7 @@ export default function BossFoundationFreestyle({
   }, []);
 
   const showThinking = isAiProcessing && !isRecording;
+  const isCutsceneMode = Boolean(introVideoUrl && !hasStartedExercises);
 
   const hasPendingExercise = messages.some(
     (message) => message.exercise && message.status === "pending",
@@ -145,14 +142,17 @@ export default function BossFoundationFreestyle({
       [...messages]
         .reverse()
         .find(
-          (m) => !m.exercise && m.role !== "user" && (m as any).sender !== "user",
+          (m) =>
+            !m.exercise && m.role !== "user" && (m as any).sender !== "user",
         ) || null,
     [messages],
   );
 
   const activeExerciseMsg = useMemo(
     () =>
-      [...messages].reverse().find((m) => m.exercise && m.status === "pending") ||
+      [...messages]
+        .reverse()
+        .find((m) => m.exercise && m.status === "pending") ||
       [...messages].reverse().find((m) => Boolean(m.exercise)) ||
       null,
     [messages],
@@ -269,7 +269,13 @@ export default function BossFoundationFreestyle({
   };
 
   return (
-    <div className="relative z-10 mx-auto flex h-[calc(100dvh-4.5rem)] max-h-[900px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-2xl md:h-[calc(100dvh-2.5rem)] md:rounded-[2rem]">
+    <div
+      className={`relative z-10 mx-auto flex h-[calc(100dvh-4.5rem)] max-h-[900px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border-2 border-b-[6px] shadow-2xl transition-colors duration-500 md:h-[calc(100dvh-2.5rem)] md:rounded-[2rem] ${
+        isCutsceneMode
+          ? "border-slate-800 border-b-slate-950 bg-[#0B1120]"
+          : "border-slate-200/90 border-b-slate-300 bg-white"
+      }`}
+    >
       {/* Failed state overlay */}
       {stageStatus === "FAILED" && (
         <div className="absolute inset-0 z-50 flex animate-in flex-col items-center justify-center bg-white/95 p-6 sm:p-8 text-center backdrop-blur-sm duration-300 zoom-in-95">
@@ -315,69 +321,100 @@ export default function BossFoundationFreestyle({
         </div>
       )}
 
-      {/* 1. Bright Slim Header Bar: ONLY Hearts + Challenge # + XP */}
-      <div className="relative shrink-0 overflow-hidden border-b border-indigo-200/40 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-3.5 py-2.5 sm:px-6 sm:py-3 text-white">
-        <div className="pointer-events-none absolute -top-10 left-10 h-24 w-36 rounded-full bg-cyan-300/25 blur-2xl" />
-        <div className="pointer-events-none absolute -top-10 right-10 h-24 w-36 rounded-full bg-fuchsia-400/25 blur-2xl" />
-
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          {/* Hearts Pill */}
-          <div className="flex items-center gap-1 sm:gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 py-1 sm:px-3 sm:py-1.5 backdrop-blur-md">
+      {/* =====================================================================
+          1. SINGLE UNIFIED HUD BAR (Zero Double Stack, Zero Plastic Gradients)
+          ===================================================================== */}
+      <header
+        className={`relative shrink-0 border-b px-4 py-3 sm:px-6 transition-colors duration-500 ${
+          isCutsceneMode
+            ? "border-white/10 bg-[#0B1120]/95 text-white"
+            : "border-slate-200/80 bg-white text-slate-900"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-4">
+          {/* Left: Clean Lives */}
+          <div className="flex items-center gap-1.5">
             {[1, 2, 3].map((heartIndex) => (
               <Heart
                 key={heartIndex}
-                size={15}
-                className={`sm:h-[18px] sm:w-[18px] transition-all duration-300 ${
+                size={17}
+                className={`sm:h-[19px] sm:w-[19px] transition-all duration-300 ${
                   heartIndex <= chances
-                    ? "scale-100 fill-rose-400 text-rose-400 drop-shadow-xs"
-                    : "scale-90 fill-white/25 text-white/30"
+                    ? "scale-100 fill-rose-500 text-rose-500"
+                    : isCutsceneMode
+                      ? "scale-90 fill-white/10 text-white/20"
+                      : "scale-90 fill-slate-200 text-slate-300"
                 }`}
               />
             ))}
           </div>
 
-          {/* Right Group: Challenge # + XP */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-black text-white backdrop-blur-md">
-              <Target className="h-3.5 w-3.5 text-sky-200" />
-              <span>
-                {Math.min(currentIndex + 1, Math.max(1, totalExercises))}/
-                {totalExercises}
-              </span>
+          {/* Center: Integrated Slim Progress Track */}
+          <div className="flex flex-1 max-w-md items-center gap-3">
+            <div
+              className={`h-2 flex-1 overflow-hidden rounded-full ${
+                isCutsceneMode ? "bg-white/10" : "bg-slate-100"
+              }`}
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-emerald-400 transition-all duration-700 ease-out"
+                style={{ width: `${progressPercent}%` }}
+              />
             </div>
+            <span
+              className={`shrink-0 text-[11px] font-black tabular-nums ${
+                isCutsceneMode ? "text-slate-300" : "text-slate-500"
+              }`}
+            >
+              {Math.min(currentIndex + 1, Math.max(1, totalExercises))}/
+              {totalExercises}
+            </span>
+          </div>
 
-            <div className="flex items-center gap-1 sm:gap-1.5 rounded-xl border border-amber-300/60 bg-amber-400/25 px-2.5 py-1 sm:px-3 sm:py-1.5 backdrop-blur-md">
-              <Zap size={14} className="fill-amber-300 text-amber-300" />
-              <span className="text-[11px] sm:text-xs font-black text-amber-200">
-                {xp} XP
-              </span>
-            </div>
+          {/* Right: Clean XP Counter */}
+          <div
+            className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-black ${
+              isCutsceneMode
+                ? "bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30"
+                : "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80"
+            }`}
+          >
+            <Zap size={13} className="fill-current" />
+            <span className="tabular-nums">{xp} XP</span>
           </div>
         </div>
-      </div>
-
-      {/* 2. Arena Progress Strip */}
-      <div className="flex shrink-0 items-center justify-between gap-3 sm:gap-4 border-b border-slate-200/80 bg-gradient-to-r from-sky-50/70 via-indigo-50/40 to-emerald-50/50 px-4 py-1.5 sm:px-6 sm:py-2">
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-[10px] sm:text-[11px] font-black tracking-wider text-indigo-900 uppercase">
-          <Target className="h-3.5 w-3.5 text-indigo-600" />
-          Progress ({currentIndex}/{totalExercises})
-        </span>
-
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200/80 p-0.5 shadow-inner">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-sky-400 via-blue-500 to-emerald-400 transition-all duration-700 ease-out"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      </div>
+      </header>
 
       {/* =====================================================================
-          3. 1-ON-1 STAGE VIEW (Larger Boss Portrait + Active Exercise)
+          2. STAGE VIEW: DARK CINEMATIC THEATER FOR INTRO -> CLEAN SCENE ARENA
           ===================================================================== */}
-      <div className="relative flex-1 overflow-y-auto bg-slate-50/60 px-3.5 py-3 sm:px-5 sm:py-4">
-        <div className="mx-auto flex max-w-3xl flex-col items-center space-y-3 sm:space-y-3.5">
-          {introVideoUrl && !hasStartedExercises ? (
-            <div className="relative w-full max-w-2xl overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-slate-950 shadow-xl animate-in fade-in zoom-in-95 duration-300">
+      {isCutsceneMode ? (
+        /* CINEMATIC BOSS CUTSCENE STAGE */
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
+          {/* Atmospheric Blurred Cover Scene Backdrop */}
+          {coverImageUrl && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <img
+                src={coverImageUrl}
+                alt=""
+                className="h-full w-full scale-110 object-cover opacity-20 blur-2xl"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#0B1120]/70 via-[#0B1120]/50 to-[#0B1120]" />
+            </div>
+          )}
+
+          <div className="relative z-10 flex w-full max-w-2xl flex-col items-center space-y-4 animate-in fade-in zoom-in-95 duration-300">
+            {/* Boss Spotlight Header Tag */}
+            <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-black tracking-widest text-sky-300 uppercase backdrop-blur-md">
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              <span>{boss?.name || "Boss"} • Live Challenge</span>
+            </div>
+
+            {/* Video Stage Frame */}
+            <div className="relative w-full overflow-hidden rounded-3xl border border-white/15 bg-black shadow-[0_28px_70px_rgba(0,0,0,0.65)] ring-1 ring-white/10">
               <div
                 role="button"
                 tabIndex={0}
@@ -409,22 +446,17 @@ export default function BossFoundationFreestyle({
                 />
 
                 {!isVideoPlaying && (
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-xl">
-                      <Play className="ml-1 h-6 w-6 sm:h-7 sm:w-7 fill-current" />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xl">
+                      <Play className="ml-1 h-7 w-7 fill-current" />
                     </div>
                   </div>
                 )}
 
-                <div className="pointer-events-none absolute top-3 left-3 sm:top-3.5 sm:left-3.5 inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-slate-950/75 px-3 py-1 text-[10px] sm:text-[11px] font-black tracking-wider text-sky-300 uppercase backdrop-blur-md">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                  <span>{boss?.name || "Boss"} Intro</span>
-                </div>
-
                 <button
                   type="button"
                   onClick={toggleVideoMute}
-                  className="absolute top-3 right-3 sm:top-3.5 sm:right-3.5 rounded-full border border-white/15 bg-slate-950/75 p-2 text-white backdrop-blur-md transition hover:bg-slate-900"
+                  className="absolute top-3.5 right-3.5 rounded-full border border-white/15 bg-black/60 p-2 text-white backdrop-blur-md transition hover:bg-black/80"
                   title={isVideoMuted ? "Unmute video" : "Mute video"}
                 >
                   {isVideoMuted ? (
@@ -435,255 +467,292 @@ export default function BossFoundationFreestyle({
                 </button>
               </div>
             </div>
-          ) : (
-            <div className="flex flex-col items-center pt-1 text-center">
-              <div className="relative mb-2.5">
+
+            {/* Game-Style Translucent Subtitle Line */}
+            {latestBossChatMsg?.text && (
+              <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.07] px-4 py-3 text-left backdrop-blur-md sm:px-5">
+                <p className="text-sm font-bold leading-relaxed text-white/95 sm:text-base">
+                  &ldquo;{latestBossChatMsg.text}&rdquo;
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleReplay(latestBossChatMsg.text!)}
+                  title="Replay audio"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-sky-300 transition hover:bg-white/20"
+                >
+                  <Volume2 size={15} />
+                </button>
+              </div>
+            )}
+
+            {/* Proportional Centered CTA (Instead of stretched 1000px bottom bar) */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx("round-clear");
+                  startExercises();
+                }}
+                className={`inline-flex items-center justify-center gap-2.5 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-3.5 text-sm sm:text-base font-black text-white shadow-xl shadow-blue-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 ${
+                  videoFinished ? "ring-4 ring-sky-400/50" : ""
+                }`}
+              >
+                <span>
+                  {isProcessing ? "Skip Intro & Enter Arena" : "Enter Arena"}
+                </span>
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* ACTIVE ARENA STAGE (Atmospheric Scene Header + Readable Exercise Canvas) */
+        <>
+          <div className="relative flex-1 overflow-y-auto bg-slate-50/70">
+            {/* Subtle Atmospheric Scene Strip Behind Boss Portrait */}
+            <div className="relative overflow-hidden border-b border-slate-200/70 bg-white px-4 pt-5 pb-4 sm:px-6">
+              {coverImageUrl && (
                 <div
-                  className={`pointer-events-none absolute -inset-3 rounded-[2.2rem] blur-xl transition-all duration-500 ${
-                    effectiveMood === "happy"
-                      ? "bg-emerald-400/50"
-                      : effectiveMood === "angry"
-                        ? "bg-rose-500/55"
-                        : effectiveMood === "sad"
-                          ? "bg-amber-400/40"
-                          : "bg-sky-400/30"
-                  }`}
-                />
-
-                <AnimatePresence>
-                  <motion.div
-                    key={`ring-${effectiveMood}-${latestBossChatMsg?.id}`}
-                    initial={{ scale: 0.9, opacity: 0.85 }}
-                    animate={{ scale: 1.35, opacity: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.55, ease: "easeOut" }}
-                    className={`pointer-events-none absolute inset-0 rounded-[1.75rem] border-4 ${
-                      effectiveMood === "happy"
-                        ? "border-emerald-400"
-                        : effectiveMood === "angry"
-                          ? "border-rose-500"
-                          : effectiveMood === "sad"
-                            ? "border-amber-400"
-                            : "border-sky-400"
-                    }`}
-                  />
-                </AnimatePresence>
-
-                <motion.div
-                  key={`box-${effectiveMood}-${latestBossChatMsg?.id}`}
-                  animate={getBossMoodMotion(effectiveMood)}
-                  transition={
-                    effectiveMood === "thinking"
-                      ? { duration: 1.8, repeat: Infinity, ease: "easeInOut" }
-                      : { duration: 0.45, ease: "easeOut" }
-                  }
-                  className={`relative h-20 w-20 sm:h-28 sm:w-28 overflow-hidden rounded-[1.5rem] sm:rounded-[1.75rem] border-2 border-b-[5px] bg-slate-900 shadow-xl ${
-                    effectiveMood === "happy"
-                      ? "border-emerald-400 border-b-emerald-700"
-                      : effectiveMood === "angry"
-                        ? "border-rose-500 border-b-rose-800"
-                        : effectiveMood === "sad"
-                          ? "border-amber-400 border-b-orange-700"
-                          : "border-sky-400 border-b-blue-800"
-                  }`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
                 >
                   <img
-                    src={activeStageAvatarUrl}
-                    alt={boss?.name || "Boss"}
-                    className="h-full w-full object-cover object-top"
+                    src={coverImageUrl}
+                    alt=""
+                    className="h-full w-full scale-105 object-cover object-top opacity-[0.14] blur-xs"
                   />
-                  <div
-                    className={`pointer-events-none absolute inset-0 transition-colors duration-300 ${BOSS_MOOD_OVERLAY[effectiveMood].tint}`}
-                  />
-                </motion.div>
-
-                <AnimatePresence mode="wait">
-                  {BOSS_MOOD_OVERLAY[effectiveMood].badge && (
-                    <motion.div
-                      key={`emoji-${effectiveMood}-${latestBossChatMsg?.id}`}
-                      initial={{ scale: 0, rotate: -20, y: 8 }}
-                      animate={{ scale: 1, rotate: 0, y: 0 }}
-                      exit={{ scale: 0, opacity: 0 }}
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 18,
-                      }}
-                      className="pointer-events-none absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center text-lg sm:text-xl drop-shadow-md"
-                    >
-                      {BOSS_MOOD_OVERLAY[effectiveMood].badge}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <motion.span
-                  key={`pill-${effectiveMood}`}
-                  initial={{ scale: 0.85, y: 4 }}
-                  animate={{ scale: 1, y: 0 }}
-                  transition={{ type: "spring", stiffness: 380, damping: 20 }}
-                  className={`absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-b-2 px-3 py-0.5 text-[10px] font-black tracking-wider uppercase shadow-md ${
-                    effectiveMood === "happy"
-                      ? "border-emerald-800 bg-emerald-400 text-slate-950"
-                      : effectiveMood === "thinking"
-                        ? "border-indigo-900 bg-indigo-500 text-white"
-                        : effectiveMood === "angry"
-                          ? "border-rose-950 bg-rose-500 text-white"
-                          : "border-blue-900 bg-sky-400 text-slate-950"
-                  }`}
-                >
-                  {effectiveMood === "happy"
-                    ? "🔥 Impressed"
-                    : effectiveMood === "thinking"
-                      ? "💭 Thinking..."
-                      : effectiveMood === "angry"
-                        ? "💢 Not Impressed"
-                        : `👑 ${boss?.name || "Boss"}`}
-                </motion.span>
-              </div>
-            </div>
-          )}
-
-          {latestBossChatMsg && (
-            <div
-              className={`w-full max-w-2xl rounded-3xl border-2 border-b-[5px] px-4 py-2.5 sm:px-5 sm:py-3 text-center shadow-sm transition-all ${
-                latestBossChatMsg.status === "correct"
-                  ? "border-emerald-300 border-b-emerald-400 bg-emerald-50/95 text-emerald-950"
-                  : latestBossChatMsg.status === "incorrect"
-                    ? "border-rose-300 border-b-rose-400 bg-rose-50/95 text-rose-950"
-                    : "border-slate-200 border-b-slate-300 bg-white text-slate-900"
-              }`}
-            >
-              {(latestBossChatMsg.status === "correct" ||
-                latestBossChatMsg.status === "incorrect") && (
-                <div className="mb-1 flex items-center justify-center gap-1.5">
-                  {latestBossChatMsg.status === "correct" ? (
-                    <>
-                      <CheckCircle2 size={14} className="text-emerald-600" />
-                      <span className="text-[10px] font-black tracking-wider text-emerald-700 uppercase">
-                        Correct! +50 XP
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle size={14} className="text-rose-600" />
-                      <span className="text-[10px] font-black tracking-wider text-rose-700 uppercase">
-                        Incorrect • -1 Heart
-                      </span>
-                    </>
-                  )}
+                  <div className="absolute inset-0 bg-gradient-to-b from-white/40 via-white/75 to-white" />
                 </div>
               )}
 
-              <div className="flex items-center justify-center gap-2.5">
-                <p className="text-sm font-black leading-snug sm:text-lg">
-                  &ldquo;{latestBossChatMsg.text}&rdquo;
-                </p>
-                {latestBossChatMsg.text && (
-                  <button
-                    type="button"
-                    onClick={() => handleReplay(latestBossChatMsg.text!)}
-                    title="Replay Boss audio"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-sky-200 bg-sky-50 text-blue-600 transition hover:bg-sky-100"
+              <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center space-y-3 text-center">
+                {/* Boss Portrait */}
+                <div className="relative">
+                  <div
+                    className={`pointer-events-none absolute -inset-2.5 rounded-[2rem] blur-lg transition-all duration-500 ${
+                      effectiveMood === "happy"
+                        ? "bg-emerald-400/45"
+                        : effectiveMood === "angry"
+                          ? "bg-rose-500/45"
+                          : effectiveMood === "sad"
+                            ? "bg-amber-400/35"
+                            : "bg-sky-400/25"
+                    }`}
+                  />
+
+                  <motion.div
+                    key={`box-${effectiveMood}-${latestBossChatMsg?.id}`}
+                    animate={getBossMoodMotion(effectiveMood)}
+                    transition={
+                      effectiveMood === "thinking"
+                        ? { duration: 1.8, repeat: Infinity, ease: "easeInOut" }
+                        : { duration: 0.35, ease: "easeOut" }
+                    }
+                    className={`relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-[1.5rem] border-2 border-b-[5px] bg-slate-900 shadow-lg ${
+                      effectiveMood === "happy"
+                        ? "border-emerald-400 border-b-emerald-700"
+                        : effectiveMood === "angry"
+                          ? "border-rose-500 border-b-rose-800"
+                          : effectiveMood === "sad"
+                            ? "border-amber-400 border-b-orange-700"
+                            : "border-sky-400 border-b-blue-800"
+                    }`}
                   >
-                    <Volume2 size={15} />
-                  </button>
+                    <img
+                      src={activeStageAvatarUrl}
+                      alt={boss?.name || "Boss"}
+                      className="h-full w-full object-cover object-top"
+                    />
+                    <div
+                      className={`pointer-events-none absolute inset-0 transition-colors duration-300 ${BOSS_MOOD_OVERLAY[effectiveMood].tint}`}
+                    />
+                  </motion.div>
+
+                  <AnimatePresence mode="wait">
+                    {BOSS_MOOD_OVERLAY[effectiveMood].badge && (
+                      <motion.div
+                        key={`emoji-${effectiveMood}-${latestBossChatMsg?.id}`}
+                        initial={{ scale: 0, y: 6 }}
+                        animate={{ scale: 1, y: 0 }}
+                        exit={{ scale: 0, opacity: 0 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 400,
+                          damping: 20,
+                        }}
+                        className="pointer-events-none absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center text-lg drop-shadow-md"
+                      >
+                        {BOSS_MOOD_OVERLAY[effectiveMood].badge}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <span
+                    className={`absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-b-2 px-3 py-0.5 text-[10px] font-black tracking-wider uppercase shadow-sm ${
+                      effectiveMood === "happy"
+                        ? "border-emerald-800 bg-emerald-400 text-slate-950"
+                        : effectiveMood === "thinking"
+                          ? "border-indigo-900 bg-indigo-500 text-white"
+                          : effectiveMood === "angry"
+                            ? "border-rose-950 bg-rose-500 text-white"
+                            : "border-blue-900 bg-sky-400 text-slate-950"
+                    }`}
+                  >
+                    {effectiveMood === "happy"
+                      ? "🔥 Impressed"
+                      : effectiveMood === "thinking"
+                        ? "💭 Thinking..."
+                        : effectiveMood === "angry"
+                          ? "💢 Not Impressed"
+                          : `👑 ${boss?.name || "Boss"}`}
+                  </span>
+                </div>
+
+                {/* Boss Spoken Speech Card */}
+                {latestBossChatMsg && (
+                  <div
+                    className={`mt-2 w-full max-w-2xl rounded-2xl border-2 border-b-4 px-4 py-2.5 sm:px-5 sm:py-3 text-center shadow-2xs transition-all ${
+                      latestBossChatMsg.status === "correct"
+                        ? "border-emerald-300 border-b-emerald-400 bg-emerald-50/95 text-emerald-950"
+                        : latestBossChatMsg.status === "incorrect"
+                          ? "border-rose-300 border-b-rose-400 bg-rose-50/95 text-rose-950"
+                          : "border-slate-200 border-b-slate-300 bg-white/95 text-slate-900"
+                    }`}
+                  >
+                    {(latestBossChatMsg.status === "correct" ||
+                      latestBossChatMsg.status === "incorrect") && (
+                      <div className="mb-1 flex items-center justify-center gap-1.5">
+                        {latestBossChatMsg.status === "correct" ? (
+                          <>
+                            <CheckCircle2
+                              size={14}
+                              className="text-emerald-600"
+                            />
+                            <span className="text-[10px] font-black tracking-wider text-emerald-700 uppercase">
+                              Correct! +50 XP
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle size={14} className="text-rose-600" />
+                            <span className="text-[10px] font-black tracking-wider text-rose-700 uppercase">
+                              Incorrect • -1 Heart
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-center gap-2.5">
+                      <p className="text-sm font-black leading-snug sm:text-base">
+                        &ldquo;{latestBossChatMsg.text}&rdquo;
+                      </p>
+                      {latestBossChatMsg.text && (
+                        <button
+                          type="button"
+                          onClick={() => handleReplay(latestBossChatMsg.text!)}
+                          title="Replay Boss audio"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-blue-600 transition hover:bg-sky-100"
+                        >
+                          <Volume2 size={14} />
+                        </button>
+                      )}
+                    </div>
+
+                    {latestBossChatMsg.translation && (
+                      <p className="mt-0.5 text-xs font-bold text-slate-500">
+                        {latestBossChatMsg.translation}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
+            </div>
 
-              {latestBossChatMsg.translation && (
-                <p className="mt-1 text-xs font-bold text-slate-500">
-                  {latestBossChatMsg.translation}
-                </p>
+            {/* Active Exercise Canvas */}
+            <div className="mx-auto flex max-w-3xl flex-col items-center px-3.5 py-4 sm:px-5 sm:py-5">
+              {activeExerciseMsg && (
+                <div className="flex w-full justify-center">
+                  <ExerciseBlock
+                    key={activeExerciseMsg.id}
+                    message={activeExerciseMsg}
+                    onSubmit={submitExerciseAnswer}
+                    onSubmitVoice={submitTurn}
+                    onTimeOut={handleTimeOut}
+                    isRecording={isRecording}
+                    isAiProcessing={isAiProcessing}
+                    transcript={transcript}
+                    startRecording={startRecording}
+                    stopRecording={stopRecording}
+                    resetRecording={resetRecording}
+                    playExerciseAudio={playExerciseAudio}
+                    resolveAssetUrl={resolveAssetUrl}
+                    playWord={playWord}
+                    stopWordAudio={stopWordAudio}
+                  />
+                </div>
               )}
             </div>
-          )}
+          </div>
 
-          {activeExerciseMsg && (
-            <div className="flex w-full justify-center">
-              <ExerciseBlock
-                key={activeExerciseMsg.id}
-                message={activeExerciseMsg}
-                onSubmit={submitExerciseAnswer}
-                onSubmitVoice={submitTurn}
-                onTimeOut={handleTimeOut}
-                isRecording={isRecording}
-                isAiProcessing={isAiProcessing}
-                transcript={transcript}
-                startRecording={startRecording}
-                stopRecording={stopRecording}
-                resetRecording={resetRecording}
-                playExerciseAudio={playExerciseAudio}
-                resolveAssetUrl={resolveAssetUrl}
-                playWord={playWord}
-                stopWordAudio={stopWordAudio}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 4. Bottom Control Bar */}
-      <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 sm:gap-4 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
-        {!hasStartedExercises ? (
-          <button
-            type="button"
-            onClick={() => {
-              playSfx("round-clear");
-              startExercises();
-            }}
-            className={`flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 py-3.5 sm:py-4 text-sm font-black text-white shadow-xl shadow-blue-500/25 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:text-base ${
-              videoFinished ? "ring-4 ring-sky-300/60" : ""
-            }`}
-          >
-            <span>
-              {isProcessing ? "Skip Intro & Begin" : "I'm Ready, Let's Begin"}
-            </span>
-            <ArrowRight size={18} />
-          </button>
-        ) : stageStatus === "PLAYING" ? (
-          <div className="flex w-full items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              <span
-                className={`h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 rounded-full ${
-                  isRecording
-                    ? "animate-ping bg-emerald-500"
+          {/* Bottom Control Bar */}
+          <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
+            {!hasStartedExercises ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx("round-clear");
+                  startExercises();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 py-3.5 text-sm font-black text-white shadow-lg transition hover:brightness-110"
+              >
+                <span>I&apos;m Ready, Let&apos;s Begin</span>
+                <ArrowRight size={18} />
+              </button>
+            ) : stageStatus === "PLAYING" ? (
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    isRecording
+                      ? "animate-ping bg-emerald-500"
+                      : isAiProcessing
+                        ? "animate-pulse bg-indigo-500"
+                        : "bg-sky-500"
+                  }`}
+                />
+                <span className="text-xs sm:text-sm font-extrabold text-slate-600">
+                  {hasPendingExercise
+                    ? "Complete the active challenge above to continue..."
                     : isAiProcessing
-                      ? "animate-pulse bg-indigo-500"
-                      : "bg-sky-500"
-                }`}
-              />
-              <span className="text-xs sm:text-sm font-extrabold text-slate-700">
-                {hasPendingExercise
-                  ? "Complete the active challenge above to continue..."
-                  : isAiProcessing
-                    ? `${boss?.name || "Boss"} is speaking...`
-                    : "Preparing next challenge..."}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3">
-            <span className="h-3 w-3 rounded-full bg-emerald-500" />
-            <p className="text-sm font-black tracking-wider text-slate-700 uppercase">
-              Encounter {stageStatus}
-            </p>
-          </div>
-        )}
+                      ? `${boss?.name || "Boss"} is speaking...`
+                      : "Preparing next challenge..."}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                <p className="text-xs sm:text-sm font-black tracking-wider text-slate-700 uppercase">
+                  Encounter {stageStatus}
+                </p>
+              </div>
+            )}
 
-        {stageStatus === "PASSED" && (
-          <button
-            type="button"
-            onClick={() => {
-              playSfx("tap");
-              (onVictory ?? onEnd)();
-            }}
-            className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 px-8 py-3.5 text-sm font-black text-white shadow-xl shadow-emerald-500/25 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 md:w-auto"
-          >
-            <span>Claim Victory</span>
-            <ArrowRight size={18} />
-          </button>
-        )}
-      </div>
+            {stageStatus === "PASSED" && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx("tap");
+                  (onVictory ?? onEnd)();
+                }}
+                className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 px-8 py-3 text-sm font-black text-white shadow-xl shadow-emerald-500/25 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 md:w-auto"
+              >
+                <span>Claim Victory</span>
+                <ArrowRight size={18} />
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
