@@ -17,16 +17,21 @@ export async function POST(req: Request) {
       apiVersion: "2025-02-24.acacia",
     });
 
+    // Flip STRIPE_HOLIDAY_PROMO=false in Vercel env vars in January to revert to regular prices instantly
+    const isHolidayPromo = process.env.STRIPE_HOLIDAY_PROMO !== "false";
+
     const PRICE_IDS: Record<
       string,
       { monthly: string | undefined; annual: string | undefined }
     > = {
       founder: {
         monthly: (
+          (isHolidayPromo && process.env.STRIPE_FOUNDER_XMAS_MONTHLY_PRICE_ID) ||
           process.env.STRIPE_FOUNDER_PRICE_ID ||
           process.env.STRIPE_FOUNDER_MONTHLY_PRICE_ID
         )?.trim(),
         annual: (
+          (isHolidayPromo && process.env.STRIPE_FOUNDER_XMAS_YEARLY_PRICE_ID) ||
           process.env.STRIPE_FOUNDER_YEARLY_PRICE_ID ||
           process.env.STRIPE_FOUNDER_PRICE_ID ||
           process.env.STRIPE_FOUNDER_MONTHLY_PRICE_ID
@@ -34,10 +39,12 @@ export async function POST(req: Request) {
       },
       unlimited: {
         monthly: (
+          (isHolidayPromo && process.env.STRIPE_UNLIMITED_XMAS_MONTHLY_PRICE_ID) ||
           process.env.STRIPE_UNLIMITED_PRICE_ID ||
           process.env.STRIPE_PRO_MONTHLY_PRICE_ID
         )?.trim(),
         annual: (
+          (isHolidayPromo && process.env.STRIPE_UNLIMITED_XMAS_YEARLY_PRICE_ID) ||
           process.env.STRIPE_UNLIMITED_YEARLY_PRICE_ID ||
           process.env.STRIPE_UNLIMITED_PRICE_ID ||
           process.env.STRIPE_PRO_MONTHLY_PRICE_ID
@@ -70,8 +77,18 @@ export async function POST(req: Request) {
       line_items: [{ price, quantity: 1 }],
       billing_address_collection: "auto",
       allow_promotion_codes: true,
-      metadata: { planId, interval: resolvedInterval },
-      subscription_data: { metadata: { planId, interval: resolvedInterval } },
+      metadata: {
+        planId,
+        interval: resolvedInterval,
+        promo: isHolidayPromo ? "xmas_2026" : "standard",
+      },
+      subscription_data: {
+        metadata: {
+          planId,
+          interval: resolvedInterval,
+          promo: isHolidayPromo ? "xmas_2026" : "standard",
+        },
+      },
       success_url: `${appUrl}/onboarding?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/pricing?canceled=true`,
     });

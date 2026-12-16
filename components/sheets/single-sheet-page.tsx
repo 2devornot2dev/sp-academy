@@ -148,7 +148,7 @@ function SheetEngineShell() {
   return (
     <>
       {/* INTERACTIVE SCREEN WORKSPACE (Scrollable on Mobile, Split Viewport on Desktop) */}
-      <div className="flex min-h-[100dvh] flex-col animate-bg p-2.5 pb-10 font-sans text-slate-900 sm:p-4 sm:pb-6 md:h-[100dvh] md:overflow-hidden print:hidden">
+      <div className="flex min-h-[100dvh] flex-col animate-bg p-2.5 pb-24 font-sans text-slate-900 sm:p-4 sm:pb-24 md:h-[100dvh] md:overflow-hidden md:pb-5 print:hidden">
         <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 md:min-h-0">
           {/* 1. COMPACT RESPONSIVE TOP BAR */}
           <Reveal
