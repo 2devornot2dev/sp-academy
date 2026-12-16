@@ -80,7 +80,8 @@ export function HeroTrophyIllustration({
     },
   ] as const;
 
-  const palette = TIER_PALETTES[(Math.max(1, milestone) - 1) % TIER_PALETTES.length];
+  const palette =
+    TIER_PALETTES[(Math.max(1, milestone) - 1) % TIER_PALETTES.length];
   const hasCrown = milestone >= 3;
   const hasWings = milestone >= 5;
 
@@ -90,6 +91,35 @@ export function HeroTrophyIllustration({
       className="h-36 w-44 sm:h-48 sm:w-60 md:h-52 md:w-68 shrink-0 select-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.42)]"
       fill="none"
     >
+      <style>{`
+        @keyframes spoonTrophySpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes spoonCrownHover {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-2.5px); }
+        }
+        @keyframes spoonCupSheen {
+          0% { transform: translateX(-110px); opacity: 0; }
+          12% { opacity: 0.45; }
+          32% { transform: translateX(130px); opacity: 0; }
+          100% { transform: translateX(130px); opacity: 0; }
+        }
+        @keyframes spoonConfettiDrift {
+          0%, 100% { transform: translateY(0px); opacity: 0.9; }
+          50% { transform: translateY(-3px); opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .spoon-anim-spin,
+          .spoon-anim-crown,
+          .spoon-anim-sheen,
+          .spoon-anim-confetti {
+            animation: none !important;
+          }
+        }
+      `}</style>
+
       <defs>
         <linearGradient id="goldCup" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor={palette.cup[0]} />
@@ -104,47 +134,73 @@ export function HeroTrophyIllustration({
           <stop offset="0%" stopColor="#1E293B" />
           <stop offset="100%" stopColor="#0F172A" />
         </linearGradient>
+        <linearGradient id="cupSheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.65" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="cupBowlClip">
+          <path d="M96 32H174V60C174 84 157 100 135 100C113 100 96 84 96 60V32Z" />
+        </clipPath>
       </defs>
 
       {/* Ambient Aura */}
       <circle cx="135" cy="85" r="70" fill={palette.glowA} fillOpacity="0.14" />
       <circle cx="135" cy="85" r="48" fill={palette.glowB} fillOpacity="0.18" />
 
+      {/* Slow Concentric Halo Ring (True center at 135, 82) */}
       {hasWings && (
         <circle
           cx="135"
           cy="82"
           r="58"
           stroke={palette.cup[0]}
-          strokeOpacity="0.3"
+          strokeOpacity="0.32"
           strokeWidth="1.5"
           strokeDasharray="6 6"
+          className="spoon-anim-spin"
+          style={{
+            transformOrigin: "135px 82px",
+            animation: "spoonTrophySpin 45s linear infinite",
+          }}
         />
       )}
 
-      {/* Confetti Accents */}
-      <circle cx="55" cy="36" r="4" fill="#FDE047" />
-      <circle cx="215" cy="44" r="5" fill="#4ADE80" />
-      <rect
-        x="42"
-        y="68"
-        width="10"
-        height="5"
-        rx="2.5"
-        transform="rotate(-25 42 68)"
-        fill={palette.glowA}
-      />
-      <rect
-        x="200"
-        y="95"
-        width="12"
-        height="5"
-        rx="2.5"
-        transform="rotate(30 200 95)"
-        fill="#FACC15"
-      />
+      {/* Confetti Accents (Subtle independent drift) */}
+      <g
+        className="spoon-anim-confetti"
+        style={{ animation: "spoonConfettiDrift 4.8s ease-in-out infinite" }}
+      >
+        <circle cx="55" cy="36" r="4" fill="#FDE047" />
+        <circle cx="215" cy="44" r="5" fill="#4ADE80" />
+      </g>
+      <g
+        className="spoon-anim-confetti"
+        style={{
+          animation: "spoonConfettiDrift 5.4s ease-in-out infinite 1.2s",
+        }}
+      >
+        <rect
+          x="42"
+          y="68"
+          width="10"
+          height="5"
+          rx="2.5"
+          transform="rotate(-25 42 68)"
+          fill={palette.glowA}
+        />
+        <rect
+          x="200"
+          y="95"
+          width="12"
+          height="5"
+          rx="2.5"
+          transform="rotate(30 200 95)"
+          fill="#FACC15"
+        />
+      </g>
 
-      {/* 3D Podium + Engraved Milestone Badge */}
+      {/* 3D Podium + Ground Shadow + Engraved Milestone Plate (100% Anchored) */}
       <ellipse cx="135" cy="172" rx="74" ry="11" fill="#090D16" />
       <rect
         x="75"
@@ -158,7 +214,6 @@ export function HeroTrophyIllustration({
       />
       <ellipse cx="135" cy="146" rx="60" ry="9" fill="url(#podiumTop)" />
 
-      {/* Engraved Milestone Plate on Podium */}
       <rect
         x="105"
         y="151"
@@ -181,7 +236,7 @@ export function HeroTrophyIllustration({
         M{milestone}
       </text>
 
-      {/* Trophy Base & Stem */}
+      {/* Trophy Base & Stem (100% Anchored) */}
       <rect x="110" y="128" width="50" height="14" rx="4" fill={palette.base} />
       <rect x="115" y="122" width="40" height="8" rx="3" fill="url(#goldCup)" />
       <rect x="128" y="96" width="14" height="28" rx="5" fill="url(#goldCup)" />
@@ -207,15 +262,30 @@ export function HeroTrophyIllustration({
       />
       <ellipse cx="135" cy="32" rx="39" ry="7" fill={palette.rim} />
 
-      {/* Floating Mini Crown for Milestone 3+ */}
-      {hasCrown && (
-        <path
-          d="M119 22L124 11L135 18L146 11L151 22H119Z"
-          fill="#FACC15"
-          stroke="#FEF08A"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
+      {/* Metallic Light Sheen Gliding Across Cup Surface */}
+      <g clipPath="url(#cupBowlClip)">
+        <polygon
+          points="95,25 122,25 104,105 77,105"
+          fill="url(#cupSheenGrad)"
+          className="spoon-anim-sheen"
+          style={{ animation: "spoonCupSheen 6s ease-in-out infinite" }}
         />
+      </g>
+
+      {/* Floating Mini Crown ONLY (Detached above the rim, subtle 2.5px hover) */}
+      {hasCrown && (
+        <g
+          className="spoon-anim-crown"
+          style={{ animation: "spoonCrownHover 3.6s ease-in-out infinite" }}
+        >
+          <path
+            d="M119 22L124 11L135 18L146 11L151 22H119Z"
+            fill="#FACC15"
+            stroke="#FEF08A"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </g>
       )}
 
       {/* Center Star + Gem */}
@@ -228,7 +298,6 @@ export function HeroTrophyIllustration({
   );
 }
 
-
 export const getGreeting = () => {
   const hour = new Date().getHours();
   if (hour >= 5 && hour < 12) return "Good morning";
@@ -236,11 +305,7 @@ export const getGreeting = () => {
   return "Hi";
 };
 
-
-
-export function getBadges(
-  languageCard: HomeDashboardData["languageCard"]
-) {
+export function getBadges(languageCard: HomeDashboardData["languageCard"]) {
   return [
     {
       id: "first-spoon",
