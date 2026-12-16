@@ -1,15 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Award, BookOpen, Bot, type LucideIcon } from "lucide-react";
+import {
+  AnimatePresence,
+  motion,
+  useInView,
+  useReducedMotion,
+} from "motion/react";
+import { Award, BookOpen, Bot, type LucideIcon } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 
 import { Reveal } from "@/components/ui/misc/reveal";
-import { Button } from "@/components/ui/button";
 
 const TAB_DURATION = 6000;
+const SMOOTH_EASE = [0.22, 1, 0.36, 1] as const;
 
 type Feature = {
   id: string;
@@ -89,7 +93,11 @@ export default function FeaturesSection() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const reduceMotion = useReducedMotion();
+  const sectionRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // Only auto-advance while visible in the viewport
+  const isInView = useInView(sectionRef, { amount: 0.25 });
 
   const activeFeature = FEATURES[activeIndex];
   const ActiveIcon = activeFeature.icon;
@@ -100,14 +108,14 @@ export default function FeaturesSection() {
   }, []);
 
   useEffect(() => {
-    if (reduceMotion || isPaused) return;
+    if (reduceMotion || isPaused || !isInView) return;
 
     const timer = window.setTimeout(() => {
       setActiveIndex((current) => (current + 1) % FEATURES.length);
     }, TAB_DURATION);
 
     return () => window.clearTimeout(timer);
-  }, [activeIndex, isPaused, reduceMotion]);
+  }, [activeIndex, isPaused, isInView, reduceMotion]);
 
   function handleTabKeyDown(
     event: React.KeyboardEvent<HTMLButtonElement>,
@@ -134,6 +142,7 @@ export default function FeaturesSection() {
 
   return (
     <section
+      ref={sectionRef}
       id="features"
       aria-labelledby="features-heading"
       className="relative isolate overflow-clip py-12 sm:py-16 lg:flex lg:min-h-[100svh] lg:items-center lg:py-0 transition-colors duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -147,13 +156,6 @@ export default function FeaturesSection() {
         }
       }}
     >
-      {/* Hidden preloader block to entirely prevent image loading layout jumps */}
-      <div aria-hidden="true" className="hidden">
-        {FEATURES.map((feature) => (
-          <Image key={feature.id} src={feature.imageSrc} priority width={760} height={560} alt="" />
-        ))}
-      </div>
-
       <div
         className="pointer-events-none absolute inset-0 -z-20 bg-[radial-gradient(circle_at_10%_25%,hsl(var(--primary)/0.08),transparent_32rem),radial-gradient(circle_at_88%_20%,hsl(var(--secondary)/0.07),transparent_30rem),linear-gradient(180deg,transparent,hsl(var(--muted)/0.22)_50%,transparent)]"
         aria-hidden="true"
@@ -179,8 +181,8 @@ export default function FeaturesSection() {
           </p>
         </Reveal>
 
+        {/* SPRING-GLIDING TAB BAR */}
         <Reveal delay={0.08} y={16}>
-          {/* 3-col grid on ALL screen sizes so all 3 tabs stay visible with zero horizontal clipping */}
           <div
             className="mx-auto mt-6 md:mt-[clamp(2rem,4vh,3rem)] grid max-w-[58rem] grid-cols-3 gap-1 rounded-[1.15rem] md:rounded-[1.25rem] border border-border/75 bg-background/65 p-1 md:p-1.5 shadow-[0_1px_1px_hsl(var(--foreground)/0.03),0_18px_50px_hsl(var(--foreground)/0.04)] backdrop-blur-xl"
             role="tablist"
@@ -202,29 +204,43 @@ export default function FeaturesSection() {
                   tabIndex={isActive ? 0 : -1}
                   aria-selected={isActive}
                   aria-controls={`feature-panel-${feature.id}`}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg md:rounded-xl px-2 py-2.5 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:flex-row md:justify-start md:gap-2.5 md:px-4 md:py-3.5 md:text-left ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg md:rounded-xl px-2 py-2.5 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:flex-row md:justify-start md:gap-2.5 md:px-4 md:py-3.5 md:text-left ${
                     isActive
-                      ? "bg-card/95 text-foreground shadow-[0_1px_2px_hsl(var(--foreground)/0.06),0_8px_24px_hsl(var(--foreground)/0.06)]"
-                      : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   } ${theme.ring}`}
                   onClick={() => selectFeature(index)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
                 >
-                  <span className={`text-[0.65rem] md:text-[0.68rem] font-[750] tracking-[0.08em] ${theme.text}`}>
+                  {isActive && (
+                    <motion.span
+                      layoutId="features-active-tab-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 380,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 rounded-lg md:rounded-xl bg-card/95 shadow-[0_1px_2px_hsl(var(--foreground)/0.06),0_8px_24px_hsl(var(--foreground)/0.06)]"
+                    />
+                  )}
+
+                  <span
+                    className={`relative z-10 text-[0.65rem] md:text-[0.68rem] font-[750] tracking-[0.08em] ${theme.text}`}
+                  >
                     {String(index + 1).padStart(2, "0")}
                   </span>
 
-                  <span className="md:hidden text-[0.75rem] font-[680] leading-tight">
+                  <span className="relative z-10 md:hidden text-[0.75rem] font-[680] leading-tight">
                     {feature.shortTitle}
                   </span>
-                  <span className="hidden md:inline min-w-0 overflow-hidden text-[0.83rem] font-[650] text-ellipsis whitespace-nowrap">
+                  <span className="relative z-10 hidden md:inline min-w-0 overflow-hidden text-[0.83rem] font-[650] text-ellipsis whitespace-nowrap">
                     {feature.title}
                   </span>
 
-                  {isActive && !reduceMotion && !isPaused && (
+                  {isActive && !reduceMotion && !isPaused && isInView && (
                     <motion.span
                       key={`${feature.id}-${activeIndex}`}
-                      className={`absolute bottom-0 left-2 right-2 md:left-2.5 md:right-2.5 h-[2px] origin-left rounded-full ${theme.progress}`}
+                      className={`absolute bottom-0 left-2 right-2 z-10 md:left-2.5 md:right-2.5 h-[2px] origin-left rounded-full ${theme.progress}`}
                       initial={{ scaleX: 0 }}
                       animate={{ scaleX: 1 }}
                       transition={{
@@ -239,78 +255,113 @@ export default function FeaturesSection() {
           </div>
         </Reveal>
 
+        {/* LOCKED-HEIGHT STAGE: Simultaneous Crossfade (Zero Blank Flash, Zero Mobile Jump) */}
         <div className="relative mt-5 md:mt-[clamp(1.75rem,4vh,3rem)] w-full">
-          {/* popLayout removes the exiting element from layout space immediately, solving height collapse jumps */}
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div
-              key={activeFeature.id}
-              id={`feature-panel-${activeFeature.id}`}
-              role="tabpanel"
-              aria-labelledby={`feature-tab-${activeFeature.id}`}
-              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="grid grid-cols-1 items-center gap-5 md:min-h-[min(31rem,46vh)] md:grid-cols-[minmax(0,1.2fr)_minmax(17rem,0.8fr)] md:gap-[clamp(2.5rem,6vw,5.5rem)]"
-            >
-              <div className="relative grid place-items-center md:min-h-[clamp(20rem,43vh,31rem)]">
-                <FeatureVectors
-                  accent={activeFeature.accent}
-                  reduceMotion={Boolean(reduceMotion)}
-                />
+          <div className="grid grid-cols-1 items-center gap-5 md:min-h-[min(31rem,46vh)] md:grid-cols-[minmax(0,1.2fr)_minmax(17rem,0.8fr)] md:gap-[clamp(2.5rem,6vw,5.5rem)]">
+            {/* 1. ALL 3 IMAGES MOUNTED IN OVERLAPPING STACK */}
+            <div className="relative grid w-full place-items-center md:min-h-[clamp(20rem,43vh,31rem)]">
+              <FeatureVectors
+                accent={activeFeature.accent}
+                reduceMotion={Boolean(reduceMotion)}
+              />
 
+              <div className="relative z-10 aspect-[19/14] w-full max-w-[43rem] drop-shadow-[0_22px_26px_hsl(var(--foreground)/0.1)] drop-shadow-[0_5px_8px_hsl(var(--foreground)/0.06)]">
+                {FEATURES.map((feature, idx) => {
+                  const isActive = idx === activeIndex;
+                  return (
+                    <motion.div
+                      key={feature.id}
+                      aria-hidden={!isActive}
+                      initial={false}
+                      animate={
+                        isActive
+                          ? {
+                              opacity: 1,
+                              scale: 1,
+                              y: 0,
+                              filter: "blur(0px)",
+                            }
+                          : {
+                              opacity: 0,
+                              scale: reduceMotion ? 1 : 0.965,
+                              y: reduceMotion ? 0 : 12,
+                              filter: reduceMotion ? "blur(0px)" : "blur(6px)",
+                            }
+                      }
+                      transition={{
+                        duration: reduceMotion ? 0.2 : 0.55,
+                        ease: SMOOTH_EASE,
+                      }}
+                      className={`absolute inset-0 will-change-[transform,opacity] ${
+                        isActive
+                          ? "z-10 pointer-events-auto"
+                          : "z-0 pointer-events-none"
+                      }`}
+                    >
+                      <Image
+                        src={feature.imageSrc}
+                        alt={`${feature.title} interface`}
+                        fill
+                        sizes="(min-width: 768px) 56vw, 96vw"
+                        className="object-contain"
+                        priority
+                      />
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. SIMULTANEOUS CROSSFADE COPY SLOT (Locked height — zero jump on mobile!) */}
+            <div className="relative isolate h-[195px] w-full sm:h-[185px] md:h-[18rem]">
+              <AnimatePresence initial={false}>
                 <motion.div
-                  className="relative z-10 w-full max-w-[43rem] drop-shadow-[0_22px_26px_hsl(var(--foreground)/0.1)] drop-shadow-[0_5px_8px_hsl(var(--foreground)/0.06)]"
-                  initial={reduceMotion ? false : { opacity: 0, scale: 0.985 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  key={activeFeature.id}
+                  id={`feature-panel-${activeFeature.id}`}
+                  role="tabpanel"
+                  aria-labelledby={`feature-tab-${activeFeature.id}`}
+                  initial={
+                    reduceMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: 16, filter: "blur(4px)" }
+                  }
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  exit={
+                    reduceMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: -12, filter: "blur(4px)" }
+                  }
+                  transition={{
+                    duration: reduceMotion ? 0.2 : 0.48,
+                    ease: SMOOTH_EASE,
+                  }}
+                  className="absolute inset-0 flex items-start justify-center py-1 will-change-[transform,opacity] md:items-center md:justify-start md:py-0"
                 >
-                  <Image
-                    src={activeFeature.imageSrc}
-                    alt={`${activeFeature.title} interface`}
-                    width={760}
-                    height={560}
-                    sizes="(min-width: 768px) 56vw, 96vw"
-                    className="block h-auto w-full object-contain"
-                    priority
+                  <ActiveIcon
+                    className={`pointer-events-none absolute right-0 top-0 -z-10 size-36 -rotate-[7deg] opacity-[0.055] md:top-1/2 md:-right-8 md:size-[clamp(12rem,24vw,20rem)] md:-translate-y-1/2 ${currentTheme.text}`}
+                    strokeWidth={1.15}
+                    aria-hidden="true"
                   />
+
+                  <div className="relative z-10 mx-auto w-full max-w-[28rem] text-center md:mx-0 md:text-left">
+                    <span
+                      className={`inline-flex items-center gap-[0.6rem] text-[0.72rem] sm:text-[0.75rem] font-[750] uppercase tracking-[0.1em] md:before:h-px md:before:w-7 md:before:bg-current md:before:content-[''] ${currentTheme.text}`}
+                    >
+                      {activeFeature.label}
+                    </span>
+
+                    <h3 className="mt-2 sm:mt-3.5 text-balance text-[clamp(1.6rem,3.2vw,3.25rem)] font-[740] leading-[1.05] tracking-[-0.04em] text-foreground">
+                      {activeFeature.title}
+                    </h3>
+
+                    <p className="mt-3 sm:mt-[1.15rem] text-[0.95rem] sm:text-[clamp(1rem,1.35vw,1.08rem)] leading-[1.65] text-muted-foreground">
+                      {activeFeature.description}
+                    </p>
+                  </div>
                 </motion.div>
-              </div>
-
-              <div className="relative isolate flex items-center py-1 md:min-h-[20rem] md:py-0">
-                <ActiveIcon
-                  className={`pointer-events-none absolute right-0 top-0 -z-10 size-36 -rotate-[7deg] opacity-[0.055] md:top-1/2 md:-right-8 md:size-[clamp(12rem,24vw,20rem)] md:-translate-y-1/2 ${currentTheme.text}`}
-                  strokeWidth={1.15}
-                  aria-hidden="true"
-                />
-
-                <div className="relative z-10 w-full max-w-[28rem] text-center md:text-left mx-auto md:mx-0">
-                  <span
-                    className={`inline-flex items-center gap-[0.6rem] text-[0.72rem] sm:text-[0.75rem] font-[750] uppercase tracking-[0.1em] md:before:h-px md:before:w-7 md:before:bg-current md:before:content-[''] ${currentTheme.text}`}
-                  >
-                    {activeFeature.label}
-                  </span>
-
-                  <h3 className="mt-2 sm:mt-3.5 text-balance text-[clamp(1.6rem,3.2vw,3.25rem)] font-[740] leading-[1.05] tracking-[-0.04em] text-foreground">
-                    {activeFeature.title}
-                  </h3>
-
-                  <p className="mt-3 sm:mt-[1.15rem] text-[0.95rem] sm:text-[clamp(1rem,1.35vw,1.08rem)] leading-[1.65] text-muted-foreground">
-                    {activeFeature.description}
-                  </p>
-
-                  <Button
-                    nativeButton={false}
-                    render={<Link href="/signup" />}
-                    className="mt-5 sm:mt-[1.6rem] h-[2.85rem] gap-[0.55rem] rounded-full border border-border bg-foreground px-6 font-[650] text-background shadow-none transition-all duration-180 hover:-translate-y-px hover:bg-foreground hover:opacity-90"
-                  >
-                    Start learning
-                    <ArrowRight className="size-4" aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
+              </AnimatePresence>
+            </div>
+          </div>
         </div>
       </div>
     </section>

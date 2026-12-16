@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   Building2,
   Check,
   Crown,
+  Gift,
   Infinity as InfinityIcon,
   Lock,
   ShieldCheck,
+  Snowflake,
   Sparkles,
   Zap,
   type LucideIcon,
@@ -34,17 +37,25 @@ const PLAN_ICONS: Record<string, LucideIcon> = {
   enterprise: Building2,
 };
 
-// Icon shown inside each plan's badge pill.
 const BADGE_ICONS: Record<string, LucideIcon> = {
   free: ShieldCheck,
   founder: Lock,
   unlimited: Crown,
 };
 
-// Plans that get a solid, filled card with white text.
 const SOLID_PLANS = ["founder", "unlimited"];
 
-// Full class strings so Tailwind can detect them (no dynamic string building).
+const SNOWFLAKES = [
+  { left: "6%", size: 12, delay: 0, duration: 15, opacity: 0.22 },
+  { left: "16%", size: 8, delay: 3.5, duration: 18, opacity: 0.16 },
+  { left: "28%", size: 14, delay: 1.5, duration: 16, opacity: 0.2 },
+  { left: "44%", size: 9, delay: 5, duration: 19, opacity: 0.14 },
+  { left: "61%", size: 11, delay: 2, duration: 17, opacity: 0.18 },
+  { left: "75%", size: 13, delay: 4.2, duration: 15, opacity: 0.22 },
+  { left: "86%", size: 9, delay: 1, duration: 20, opacity: 0.16 },
+  { left: "94%", size: 12, delay: 6, duration: 16, opacity: 0.2 },
+];
+
 const ACCENTS: Record<
   PlanAccent,
   {
@@ -98,8 +109,16 @@ export default function PricingSection() {
     useState<BillingIntervalOption>("monthly");
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const reduceMotion = useReducedMotion();
 
   const isAnnual = billingInterval === "annual";
+
+  const isHoliday =
+    process.env.NEXT_PUBLIC_HOLIDAY_PRICING === "true" ||
+    process.env.NEXT_PUBLIC_HOLIDAY_SALE === "true" ||
+    /holiday|xmas|christmas|winter|nye/i.test(
+      `${pricingData.eyebrow} ${pricingData.heading}`,
+    );
 
   async function startCheckout(plan: Plan) {
     if (plan.id === "free") {
@@ -116,7 +135,7 @@ export default function PricingSection() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           planId: plan.id,
-          interval: billingInterval, // "monthly" | "annual"
+          interval: billingInterval,
         }),
       });
 
@@ -139,23 +158,74 @@ export default function PricingSection() {
       className="relative isolate overflow-clip bg-background py-[clamp(4rem,7vh,5.5rem)]"
       id="pricing"
     >
+      {/* Brand-token ambient glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-20 bg-[radial-gradient(circle_at_12%_30%,hsl(var(--primary)/0.08),transparent_32rem),radial-gradient(circle_at_88%_30%,hsl(var(--tertiary)/0.08),transparent_30rem),linear-gradient(180deg,transparent,hsl(var(--muted)/0.22)_50%,transparent)]"
+        className={`pointer-events-none absolute inset-0 -z-20 ${
+          isHoliday
+            ? "bg-[radial-gradient(circle_at_14%_24%,hsl(var(--primary)/0.11),transparent_32rem),radial-gradient(circle_at_50%_6%,hsl(var(--accent)/0.10),transparent_28rem),radial-gradient(circle_at_88%_28%,hsl(var(--secondary)/0.11),transparent_30rem),linear-gradient(180deg,hsl(var(--primary)/0.04),transparent_50%,hsl(var(--secondary)/0.04))]"
+            : "bg-[radial-gradient(circle_at_12%_30%,hsl(var(--primary)/0.08),transparent_32rem),radial-gradient(circle_at_88%_30%,hsl(var(--tertiary)/0.08),transparent_30rem),linear-gradient(180deg,transparent,hsl(var(--muted)/0.22)_50%,transparent)]"
+        }`}
       />
+
+      {/* Subtle Brand-Colored Snowfall (Only when isHoliday === true) */}
+      {isHoliday && !reduceMotion && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+        >
+          {SNOWFLAKES.map((flake, idx) => (
+            <motion.div
+              key={idx}
+              style={{ left: flake.left, opacity: flake.opacity }}
+              className={`absolute -top-6 ${
+                idx % 2 === 0 ? "text-primary" : "text-secondary"
+              }`}
+              animate={{
+                y: ["0vh", "110vh"],
+                x: [0, idx % 2 === 0 ? 18 : -18, 0],
+                rotate: [0, 180],
+              }}
+              transition={{
+                duration: flake.duration,
+                delay: flake.delay,
+                repeat: Infinity,
+                ease: "linear",
+              }}
+            >
+              <Snowflake size={flake.size} strokeWidth={1.6} />
+            </motion.div>
+          ))}
+        </div>
+      )}
 
       <div className="mx-auto w-full max-w-6xl px-4">
         <Reveal className="mx-auto max-w-[44rem] text-center" y={18}>
-          <span className="inline-flex min-h-8 items-center rounded-full border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-foreground/70 backdrop-blur-md">
-            {pricingData.eyebrow}
-          </span>
+          {isHoliday ? (
+            <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-primary/25 bg-background/85 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.09em] text-foreground shadow-xs backdrop-blur-md">
+              <Snowflake className="h-3.5 w-3.5 text-primary" />
+              <span>{pricingData.eyebrow}</span>
+              <span className="h-3 w-px bg-border" />
+              <span className="text-secondary">Ends Dec 31</span>
+            </span>
+          ) : (
+            <span className="inline-flex min-h-8 items-center rounded-full border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-foreground/70 backdrop-blur-md">
+              {pricingData.eyebrow}
+            </span>
+          )}
 
           <h2
             id="pricing-heading"
             className="mt-4 text-balance text-[clamp(2.15rem,4vw,3.65rem)] font-bold leading-[1.02] tracking-[-0.045em] text-foreground"
           >
             {pricingData.heading}{" "}
-            <span className="text-foreground/55">
+            <span
+              className={
+                isHoliday
+                  ? "bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent"
+                  : "text-foreground/55"
+              }
+            >
               {pricingData.headingAccent}
             </span>
           </h2>
@@ -187,7 +257,7 @@ export default function PricingSection() {
               }`}
             >
               <span>Annual</span>
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-emerald-600 uppercase">
+              <span className="rounded-full bg-secondary/15 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-secondary uppercase">
                 2 Months Free
               </span>
             </button>
@@ -201,8 +271,6 @@ export default function PricingSection() {
             const accent = ACCENTS[plan.accent];
             const isLoading = loadingId === plan.id;
             const isSolid = SOLID_PLANS.includes(plan.id);
-
-            // Only founder and unlimited launch Stripe checkout
             const usesCheckout =
               plan.id === "founder" || plan.id === "unlimited";
 
@@ -222,7 +290,11 @@ export default function PricingSection() {
                   aria-labelledby={`plan-${plan.id}-name`}
                   className={`${CARD_BASE} ${
                     isSolid
-                      ? accent.solid
+                      ? `${accent.solid} ${
+                          isHoliday
+                            ? "shadow-[0_24px_55px_-12px_hsl(var(--foreground)/0.22),inset_0_1px_0_rgba(255,255,255,0.4)]"
+                            : ""
+                        }`
                       : `bg-card/90 backdrop-blur-xl ${
                           plan.featured ? accent.featured : CARD_DEFAULT
                         }`
@@ -238,6 +310,14 @@ export default function PricingSection() {
                     }`}
                   />
 
+                  {isHoliday && isSolid && (
+                    <Snowflake
+                      aria-hidden="true"
+                      strokeWidth={1.25}
+                      className="pointer-events-none absolute -bottom-6 -right-6 -z-10 size-28 rotate-12 text-white opacity-[0.10]"
+                    />
+                  )}
+
                   <div className="relative z-10 flex w-full flex-col">
                     <div className="flex items-center justify-between gap-2">
                       <span
@@ -249,18 +329,23 @@ export default function PricingSection() {
                       </span>
 
                       {isAnnual &&
-                        plan.annualSavingsLabel &&
-                        plan.id !== "free" && (
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide uppercase ${
-                              isSolid
-                                ? "bg-white/20 text-white"
-                                : "bg-emerald-500/15 text-emerald-600"
-                            }`}
-                          >
-                            {plan.annualSavingsLabel}
-                          </span>
-                        )}
+                      plan.annualSavingsLabel &&
+                      plan.id !== "free" ? (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide uppercase ${
+                            isSolid
+                              ? "bg-white/20 text-white"
+                              : "bg-secondary/15 text-secondary"
+                          }`}
+                        >
+                          {plan.annualSavingsLabel}
+                        </span>
+                      ) : isHoliday && isSolid && !isAnnual ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-white uppercase backdrop-blur-xs">
+                          <Gift className="h-3 w-3 text-white" />
+                          <span>Holiday Deal</span>
+                        </span>
+                      ) : null}
                     </div>
 
                     <h3
@@ -272,7 +357,6 @@ export default function PricingSection() {
                       {plan.name}
                     </h3>
 
-                    {/* Original price + price + period all on one baseline */}
                     <div className="mt-5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                       {displayOriginalPrice && (
                         <span
@@ -296,9 +380,7 @@ export default function PricingSection() {
                       {plan.period && (
                         <span
                           className={`text-base font-medium ${
-                            isSolid
-                              ? "text-white/80"
-                              : "text-muted-foreground"
+                            isSolid ? "text-white/80" : "text-muted-foreground"
                           }`}
                         >
                           {plan.period}
@@ -306,13 +388,12 @@ export default function PricingSection() {
                       )}
                     </div>
 
-                    {/* Badge pill: same style + icon on every card */}
                     {plan.badge && (
                       <span
                         className={`mt-3 inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold ${
                           isSolid
                             ? "border-white/30 bg-white/20 text-white"
-                            : "border-emerald-500/30 bg-emerald-500/15 text-emerald-600"
+                            : "border-secondary/30 bg-secondary/15 text-secondary"
                         }`}
                       >
                         <BadgeIcon
@@ -377,7 +458,7 @@ export default function PricingSection() {
                           className={
                             isSolid
                               ? `${CTA_BASE} border-white bg-white ${accent.solidButtonText} hover:bg-white/90 focus-visible:outline-white`
-                              : `${CTA_BASE} border-purple-600 bg-purple-600 text-white hover:bg-purple-700 ${accent.focus}`
+                              : `${CTA_BASE} border-tertiary bg-tertiary text-white hover:opacity-90 ${accent.focus}`
                           }
                         >
                           {isLoading ? "Redirecting…" : plan.cta.label}
@@ -389,7 +470,7 @@ export default function PricingSection() {
                         <Button
                           nativeButton={false}
                           render={<Link href={plan.cta.href} />}
-                          className={`${CTA_BASE} border-purple-600 bg-purple-600 text-white hover:bg-purple-700 ${accent.focus}`}
+                          className={`${CTA_BASE} border-tertiary bg-tertiary text-white hover:opacity-90 ${accent.focus}`}
                         >
                           {plan.cta.label}
                           <ArrowRight className="size-4" aria-hidden="true" />
