@@ -221,6 +221,7 @@ enum SheetType {
   BOOK
   VOCAB
   SPEAKING
+  MILESTONE
 }
 
 enum SheetStatus {
@@ -230,50 +231,53 @@ enum SheetStatus {
 }
 
 enum VerbCategory {
-  CORE      // avoir, être
-  MOTION    // aller, venir, partir, sortir
-  ACTION    // faire, marcher, courir, sauter, frapper, prendre
-  INTENT    // pouvoir, vouloir, devoir
-  SOCIAL    // parler, dire, demander, donner, aimer
-  MIND      // savoir, connaître, penser, croire, comprendre
-  SENSES    // voir, regarder, écouter, entendre
+  CORE // avoir, être
+  MOTION // aller, venir, partir, sortir
+  ACTION // faire, marcher, courir, sauter, frapper, prendre
+  INTENT // pouvoir, vouloir, devoir
+  SOCIAL // parler, dire, demander, donner, aimer
+  MIND // savoir, connaître, penser, croire, comprendre
+  SENSES // voir, regarder, écouter, entendre
 }
 
 model SpoonSheet {
-  id             String         @id @default(cuid())
-  key            String?        @unique
+  id             String      @id @default(cuid())
+  key            String?     @unique
   lessonId       String?
   bookId         String?
   title          String
   summary        String?
   type           SheetType
-  orderIndex     Int            @default(1)
-  nativeLanguage String         @default("English")
-  targetLanguage String         @default("French")
+  orderIndex     Int         @default(1)
+  nativeLanguage String      @default("English")
+  targetLanguage String      @default("French")
   targets        String[]
-  coverImageKeys String[]       @default([])
+  coverImageKeys String[]    @default([])
   pageKeys       String[]
-  status         SheetStatus    @default(PENDING)
+  status         SheetStatus @default(PENDING)
   content        Json
 
-  verbMeta       VerbSheetMeta?
-  bookMeta       BookSheetMeta?
+  userId         String?
+  milestoneIndex Int?
 
-  results        SheetResult[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  verbMeta VerbSheetMeta?
+  bookMeta BookSheetMeta?
+
+  results   SheetResult[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 
   @@index([nativeLanguage, targetLanguage, type, status, orderIndex])
 }
 
 model VerbSheetMeta {
-  id         String       @id @default(cuid())
-  sheetId    String       @unique
-  sheet      SpoonSheet   @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  id      String     @id @default(cuid())
+  sheetId String     @unique
+  sheet   SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
 
   category   VerbCategory @default(CORE)
   tense      String       @default("Présent")
-  regularity String?      // "IRREGULAR" | "REGULAR_ER" | "REGULAR_IR" | "REGULAR_RE" | "MIXED"
+  regularity String? // "IRREGULAR" | "REGULAR_ER" | "REGULAR_IR" | "REGULAR_RE" | "MIXED"
   verbs      String[]     @default([])
   meanings   String[]     @default([])
   lessonId   String?
@@ -282,13 +286,13 @@ model VerbSheetMeta {
 }
 
 model BookSheetMeta {
-  id            String     @id @default(cuid())
-  sheetId       String     @unique
-  sheet         SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  id      String     @id @default(cuid())
+  sheetId String     @unique
+  sheet   SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
 
   bookId        String?
-  category      String     @default("Story")
-  levelBand     String     @default("EASY")
+  category      String  @default("Story")
+  levelBand     String  @default("EASY")
   chapterNumber Int?
   characterName String?
 
@@ -297,9 +301,9 @@ model BookSheetMeta {
 }
 
 model SheetResult {
-  id                String     @id @default(cuid())
-  userId            String
-  user              User       @relation(fields: [userId], references: [id])
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
 
   sheetId           String
   sheet             SpoonSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
@@ -309,12 +313,13 @@ model SheetResult {
   isCompleted       Boolean    @default(false)
   result            Json
 
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([userId, sheetId])
   @@index([userId, isCompleted])
 }
+
 model UserBookProgress {
   id             String @id @default(cuid())
   userId         String

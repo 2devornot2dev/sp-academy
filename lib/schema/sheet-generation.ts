@@ -7,6 +7,7 @@ export const SheetTypeEnumSchema = z.enum([
   "BOOK",
   "VOCAB",
   "SPEAKING",
+  "MILESTONE"
 ]);
 
 export const VerbIntroItemSchema = z.object({

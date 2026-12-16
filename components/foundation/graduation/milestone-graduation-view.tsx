@@ -1,10 +1,11 @@
 // components/foundation/graduation/milestone-graduation-view.tsx
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, BookOpen, Loader2, Mic, Trophy } from "lucide-react";
 import { useS3Media } from "@/context/s3-context";
 import { playSfx, preloadSfx, setSfxVolume, stopSfx } from "@/lib/sfx";
@@ -17,11 +18,21 @@ import { GraduationNextSteps } from "./graduation-next-steps";
 const BG_NORMAL_VOL = 0.42;
 const BG_DUCKED_VOL = 0.12;
 const CONFETTI_COLORS = ["#38BDF8", "#10B981", "#FACC15", "#A855F7", "#F43F5E"];
+const DOPAMINE_EMOJIS = ["🎉", "🔥", "✨", "🏆", "💬", "⚡", "🥳", "🚀"];
+
+interface FloatingEmoji {
+  id: string;
+  emoji: string;
+  leftPct: number;
+  driftX: number;
+  rotate: number;
+  scale: number;
+  duration: number;
+}
 
 function fireGraduationConfetti(): () => void {
   const timers: number[] = [];
 
-  // Burst 1: Big center explosion + dual side cannons
   confetti({
     particleCount: 130,
     spread: 100,
@@ -47,7 +58,6 @@ function fireGraduationConfetti(): () => void {
     colors: CONFETTI_COLORS,
   });
 
-  // Wave 2 (350ms): Second dual-cannon volley
   timers.push(
     window.setTimeout(() => {
       confetti({
@@ -69,7 +79,6 @@ function fireGraduationConfetti(): () => void {
     }, 350),
   );
 
-  // Wave 3 (750ms): Final high-sky celebratory shower
   timers.push(
     window.setTimeout(() => {
       confetti({
@@ -102,6 +111,29 @@ export default function MilestoneGraduationView({
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [isBgMusicOn, setIsBgMusicOn] = useState(true);
   const [hasCelebrated, setHasCelebrated] = useState(false);
+  const [floatingEmojis, setFloatingEmojis] = useState<FloatingEmoji[]>([]);
+
+  const spawnEmojiBurst = useCallback(() => {
+    playSfx("spark");
+    const batchId = `${Date.now()}-${Math.random()}`;
+    const newItems: FloatingEmoji[] = Array.from({ length: 6 }).map((_, i) => ({
+      id: `${batchId}-${i}`,
+      emoji:
+        DOPAMINE_EMOJIS[Math.floor(Math.random() * DOPAMINE_EMOJIS.length)],
+      leftPct: 10 + Math.random() * 80,
+      driftX: (Math.random() - 0.5) * 90,
+      rotate: (Math.random() - 0.5) * 40,
+      scale: 0.95 + Math.random() * 0.55,
+      duration: 1.8 + Math.random() * 0.7,
+    }));
+
+    setFloatingEmojis((prev) => [...prev.slice(-30), ...newItems]);
+
+    const newIds = new Set(newItems.map((e) => e.id));
+    window.setTimeout(() => {
+      setFloatingEmojis((prev) => prev.filter((e) => !newIds.has(e.id)));
+    }, 2600);
+  }, []);
 
   useEffect(() => {
     if (graduation.status !== "BUILDING") return;
@@ -257,9 +289,39 @@ export default function MilestoneGraduationView({
   }
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] md:h-dvh w-full flex-col overflow-hidden animate-bg p-2.5 font-sans text-slate-900 sm:p-5">
+    <div className="relative flex h-[calc(100dvh-3rem)] md:h-dvh w-full flex-col overflow-hidden animate-bg p-2.5 font-sans text-slate-900 sm:p-5">
+      {/* Floating Dopamine Emoji Overlay (Spawns from bottom on Spoon card clicks!) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+      >
+        <AnimatePresence>
+          {floatingEmojis.map((item) => (
+            <motion.span
+              key={item.id}
+              style={{ left: `${item.leftPct}%` }}
+              initial={{ y: "100vh", x: 0, scale: 0.4, opacity: 0, rotate: 0 }}
+              animate={{
+                y: "8vh",
+                x: item.driftX,
+                scale: [0.4, item.scale, item.scale * 0.9],
+                opacity: [0, 1, 1, 0],
+                rotate: item.rotate,
+              }}
+              exit={{ opacity: 0 }}
+              transition={{
+                duration: item.duration,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="absolute top-0 select-none text-3xl sm:text-4xl drop-shadow-md will-change-transform"
+            >
+              {item.emoji}
+            </motion.span>
+          ))}
+        </AnimatePresence>
+      </div>
+
       <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-2.5 sm:gap-3.5">
-        {/* PART 1: Video Hero (flex-1 min-h-0 guarantees zero page scroll!) */}
         <GraduationVideoHero
           gradData={gradData}
           videoUrl={videoUrl}
@@ -274,15 +336,14 @@ export default function MilestoneGraduationView({
           onPlayUrl={playUrl}
         />
 
-        {/* PART 2: Look What You Can Do Now */}
         <GraduationMasteredSpoons
           canDoItems={canDoItems}
           canDoAudioUrls={canDoAudioUrls}
           playingKey={playingKey}
           onPlayUrl={playUrl}
+          onTriggerDopamineBurst={spawnEmojiBurst}
         />
 
-        {/* PART 3: Story Books | 3-Min AI Chat | Continue Milestone */}
         <GraduationNextSteps
           gradData={gradData}
           isTrial={isTrial}

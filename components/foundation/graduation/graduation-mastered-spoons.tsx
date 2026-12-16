@@ -9,6 +9,7 @@ interface GraduationMasteredSpoonsProps {
   canDoAudioUrls: Array<string | undefined>;
   playingKey: string | null;
   onPlayUrl: (id: string, url?: string) => void;
+  onTriggerDopamineBurst?: () => void;
 }
 
 export function GraduationMasteredSpoons({
@@ -16,8 +17,16 @@ export function GraduationMasteredSpoons({
   canDoAudioUrls,
   playingKey,
   onPlayUrl,
+  onTriggerDopamineBurst,
 }: GraduationMasteredSpoonsProps) {
   if (!canDoItems || canDoItems.length === 0) return null;
+
+  const handleCardPress = (spoonNumber: number, audioUrl?: string) => {
+    onTriggerDopamineBurst?.();
+    if (audioUrl) {
+      onPlayUrl(`spoon-${spoonNumber}`, audioUrl);
+    }
+  };
 
   return (
     <section className="shrink-0 rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white p-3 shadow-lg sm:p-4">
@@ -33,11 +42,10 @@ export function GraduationMasteredSpoons({
         </div>
 
         <span className="hidden text-[11px] font-bold text-slate-400 sm:inline">
-          Tap any phrase to hear it
+          Tap any phrase to hear &amp; celebrate
         </span>
       </div>
 
-      {/* 3-Column Grid on Desktop, Horizontal Snap Carousel on Mobile */}
       <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-0.5 md:grid md:grid-cols-3 md:overflow-visible md:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {canDoItems.map((item, idx) => {
           const audioUrl = canDoAudioUrls[idx];
@@ -46,16 +54,18 @@ export function GraduationMasteredSpoons({
           return (
             <div
               key={item.spoonNumber}
-              onClick={() =>
-                audioUrl && onPlayUrl(`spoon-${item.spoonNumber}`, audioUrl)
-              }
-              role={audioUrl ? "button" : undefined}
-              tabIndex={audioUrl ? 0 : undefined}
-              className={`flex w-[82%] shrink-0 snap-center flex-col justify-between rounded-2xl border p-3 transition-all md:w-auto ${
-                audioUrl ? "cursor-pointer" : ""
-              } ${
+              onClick={() => handleCardPress(item.spoonNumber, audioUrl)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleCardPress(item.spoonNumber, audioUrl);
+                }
+              }}
+              className={`flex w-[82%] shrink-0 snap-center cursor-pointer flex-col justify-between rounded-2xl border p-3 transition-all active:scale-[0.98] md:w-auto ${
                 isPlaying
-                  ? "border-emerald-500 bg-emerald-50/80 shadow-xs"
+                  ? "border-emerald-500 bg-emerald-50/80 shadow-sm"
                   : "border-emerald-200/80 bg-emerald-50/30 hover:border-emerald-300 hover:bg-emerald-50/60"
               }`}
             >
@@ -75,7 +85,7 @@ export function GraduationMasteredSpoons({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onPlayUrl(`spoon-${item.spoonNumber}`, audioUrl);
+                      handleCardPress(item.spoonNumber, audioUrl);
                     }}
                     aria-label={`Play Spoon ${item.spoonNumber} phrase`}
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-b-2 text-white transition active:translate-y-0.5 ${
