@@ -14,9 +14,78 @@ import { GraduationVideoHero } from "./graduation-video-hero";
 import { GraduationMasteredSpoons } from "./graduation-mastered-spoons";
 import { GraduationNextSteps } from "./graduation-next-steps";
 
-const SHOW_VOICE_CLONE_TEASER = false;
 const BG_NORMAL_VOL = 0.42;
 const BG_DUCKED_VOL = 0.12;
+const CONFETTI_COLORS = ["#38BDF8", "#10B981", "#FACC15", "#A855F7", "#F43F5E"];
+
+function fireGraduationConfetti(): () => void {
+  const timers: number[] = [];
+
+  // Burst 1: Big center explosion + dual side cannons
+  confetti({
+    particleCount: 130,
+    spread: 100,
+    startVelocity: 45,
+    scalar: 1.1,
+    origin: { x: 0.5, y: 0.55 },
+    colors: CONFETTI_COLORS,
+  });
+  confetti({
+    particleCount: 70,
+    angle: 60,
+    spread: 65,
+    startVelocity: 55,
+    origin: { x: 0, y: 0.7 },
+    colors: CONFETTI_COLORS,
+  });
+  confetti({
+    particleCount: 70,
+    angle: 120,
+    spread: 65,
+    startVelocity: 55,
+    origin: { x: 1, y: 0.7 },
+    colors: CONFETTI_COLORS,
+  });
+
+  // Wave 2 (350ms): Second dual-cannon volley
+  timers.push(
+    window.setTimeout(() => {
+      confetti({
+        particleCount: 80,
+        angle: 55,
+        spread: 75,
+        startVelocity: 50,
+        origin: { x: 0.05, y: 0.65 },
+        colors: CONFETTI_COLORS,
+      });
+      confetti({
+        particleCount: 80,
+        angle: 125,
+        spread: 75,
+        startVelocity: 50,
+        origin: { x: 0.95, y: 0.65 },
+        colors: CONFETTI_COLORS,
+      });
+    }, 350),
+  );
+
+  // Wave 3 (750ms): Final high-sky celebratory shower
+  timers.push(
+    window.setTimeout(() => {
+      confetti({
+        particleCount: 110,
+        spread: 120,
+        startVelocity: 35,
+        gravity: 0.85,
+        scalar: 1.15,
+        origin: { x: 0.5, y: 0.35 },
+        colors: CONFETTI_COLORS,
+      });
+    }, 750),
+  );
+
+  return () => timers.forEach((t) => window.clearTimeout(t));
+}
 
 export default function MilestoneGraduationView({
   data,
@@ -24,7 +93,7 @@ export default function MilestoneGraduationView({
   data: GraduationPageData;
 }) {
   const router = useRouter();
-  const { graduation, bossStage, isTrial } = data;
+  const { graduation, isTrial } = data;
   const gradData =
     graduation.graduationData as unknown as GraduationData | null;
 
@@ -34,7 +103,6 @@ export default function MilestoneGraduationView({
   const [isBgMusicOn, setIsBgMusicOn] = useState(true);
   const [hasCelebrated, setHasCelebrated] = useState(false);
 
-  // Poll while still BUILDING
   useEffect(() => {
     if (graduation.status !== "BUILDING") return;
     const interval = setInterval(() => {
@@ -43,7 +111,6 @@ export default function MilestoneGraduationView({
     return () => clearInterval(interval);
   }, [graduation.status, router]);
 
-  // Preload SFX & clean up voice + graduation music on unmount
   useEffect(() => {
     preloadSfx();
     return () => {
@@ -55,21 +122,14 @@ export default function MilestoneGraduationView({
     };
   }, []);
 
-  // Trigger confetti + FF-style graduation anthem when READY
   useEffect(() => {
     if (graduation.status === "READY" && !hasCelebrated) {
       setHasCelebrated(true);
       playSfx("graduation", { loop: true, volume: BG_NORMAL_VOL });
-      confetti({
-        particleCount: 140,
-        spread: 80,
-        origin: { y: 0.55 },
-        colors: ["#6366F1", "#10B981", "#F59E0B", "#EC4899"],
-      });
+      return fireGraduationConfetti();
     }
   }, [graduation.status, hasCelebrated]);
 
-  // Auto-duck background music when video or phrase audio speaks
   useEffect(() => {
     if (!isBgMusicOn) return;
     const isVoiceActive = isVideoPlaying || playingKey !== null;
@@ -134,14 +194,9 @@ export default function MilestoneGraduationView({
     }
   };
 
-  const bossRules = (bossStage?.scenarioData as any)?.rules;
-  const bossTotal = bossRules?.totalExercises || null;
-  const bossScore =
-    typeof bossStage?.score === "number" ? Math.round(bossStage.score) : null;
-
   if (graduation.status === "BUILDING") {
     return (
-      <div className="flex min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full items-center justify-center animate-bg p-4">
+      <div className="flex h-[calc(100dvh-3rem)] md:h-dvh w-full items-center justify-center animate-bg p-4">
         <div className="w-full max-w-md rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-7 text-center shadow-xl">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -160,7 +215,7 @@ export default function MilestoneGraduationView({
 
   if (graduation.status === "FAILED" || !gradData) {
     return (
-      <div className="flex min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full items-center justify-center animate-bg p-4">
+      <div className="flex h-[calc(100dvh-3rem)] md:h-dvh w-full items-center justify-center animate-bg p-4">
         <div className="w-full max-w-md rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-7 text-center shadow-xl space-y-5">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white">
             <Trophy className="h-8 w-8" />
@@ -202,8 +257,9 @@ export default function MilestoneGraduationView({
   }
 
   return (
-    <div className="min-h-[calc(100dvh-3rem)] md:min-h-dvh w-full animate-bg px-3 py-5 font-sans text-slate-900 sm:px-6 sm:py-8">
-      <div className="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
+    <div className="flex h-[calc(100dvh-3rem)] md:h-dvh w-full flex-col overflow-hidden animate-bg p-2.5 font-sans text-slate-900 sm:p-5">
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-2.5 sm:gap-3.5">
+        {/* PART 1: Video Hero (flex-1 min-h-0 guarantees zero page scroll!) */}
         <GraduationVideoHero
           gradData={gradData}
           videoUrl={videoUrl}
@@ -211,8 +267,6 @@ export default function MilestoneGraduationView({
           nativeAudioUrl={nativeAudioUrl}
           targetAudioUrl={targetAudioUrl}
           s3Loading={s3Loading}
-          bossScore={bossScore}
-          bossTotal={bossTotal}
           isBgMusicOn={isBgMusicOn}
           playingKey={playingKey}
           onToggleBgMusic={toggleBgMusic}
@@ -220,6 +274,7 @@ export default function MilestoneGraduationView({
           onPlayUrl={playUrl}
         />
 
+        {/* PART 2: Look What You Can Do Now */}
         <GraduationMasteredSpoons
           canDoItems={canDoItems}
           canDoAudioUrls={canDoAudioUrls}
@@ -227,10 +282,10 @@ export default function MilestoneGraduationView({
           onPlayUrl={playUrl}
         />
 
+        {/* PART 3: Story Books | 3-Min AI Chat | Continue Milestone */}
         <GraduationNextSteps
           gradData={gradData}
           isTrial={isTrial}
-          showVoiceCloneTeaser={SHOW_VOICE_CLONE_TEASER}
           onLeavePage={() => stopSfx("graduation")}
         />
       </div>
