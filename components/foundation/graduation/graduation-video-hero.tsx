@@ -1,7 +1,7 @@
 // components/foundation/graduation/graduation-video-hero.tsx
 "use client";
 
-import Link from "next/link";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   Loader2,
   Music,
@@ -45,11 +45,52 @@ export function GraduationVideoHero({
   onVideoPlayChange,
   onPlayUrl,
 }: GraduationVideoHeroProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hasAutoPlayedRef = useRef(false);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [isVideoMuted, setIsVideoMuted] = useState(false);
+
+  // Attempt auto-play once when videoUrl resolves (falls back cleanly to showing the 3D blue Play button if blocked)
+  useEffect(() => {
+    if (!videoUrl || hasAutoPlayedRef.current) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    hasAutoPlayedRef.current = true;
+    video.muted = false;
+    setIsVideoMuted(false);
+    video.play().catch(() => {
+      setIsVideoPlaying(false);
+      onVideoPlayChange(false);
+    });
+  }, [videoUrl, onVideoPlayChange]);
+
+  const handleVideoClick = () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused || video.ended) {
+      if (video.ended) video.currentTime = 0;
+      video.play().catch((err) => {
+        console.warn("Graduation video could not play:", err);
+      });
+    } else {
+      video.pause();
+    }
+  };
+
+  const toggleVideoMute = (event: ReactMouseEvent) => {
+    event.stopPropagation();
+    const video = videoRef.current;
+    const next = !isVideoMuted;
+    if (video) video.muted = next;
+    setIsVideoMuted(next);
+  };
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* 1. CENTERED CELEBRATION MARQUEE HEADER */}
       <div className="relative flex flex-col items-center text-center">
-        {/* Music Toggle pinned cleanly top-right */}
         <button
           type="button"
           onClick={onToggleBgMusic}
@@ -75,7 +116,6 @@ export function GraduationVideoHero({
           </span>
         </button>
 
-        {/* Trophy + Boss Score + Milestone Pills */}
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/35 px-3.5 py-1 text-[11px] font-black tracking-wider text-amber-300 uppercase shadow-sm backdrop-blur-md">
             <Trophy className="h-3.5 w-3.5" />
@@ -95,9 +135,8 @@ export function GraduationVideoHero({
         </h1>
       </div>
 
-      {/* 2. CENTER-STAGE VIDEO SHOWCASE + COACH TOAST */}
+      {/* 2. CENTER-STAGE VIDEO SHOWCASE + CUSTOM 3D PLAY BUTTON */}
       <section className="relative mx-auto w-full max-w-4xl overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-2xl">
-        {/* Cinema Stage Video Frame */}
         <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full bg-[#0B1120]">
           {coverUrl && (
             <img
@@ -109,17 +148,67 @@ export function GraduationVideoHero({
           )}
 
           {videoUrl ? (
-            <video
-              src={videoUrl}
-              poster={coverUrl}
-              controls
-              autoPlay
-              playsInline
-              onPlay={() => onVideoPlayChange(true)}
-              onPause={() => onVideoPlayChange(false)}
-              onEnded={() => onVideoPlayChange(false)}
-              className="relative z-10 h-full w-full object-contain sm:object-cover"
-            />
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={
+                isVideoPlaying
+                  ? "Pause celebration video"
+                  : "Play celebration video"
+              }
+              onClick={handleVideoClick}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  handleVideoClick();
+                }
+              }}
+              className="relative z-10 h-full w-full cursor-pointer"
+            >
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                poster={coverUrl}
+                preload="metadata"
+                playsInline
+                onPlay={() => {
+                  setIsVideoPlaying(true);
+                  onVideoPlayChange(true);
+                }}
+                onPause={() => {
+                  setIsVideoPlaying(false);
+                  onVideoPlayChange(false);
+                }}
+                onEnded={() => {
+                  setIsVideoPlaying(false);
+                  onVideoPlayChange(false);
+                }}
+                className="h-full w-full object-contain sm:object-cover"
+              />
+
+              {/* Exact Same 3D Blue Play Button Overlay as Boss Arena */}
+              {!isVideoPlaying && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
+                  <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-xl transition-transform hover:scale-105">
+                    <Play className="ml-1 h-6 w-6 sm:h-7 sm:w-7 fill-current" />
+                  </div>
+                </div>
+              )}
+
+              {/* Top-Right Mute Toggle (Matches Boss Arena) */}
+              <button
+                type="button"
+                onClick={toggleVideoMute}
+                className="absolute top-3.5 right-3.5 z-20 rounded-full border border-white/15 bg-slate-950/75 p-2 text-white backdrop-blur-md transition hover:bg-slate-900"
+                title={isVideoMuted ? "Unmute video" : "Mute video"}
+              >
+                {isVideoMuted ? (
+                  <VolumeX className="h-4 w-4 text-slate-300" />
+                ) : (
+                  <Volume2 className="h-4 w-4 text-emerald-400" />
+                )}
+              </button>
+            </div>
           ) : coverUrl ? (
             <div className="relative z-10 h-full w-full">
               <img
