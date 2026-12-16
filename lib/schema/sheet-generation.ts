@@ -7,7 +7,7 @@ export const SheetTypeEnumSchema = z.enum([
   "BOOK",
   "VOCAB",
   "SPEAKING",
-  "MILESTONE"
+  "MILESTONE",
 ]);
 
 export const VerbIntroItemSchema = z.object({
@@ -17,17 +17,20 @@ export const VerbIntroItemSchema = z.object({
   exampleTarget: z.string(),
   exampleNative: z.string(),
   proTip: z.string(),
-  // Slide 2: Ending Pattern & Ear Trick
-  isIrregular: z.boolean().nullish(),
-  patternBadge: z.string().nullish(),
-  endingFormula: z.string().nullish(),
-  endingRules: z.array(z.string()).optional().default([]),
-  earTrick: z.string().nullish(),
-  // 16:9 Split Illustration
-  imagePrompt: z.string().nullish(),
-  imageKey: z.string().nullish(),
 });
 export type VerbIntroItem = z.infer<typeof VerbIntroItemSchema>;
+
+export const MilestonePhraseCardSchema = z.object({
+  id: z.string(),
+  spoonNumber: z.number().int().optional(),
+  label: z.string(),
+  targetPhrase: z.string(),
+  nativeTranslation: z.string(),
+  memoryTip: z.string().nullish(),
+  pronunciationTip: z.string().nullish(),
+  audioKeys: z.record(z.string(), z.string()).optional().default({}),
+});
+export type MilestonePhraseCard = z.infer<typeof MilestonePhraseCardSchema>;
 
 export const VerbRowSchema = z.object({
   id: z.string(),
@@ -76,8 +79,10 @@ export const SpoonSheetContentV2Schema = z.object({
   targetLanguage: z.string(),
   targets: z.array(z.string()),
   meta: z.record(z.string(), z.unknown()).default({}),
+  focusSummary: z.string().nullish(),
   verbIntros: z.array(VerbIntroItemSchema).default([]),
   tables: z.array(VerbTableSchema).default([]),
+  phraseCards: z.array(MilestonePhraseCardSchema).default([]),
   questions: z.array(SheetQuestionV2Schema).default([]),
   agentContext: z
     .object({

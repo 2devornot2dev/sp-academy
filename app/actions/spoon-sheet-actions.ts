@@ -2,9 +2,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { SheetType, SystemTaskType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-guard";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
+import { lambda, createCommand } from "@/lib/aws/lambda";
+
+const APP_BASE_URL =
+  process.env.NEXT_PUBLIC_APP_URL ?? "https://spoonacademy.com";
 
 function normalizeLanguageName(
   raw?: string | null,
@@ -55,26 +60,14 @@ export async function getAllSheets() {
     "French",
   );
 
-  const sheets = await prisma.spoonSheet.findMany({
+  const allSheets = await prisma.spoonSheet.findMany({
     where: {
-      nativeLanguage: {
-        equals: nativeLanguage,
-        mode: "insensitive",
-      },
-      targetLanguage: {
-        equals: targetLanguage,
-        mode: "insensitive",
-      },
-      type: {
-        in: ["VERBS", "BOOK"],
-      },
+      nativeLanguage: { equals: nativeLanguage, mode: "insensitive" },
+      targetLanguage: { equals: targetLanguage, mode: "insensitive" },
     },
-    orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
+    orderBy: { createdAt: "desc" },
     include: {
-      verbMeta: true,
-      bookMeta: true,
       results: {
-        where: { userId: sessionUser.id },
         include: {
           user: {
             select: {
@@ -91,49 +84,13 @@ export async function getAllSheets() {
     },
   });
 
-  // Resolve presigned cover image URLs for the Primary Hero Card
-  const enriched = await Promise.all(
-    sheets.map(async (sheet) => {
-      const contentObj = (sheet.content ?? {}) as {
-        verbIntros?: Array<{ imageKey?: string | null }>;
-        verbImages?: Record<string, string>;
-      };
-
-      const rawImageKeys: string[] = [...(sheet.coverImageKeys || [])];
-      if (rawImageKeys.length === 0 && Array.isArray(contentObj.verbIntros)) {
-        for (const intro of contentObj.verbIntros) {
-          if (intro?.imageKey) rawImageKeys.push(intro.imageKey);
-        }
-      }
-      if (
-        rawImageKeys.length === 0 &&
-        contentObj.verbImages &&
-        typeof contentObj.verbImages === "object"
-      ) {
-        Object.values(contentObj.verbImages).forEach((k) => {
-          if (typeof k === "string" && k) rawImageKeys.push(k);
-        });
-      }
-      if (rawImageKeys.length === 0 && sheet.pageKeys?.length) {
-        rawImageKeys.push(sheet.pageKeys[0]);
-      }
-
-      const coverImages = (
-        await Promise.all(
-          Array.from(new Set(rawImageKeys))
-            .slice(0, 2)
-            .map((k) => resolveS3Key(k)),
-        )
-      ).filter((u): u is string => Boolean(u));
-
-      return {
-        ...sheet,
-        coverImages,
-      };
-    }),
+  // Global sheets (non-user-scoped) + custom MILESTONE sheets belonging to THIS user only
+  return allSheets.filter(
+    (s) =>
+      !s.key?.startsWith("MILESTONE:usr_") &&
+      (!s.key?.startsWith("MILESTONE:") ||
+        s.key.startsWith(`MILESTONE:${sessionUser.id}:`)),
   );
-
-  return enriched;
 }
 
 export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
@@ -145,8 +102,6 @@ export async function getSheet(sheetId: string) {
     prisma.spoonSheet.findUnique({
       where: { id: sheetId },
       include: {
-        verbMeta: true,
-        bookMeta: true,
         results: {
           include: {
             user: {
@@ -194,6 +149,7 @@ export async function getSheet(sheetId: string) {
     voiceSecondsUsedToday,
   };
 }
+
 export type UserSheet = Awaited<ReturnType<typeof getSheet>>;
 
 export async function completeSpoonSheet(input: {
@@ -204,8 +160,6 @@ export async function completeSpoonSheet(input: {
   total?: number;
   aiShared?: boolean;
   markCompleted?: boolean;
-  touch1Done?: boolean;
-  touch2Done?: boolean;
 }) {
   const sessionUser = await requireUser();
 
@@ -216,13 +170,7 @@ export async function completeSpoonSheet(input: {
         sheetId: input.sheetId,
       },
     },
-    select: {
-      isCompleted: true,
-      photoVerified: true,
-      drillsCompleted: true,
-      aiReviewCompleted: true,
-      result: true,
-    },
+    select: { isCompleted: true, photoVerified: true, result: true },
   });
 
   const prevResult =
@@ -231,32 +179,9 @@ export async function completeSpoonSheet(input: {
       : {};
 
   const nowCompleted = Boolean(existing?.isCompleted || input.markCompleted);
-  const nowTouch1Done = Boolean(
-    input.touch1Done ?? prevResult.touch1Done ?? nowCompleted,
-  );
-  const nowTouch2Done = Boolean(
-    input.touch2Done ?? prevResult.touch2Done ?? nowCompleted,
-  );
-  const nowDrillsCompleted = Boolean(
-    existing?.drillsCompleted ||
-      (nowTouch1Done && nowTouch2Done) ||
-      input.score !== undefined,
-  );
-  const nowAiReviewCompleted = Boolean(
-    existing?.aiReviewCompleted ||
-      input.markCompleted ||
-      prevResult.aiReviewFinished,
-  );
-
-  const prevVoiceUsed = Number(prevResult.voiceSecondsUsed || 0);
-  const voiceSecondsUsed =
-    !nowCompleted && prevVoiceUsed >= 540 ? 0 : prevVoiceUsed;
 
   const resultPayload = {
     ...prevResult,
-    voiceSecondsUsed,
-    touch1Done: nowTouch1Done,
-    touch2Done: nowTouch2Done,
     ...(input.answers ? { answers: input.answers } : {}),
     ...(input.score !== undefined ? { digitalScore: input.score } : {}),
     ...(input.total !== undefined ? { digitalTotal: input.total } : {}),
@@ -278,16 +203,12 @@ export async function completeSpoonSheet(input: {
     },
     update: {
       isCompleted: nowCompleted,
-      drillsCompleted: nowDrillsCompleted,
-      aiReviewCompleted: nowAiReviewCompleted,
       result: resultPayload,
     },
     create: {
       userId: sessionUser.id,
       sheetId: input.sheetId,
       isCompleted: nowCompleted,
-      drillsCompleted: nowDrillsCompleted,
-      aiReviewCompleted: nowAiReviewCompleted,
       photoVerified: false,
       result: resultPayload,
     },
@@ -295,12 +216,207 @@ export async function completeSpoonSheet(input: {
 
   revalidatePath("/sheets");
   revalidatePath(`/sheets/${input.sheetId}`);
-  revalidatePath("/learning-hub");
-  revalidatePath("/dashboard");
 
   return {
     ok: true,
     resultId: saved.id,
     isCompleted: saved.isCompleted,
   };
+}
+
+export async function createMilestoneSheet(input: {
+  courseId: string;
+  milestoneIndex: number;
+  milestoneTheme: string;
+  confidence: "nailed" | "shaky" | "tough";
+  focusArea: "verbs" | "phrases" | "speaking";
+  sheetSize: "mini" | "full";
+}) {
+  const sessionUser = await requireUser();
+  const mIdx = Math.max(1, Number(input.milestoneIndex) || 1);
+  const startDay = (mIdx - 1) * 3 + 1;
+
+  const [course, lessons, bossStage] = await Promise.all([
+    prisma.foundationCourse.findUnique({
+      where: { id: input.courseId },
+      select: {
+        id: true,
+        nativeLanguage: true,
+        targetLanguage: true,
+        isHardMode: true,
+      },
+    }),
+    prisma.foundationLesson.findMany({
+      where: {
+        foundationCourseId: input.courseId,
+        orderIndex: { in: [startDay, startDay + 1, startDay + 2] },
+      },
+      orderBy: { orderIndex: "asc" },
+      select: {
+        orderIndex: true,
+        title: true,
+        grammarContent: true,
+        lessonHandoff: true,
+      },
+    }),
+    prisma.foundationBossStage.findUnique({
+      where: {
+        foundationCourseId_milestoneIndex: {
+          foundationCourseId: input.courseId,
+          milestoneIndex: mIdx,
+        },
+      },
+      select: { score: true, scenarioData: true },
+    }),
+  ]);
+
+  const rawNativeLang = course?.nativeLanguage || "en-US";
+  const rawTargetLang = course?.targetLanguage || "fr-FR";
+  const nativeLanguage = normalizeLanguageName(rawNativeLang, "English");
+  const targetLanguage = normalizeLanguageName(rawTargetLang, "French");
+
+  // Pull user's lowest-scored / most-missed words in this language from Matrix
+  const langProfile = await prisma.languageProfile.findUnique({
+    where: {
+      userId_languageCode: {
+        userId: sessionUser.id,
+        languageCode: rawTargetLang,
+      },
+    },
+    select: { id: true },
+  });
+
+  const weakWordRows = langProfile
+    ? await prisma.wordStat.findMany({
+        where: {
+          languageProfileId: langProfile.id,
+          OR: [{ tappedWrong: { gt: 0 } }, { avgSpokenScore: { lt: 78 } }],
+        },
+        orderBy: [{ tappedWrong: "desc" }, { avgSpokenScore: "asc" }],
+        take: 6,
+        select: { word: true, translation: true, avgSpokenScore: true },
+      })
+    : [];
+
+  const spoonsPayload = lessons.map((l) => {
+    const gc = (l.grammarContent ?? {}) as Record<string, any>;
+    const lh = (l.lessonHandoff ?? {}) as Record<string, any>;
+    return {
+      spoonNumber: l.orderIndex,
+      title: l.title || lh.theme || `Spoon ${l.orderIndex}`,
+      targetSentence: gc.targetSentence || lh.targetSentence || "",
+      nativeSentence: gc.nativeSentence || "",
+      taughtChunks: Array.isArray(lh.taughtChunks) ? lh.taughtChunks : [],
+    };
+  });
+
+  const targets = Array.from(
+    new Set(
+      spoonsPayload
+        .flatMap((s) =>
+          s.taughtChunks.length > 0 ? s.taughtChunks : [s.targetSentence],
+        )
+        .filter(Boolean),
+    ),
+  ).slice(0, 6);
+
+  const sheetKey = `MILESTONE:${sessionUser.id}:m${mIdx}`;
+  const title = `Milestone ${mIdx} Recap: ${input.milestoneTheme}`;
+
+  const sheet = await prisma.spoonSheet.upsert({
+    where: { key: sheetKey },
+    update: {
+      status: "PENDING",
+      type: SheetType.MILESTONE,
+      title,
+      targets: targets.length > 0 ? targets : [input.milestoneTheme],
+      nativeLanguage,
+      targetLanguage,
+      pageKeys: [],
+      content: {
+        schemaVersion: "v2_json",
+        questionnaire: {
+          confidence: input.confidence,
+          focusArea: input.focusArea,
+          sheetSize: input.sheetSize,
+        },
+      },
+    },
+    create: {
+      key: sheetKey,
+      title,
+      type: SheetType.MILESTONE,
+      nativeLanguage,
+      targetLanguage,
+      targets: targets.length > 0 ? targets : [input.milestoneTheme],
+      status: "PENDING",
+      pageKeys: [],
+      content: {
+        schemaVersion: "v2_json",
+        questionnaire: {
+          confidence: input.confidence,
+          focusArea: input.focusArea,
+          sheetSize: input.sheetSize,
+        },
+      },
+    },
+  });
+
+  const systemTask = await prisma.systemTask.create({
+    data: {
+      type: SystemTaskType.SHEET_GENERATION,
+      status: "PENDING",
+    },
+  });
+
+  const webhookUrl = `${APP_BASE_URL}/api/webhooks/system-tasks/${systemTask.id}`;
+
+  const lambdaPayload = {
+    taskId: systemTask.id,
+    sheetId: sheet.id,
+    key: sheetKey,
+    sheetType: "MILESTONE",
+    targets: targets.length > 0 ? targets : [input.milestoneTheme],
+    targetLanguage,
+    nativeLanguage,
+    pageCount: 2,
+    forceRegenerate: true,
+    webhookUrl,
+    contextData: {
+      milestoneIndex: mIdx,
+      milestoneTheme: input.milestoneTheme,
+      isHardMode: Boolean(course?.isHardMode),
+      confidence: input.confidence,
+      focusArea: input.focusArea,
+      sheetSize: input.sheetSize,
+      bossScore: bossStage?.score ?? null,
+      spoons: spoonsPayload,
+      weakWords: weakWordRows,
+    },
+  };
+
+  try {
+    await lambda.send(
+      createCommand({
+        functionName: "spoon-sheet-builder",
+        payload: lambdaPayload,
+        invocationType: "Event",
+      }),
+    );
+  } catch (err: any) {
+    await prisma.$transaction([
+      prisma.spoonSheet.update({
+        where: { id: sheet.id },
+        data: { status: "FAILED" },
+      }),
+      prisma.systemTask.update({
+        where: { id: systemTask.id },
+        data: { status: "FAILED", error: err?.message || "Invoke failed" },
+      }),
+    ]);
+    throw err;
+  }
+
+  revalidatePath("/sheets");
+  return { ok: true, sheetId: sheet.id, taskId: systemTask.id };
 }
