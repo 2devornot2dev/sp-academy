@@ -218,20 +218,7 @@ export function SheetsSection({
               voice coaching, and instant handwritten photo checks.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center gap-4 sm:mt-8">
-              <Link
-                href={ctaHref}
-                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[#0B192C] px-7 text-sm font-bold text-white shadow-[0_12px_28px_rgba(11,25,44,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:opacity-95"
-              >
-                <span>Try Spoon Sheets</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                <PenTool className="h-3.5 w-3.5 text-secondary" />
-                Print or write in any notebook
-              </span>
-            </div>
+           
           </Reveal>
 
           {/* RIGHT: VISUAL SHOWCASE DIV (Stacks cleanly on mobile, floats cleanly on sm+) */}

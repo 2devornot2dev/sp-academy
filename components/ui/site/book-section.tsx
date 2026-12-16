@@ -534,28 +534,9 @@ export function BookSection({ ctaHref = "/signup" }: { ctaHref?: string }) {
                 .
               </p>
 
-              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-foreground/80">
-                <span className="inline-flex items-center gap-1.5">
-                  <Headphones className="h-3.5 w-3.5 text-tertiary" />
-                  Read &amp; Listen Along
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Layers className="h-3.5 w-3.5 text-tertiary" />
-                  Zero · Beginner · Intermediate
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarClock className="h-3.5 w-3.5 text-tertiary" />
-                  New Weekly · Custom Soon
-                </span>
-              </div>
+              
 
-              <Link
-                href={ctaHref}
-                className="mt-7 inline-flex h-[2.95rem] items-center gap-2 rounded-full bg-[#0B192C] px-7 text-sm font-[650] text-white shadow-sm transition-all duration-180 hover:-translate-y-px hover:opacity-90"
-              >
-                <span>Start Reading Spoon Books</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+             
             </div>
           </Reveal>
         </div>
