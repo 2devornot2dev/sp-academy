@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Check, Crown, Mic, Sparkles } from "lucide-react";
 import type { HomeDashboardData } from "@/app/actions/get-home-dashboard";
 import { HeroTrophyIllustration } from "./utils";
@@ -9,14 +10,11 @@ import { HeroTrophyIllustration } from "./utils";
 function getFlagBands(targetLang?: string): [string, string, string] {
   const raw = (targetLang || "fr-FR").toLowerCase();
   if (raw.startsWith("es") || raw.includes("spanish")) {
-    // Spain: Red / Gold / Red
     return ["#EF4444", "#FACC15", "#EF4444"];
   }
   if (raw.startsWith("en") || raw.includes("english")) {
-    // Royal Blue / White / Crimson
     return ["#1D4ED8", "#FFFFFF", "#EF4444"];
   }
-  // France default: Blue / White / Red
   return ["#2563EB", "#FFFFFF", "#EF4444"];
 }
 
@@ -29,6 +27,7 @@ export function DashboardHeroCard({
   languageCard,
   upcoming,
 }: DashboardHeroCardProps) {
+  const reduceMotion = useReducedMotion();
   const isBossFocus = upcoming.focusType === "BOSS";
   const isBridgeFocus = upcoming.focusType === "BRIDGE";
   const isConvoGate = isBossFocus && upcoming.href === "/conversation";
@@ -44,7 +43,7 @@ export function DashboardHeroCard({
   const flagBands = getFlagBands(languageCard.targetLanguage);
 
   return (
-    <div className="relative shrink-0 overflow-hidden rounded-2xl sm:rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 p-4 sm:p-6 sm:px-7 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.35)]">
+    <div className="group relative shrink-0 overflow-hidden rounded-2xl sm:rounded-3xl border-b-[6px] border-indigo-950/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 p-4 sm:p-6 sm:px-7 text-white shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.35)]">
       {/* Vibrant Primary / Secondary / Accent Color Mesh Orbs */}
       <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-cyan-400/30 blur-3xl animate-pulse" />
       <div
@@ -83,14 +82,22 @@ export function DashboardHeroCard({
         </div>
       </div>
 
-      {/* Right-Anchored Conversational Vectors & Glitter Stars */}
+      {/* Right-Anchored Animated Vectors, Spinning Halo & Twinkling Stars */}
       <svg
         aria-hidden="true"
         viewBox="0 0 320 220"
         className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] sm:w-[55%]"
         fill="none"
       >
-        <g className="animate-pulse" style={{ animationDuration: "3.2s" }}>
+        {/* Floating Speech Wave Bubble */}
+        <motion.g
+          animate={
+            reduceMotion
+              ? undefined
+              : { y: [0, -5, 0], opacity: [0.85, 1, 0.85] }
+          }
+          transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+        >
           <rect
             x="24"
             y="14"
@@ -149,13 +156,20 @@ export function DashboardHeroCard({
             fill="#FDE047"
             fillOpacity="0.7"
           />
-        </g>
+        </motion.g>
 
-        <g
-          className="animate-pulse"
-          style={{
-            animationDuration: "4s",
-            animationDelay: "1.1s",
+        {/* Floating Dots Bubble */}
+        <motion.g
+          animate={
+            reduceMotion
+              ? undefined
+              : { y: [0, 5, 0], opacity: [0.8, 1, 0.8] }
+          }
+          transition={{
+            duration: 5.2,
+            repeat: Infinity,
+            ease: "easeInOut",
+            delay: 0.9,
           }}
         >
           <rect
@@ -173,49 +187,98 @@ export function DashboardHeroCard({
           <circle cx="71" cy="123" r="3" fill="#FDE047" fillOpacity="0.75" />
           <circle cx="83" cy="123" r="3" fill="#4ADE80" fillOpacity="0.75" />
           <circle cx="95" cy="123" r="3" fill="#F472B6" fillOpacity="0.75" />
-        </g>
+        </motion.g>
 
-        <circle
+        {/* Subtle Slow-Spinning Dashed Orbit Ring behind Trophy */}
+        <motion.circle
           cx="225"
           cy="92"
           r="74"
           stroke="white"
-          strokeOpacity="0.14"
+          strokeOpacity="0.22"
           strokeWidth="1.5"
           strokeDasharray="7 7"
+          style={{ transformBox: "fill-box", transformOrigin: "center" }}
+          animate={reduceMotion ? undefined : { rotate: 360 }}
+          transition={{ duration: 26, repeat: Infinity, ease: "linear" }}
         />
-        <circle
+
+        {/* Subtle Counter-Pulsing Outer Ring */}
+        <motion.circle
           cx="225"
           cy="92"
           r="98"
           stroke="#38BDF8"
-          strokeOpacity="0.16"
+          strokeOpacity="0.18"
           strokeWidth="1.5"
+          style={{ transformBox: "fill-box", transformOrigin: "center" }}
+          animate={
+            reduceMotion
+              ? undefined
+              : { scale: [0.97, 1.04, 0.97], opacity: [0.14, 0.28, 0.14] }
+          }
+          transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
         />
 
-        <path
+        {/* Twinkling Glitter Stars */}
+        <motion.path
           d="M135 20L137 26L143 28L137 30L135 36L133 30L127 28L133 26L135 20Z"
           fill="#FDE047"
-          fillOpacity="0.9"
-          className="animate-pulse"
+          style={{ transformBox: "fill-box", transformOrigin: "center" }}
+          animate={
+            reduceMotion
+              ? undefined
+              : {
+                  scale: [0.8, 1.25, 0.8],
+                  rotate: [0, 20, 0],
+                  opacity: [0.65, 1, 0.65],
+                }
+          }
+          transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
         />
-        <path
+        <motion.path
           d="M36 82L37.5 86.5L42 88L37.5 89.5L36 94L34.5 89.5L30 88L34.5 86.5L36 82Z"
           fill="#F472B6"
-          fillOpacity="0.85"
-          className="animate-pulse"
-          style={{ animationDelay: "1.3s" }}
+          style={{ transformBox: "fill-box", transformOrigin: "center" }}
+          animate={
+            reduceMotion
+              ? undefined
+              : {
+                  scale: [0.85, 1.2, 0.85],
+                  rotate: [0, -18, 0],
+                  opacity: [0.6, 0.95, 0.6],
+                }
+          }
+          transition={{
+            duration: 4.1,
+            repeat: Infinity,
+            ease: "easeInOut",
+            delay: 1.1,
+          }}
         />
-        <path
+        <motion.path
           d="M286 24L288 30L294 32L288 34L286 40L284 34L278 32L284 30L286 24Z"
           fill="#67E8F9"
-          fillOpacity="0.9"
-          className="animate-pulse"
-          style={{ animationDelay: "0.6s" }}
+          style={{ transformBox: "fill-box", transformOrigin: "center" }}
+          animate={
+            reduceMotion
+              ? undefined
+              : {
+                  scale: [0.85, 1.25, 0.85],
+                  rotate: [0, 22, 0],
+                  opacity: [0.65, 1, 0.65],
+                }
+          }
+          transition={{
+            duration: 3.8,
+            repeat: Infinity,
+            ease: "easeInOut",
+            delay: 0.6,
+          }}
         />
       </svg>
 
-      {/* Content Grid: Trophy sits beside title on mobile, spans full 2-row height on sm+ */}
+      {/* Content Grid */}
       <div className="relative z-10 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-3 sm:gap-x-6">
         {/* Row 1, Col 1: Title + 4-Node Progress Track */}
         <div className="min-w-0 space-y-2 text-left sm:space-y-2.5">
@@ -280,27 +343,75 @@ export function DashboardHeroCard({
           </div>
         </div>
 
-        {/* Col 2: Trophy (Row 1 on mobile, spans Row 1 & Row 2 on sm+) */}
-        <div className="-mr-2 flex shrink-0 items-center justify-center sm:row-span-2 sm:-my-3 sm:-mr-3">
-          <HeroTrophyIllustration milestone={languageCard.currentMilestone} />
+        {/* Col 2: Animated Trophy Spotlight (Gentle levitation + warm pulsing halo) */}
+        <div className="relative -mr-2 flex shrink-0 items-center justify-center sm:row-span-2 sm:-my-3 sm:-mr-3">
+          {/* Warm Pulsing Aura Directly Behind Trophy */}
+          <motion.div
+            aria-hidden="true"
+            animate={
+              reduceMotion
+                ? undefined
+                : {
+                    scale: [0.92, 1.12, 0.92],
+                    opacity: [0.35, 0.65, 0.35],
+                  }
+            }
+            transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+            className="pointer-events-none absolute inset-3 rounded-full bg-amber-300/35 blur-2xl"
+          />
+
+          {/* Floating / Subtle-Tilt Trophy */}
+          <motion.div
+            animate={
+              reduceMotion
+                ? undefined
+                : {
+                    y: [0, -7, 0],
+                    rotate: [-1.2, 1.5, -1.2],
+                  }
+            }
+            whileHover={reduceMotion ? undefined : { scale: 1.06, rotate: 2 }}
+            transition={{
+              y: { duration: 3.8, repeat: Infinity, ease: "easeInOut" },
+              rotate: { duration: 5.2, repeat: Infinity, ease: "easeInOut" },
+            }}
+            className="relative z-10 will-change-transform drop-shadow-[0_14px_24px_rgba(15,23,42,0.32)]"
+          >
+            <HeroTrophyIllustration milestone={languageCard.currentMilestone} />
+          </motion.div>
         </div>
 
-        {/* Row 2: Action CTA (Full width on mobile, Col 1 only on sm+) */}
+        {/* Row 2: Action CTA with Subtle Shimmer Sweep */}
         <div className="col-span-2 pt-0.5 sm:col-span-1">
           <Link
             href={upcoming.href}
-            className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-b-4 px-5 py-3 text-xs sm:px-6 sm:text-sm font-black shadow-xl transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${cta3DStyle}`}
+            className={`relative inline-flex w-full sm:w-auto items-center justify-center gap-2 overflow-hidden rounded-2xl border-b-4 px-5 py-3 text-xs sm:px-6 sm:text-sm font-black shadow-xl transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${cta3DStyle}`}
           >
-            {isConvoGate ? (
-              <Mic className="h-4 w-4 shrink-0" />
-            ) : (
-              <Sparkles className="h-4 w-4 shrink-0" />
+            {!reduceMotion && (
+              <motion.span
+                aria-hidden="true"
+                initial={{ x: "-120%" }}
+                animate={{ x: "220%" }}
+                transition={{
+                  duration: 1.6,
+                  repeat: Infinity,
+                  repeatDelay: 4.5,
+                  ease: "easeInOut",
+                }}
+                className="pointer-events-none absolute inset-y-0 w-1/2 -skew-x-20 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+              />
             )}
-            <span className="opacity-85">Up Next:</span>
-            <span className="truncate max-w-[190px] sm:max-w-xs">
+
+            {isConvoGate ? (
+              <Mic className="relative z-10 h-4 w-4 shrink-0" />
+            ) : (
+              <Sparkles className="relative z-10 h-4 w-4 shrink-0" />
+            )}
+            <span className="relative z-10 opacity-85">Up Next:</span>
+            <span className="relative z-10 truncate max-w-[190px] sm:max-w-xs">
               {isConvoGate ? upcoming.ctaLabel : upcoming.title}
             </span>
-            <ArrowRight className="h-4 w-4 shrink-0" />
+            <ArrowRight className="relative z-10 h-4 w-4 shrink-0" />
           </Link>
         </div>
       </div>
