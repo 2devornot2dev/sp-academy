@@ -1,4 +1,4 @@
-// components/learning-hub/vocab-ladder-hub-card.tsx
+// components/learning-hub/ladder/vocab-ladder-hub-card.tsx
 "use client";
 
 import Link from "next/link";
@@ -40,7 +40,7 @@ export function VocabLadderHubCard({
               {Math.max(0, ladder.unlockThreshold - ladder.completedSpoonsCount)}{" "}
               more Spoons
             </strong>{" "}
-            to unlock the 10-Rung Sentence Stack &amp; Verb Time Machine.
+            to unlock 10 quick Vocab Packs—Colors, Opposites &amp; Verbs.
           </p>
 
           <div className="mt-3 space-y-1.5">
@@ -63,14 +63,14 @@ export function VocabLadderHubCard({
           href="/learning-hub/ladder"
           className="inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-b-[3px] border-slate-200 bg-slate-50 py-2.5 text-xs font-black text-slate-600 transition hover:bg-white hover:text-slate-900"
         >
-          <span>Preview 10-Rung Ladder</span>
+          <span>Preview Vocab Ladder</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
     );
   }
 
-  // Unlocked State (Spoon 15+): Show 3-Rung Vertical Window around the Active Rung
+  // Unlocked State (Spoon 15+): Show 3-Pack Window around the Active Pack
   const activeIdx = Math.max(
     0,
     ladder.rungs.findIndex((r) => r.status === "ACTIVE"),
@@ -89,15 +89,15 @@ export function VocabLadderHubCard({
           href="/learning-hub/ladder"
           className="rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-black text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100"
         >
-          {ladder.completedCount}/{ladder.totalCount || 10} Rungs →
+          {ladder.completedCount}/{ladder.totalCount || 10} Packs →
         </Link>
       </div>
 
-      {/* 3-Rung Vertical Preview */}
+      {/* 3-Pack Vertical Preview */}
       <div className="my-4 space-y-2">
         {visibleRungs.length === 0 ? (
           <p className="py-4 text-center text-xs font-bold text-slate-400">
-            No rungs published yet.
+            No vocab packs published yet.
           </p>
         ) : (
           visibleRungs.map((r) => {
@@ -134,7 +134,7 @@ export function VocabLadderHubCard({
                   </span>
                   <div className="min-w-0">
                     <span className="block text-[9px] font-black tracking-wider text-slate-400 uppercase">
-                      Rung {r.rungOrder}
+                      Pack {r.rungOrder}
                     </span>
                     <span className="block truncate text-xs font-black text-slate-900">
                       {r.title}
@@ -161,8 +161,8 @@ export function VocabLadderHubCard({
           <Sparkles className="h-4 w-4" />
           <span>
             {activeRung.status === "COMPLETED"
-              ? "View Full Ladder"
-              : `Start: ${activeRung.title}`}
+              ? "View All Packs"
+              : `Start ${activeRung.title}`}
           </span>
           <ArrowRight className="h-4 w-4" />
         </Link>
