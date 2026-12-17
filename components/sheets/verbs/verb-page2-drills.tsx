@@ -109,6 +109,18 @@ export function VerbPage2Drills() {
     [scopedQuestions, entryStatuses, answers],
   );
 
+  const s1CorrectCount = useMemo(
+    () => s1Questions.filter((q) => isAnswerCorrect(q)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s1Questions, answers],
+  );
+
+  const s2CorrectCount = useMemo(
+    () => s2Questions.filter((q) => isAnswerCorrect(q)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s2Questions, answers],
+  );
+
   const submittedFullCount = useMemo(
     () =>
       questions.filter(
@@ -331,6 +343,8 @@ export function VerbPage2Drills() {
   }, [activeQuestion, scopedQuestions, isPartialTouch, entryStatuses, answers]);
 
   const isOnFinalBlank = remainingUnsolvedCount === 0;
+  const totalCorrectFull = s1CorrectCount + s2CorrectCount;
+  const mistakesToReview = Math.max(0, questions.length - totalCorrectFull);
 
   return (
     <div className="flex flex-col justify-between gap-3 p-3.5 sm:p-5 md:h-full">
@@ -410,7 +424,7 @@ export function VerbPage2Drills() {
               <span className="sm:hidden">2. AI</span>
               <span className="hidden sm:inline">
                 2. AI Review
-                {allFullSubmitted && !isAiStepDone ? " (Action)" : ""}
+                {allFullSubmitted && !isAiStepDone ? " (Up Next)" : ""}
               </span>
             </button>
 
@@ -435,7 +449,7 @@ export function VerbPage2Drills() {
               <span className="sm:hidden">3. Photo</span>
               <span className="hidden sm:inline">
                 3. Paper Photo
-                {isAiStepDone && !isPhotoStepDone ? " (Required)" : ""}
+                {isAiStepDone && !isPhotoStepDone ? " (Optional)" : ""}
               </span>
             </button>
           </div>
@@ -565,8 +579,8 @@ export function VerbPage2Drills() {
               </h3>
               <p className="text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
                 {isTouch1Complete
-                  ? "Save your Part 1 progress to return to the Learning Hub and unlock your next Spoon!"
-                  : "Save your Part 2 progress to return to the Learning Hub and unlock Spoon 3 + Live AI Review next!"}
+                  ? "Save your Part 1 progress to return to the Learning Hub and continue your milestone!"
+                  : "Save your Part 2 progress to return to the Learning Hub — next up is Part 3 with Live AI Review!"}
               </p>
             </div>
 
@@ -595,7 +609,7 @@ export function VerbPage2Drills() {
                   {isCurrentTouchAlreadyDone
                     ? "Save & Return to Hub"
                     : isFromHub
-                      ? "Save & Unlock Next Spoon"
+                      ? "Save & Return to Hub"
                       : `Save ${isTouch1Complete ? "Singulars" : "Plurals"}`}
                 </span>
                 <ArrowRight className="h-4 w-4" />
@@ -606,19 +620,28 @@ export function VerbPage2Drills() {
           <Reveal
             key="completion-spotlight"
             y={12}
-            className="relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/40 px-5 py-4 sm:px-6 lg:col-span-7"
+            className="relative flex flex-col justify-between gap-3.5 overflow-hidden rounded-3xl border-2 border-b-[5px] border-emerald-200 border-b-emerald-400 bg-gradient-to-br from-emerald-50/55 via-white to-indigo-50/40 px-4 py-4 sm:px-6 sm:py-5 lg:col-span-7"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black tracking-wider text-emerald-800 uppercase sm:text-[11px]">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>
-                  {isPhotoStepDone
-                    ? "Worksheet 100% Complete"
-                    : isAiStepDone
-                      ? "Final Step Left"
-                      : "Drills Complete"}
+            {/* Header + Score Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black tracking-wider text-emerald-800 uppercase sm:text-[11px]">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>
+                    {isPhotoStepDone
+                      ? "Worksheet Verified"
+                      : isAiStepDone
+                        ? "AI Review Done"
+                        : "Drills Complete"}
+                  </span>
                 </span>
-              </span>
+
+                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-black text-slate-700 ring-1 ring-slate-200/80 sm:text-[11px]">
+                  <span>
+                    {totalCorrectFull}/{questions.length} Spot-On
+                  </span>
+                </span>
+              </div>
 
               <button
                 type="button"
@@ -629,97 +652,182 @@ export function VerbPage2Drills() {
               </button>
             </div>
 
-            <div className="my-auto space-y-2 py-1">
-              <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
-                {isPhotoStepDone
-                  ? "All 3 Steps Verified & Locked In! 🏆"
-                  : isAiStepDone
-                    ? "Next: Upload Your Handwritten Photo"
-                    : "Next: Check Answers & Start AI Review"}
-              </h3>
+            {/* Title + Per-Section Mastery Pills */}
+            <div className="space-y-2">
+              <div>
+                <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
+                  {isPhotoStepDone
+                    ? "All Steps Verified & Locked In! 🏆"
+                    : isAiStepDone
+                      ? "Optional: Upload Your Handwritten Sheet"
+                      : mistakesToReview > 0
+                        ? `Ready for Vox to Coach ${mistakesToReview} Ending${mistakesToReview === 1 ? "" : "s"}`
+                        : "Perfect Drills! Ready for Live Speaking with Vox"}
+                </h3>
+                <p className="mt-0.5 text-xs font-medium text-slate-500">
+                  {isPhotoStepDone
+                    ? "Your written answers, AI coaching, and paper photo are all complete."
+                    : isAiStepDone
+                      ? "Snap a quick photo of your paper sheet for bonus verification, or head straight back to the hub."
+                      : "Lock these forms into spoken memory with 4 rapid rounds on the AI Whiteboard."}
+                </p>
+              </div>
 
-              <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                  <div>
-                    <span className="block text-[10px] font-black text-emerald-700 uppercase">
-                      Step 1 • Done
+              {s1Questions.length > 0 && s2Questions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-sky-50 px-2.5 py-1 text-[11px] font-black text-blue-700 ring-1 ring-sky-200/80">
+                    <Check className="h-3 w-3 stroke-[3]" />
+                    <span>
+                      Singulier: {s1CorrectCount}/{s1Questions.length}
                     </span>
-                    <span className="font-bold text-slate-900">
-                      12/12 Drills
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-purple-50 px-2.5 py-1 text-[11px] font-black text-purple-700 ring-1 ring-purple-200/80">
+                    <Check className="h-3 w-3 stroke-[3]" />
+                    <span>
+                      Pluriel: {s2CorrectCount}/{s2Questions.length}
+                    </span>
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Vertical 3-Step Column (Matches the tall artwork beside it cleanly) */}
+            <div className="flex flex-1 flex-col justify-center gap-2">
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-2xs">
+                    <Check className="h-4 w-4 stroke-[3]" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-xs font-black text-slate-900">
+                      1. Written Drills ({submittedFullCount}/{questions.length})
+                    </span>
+                    <span className="block truncate text-[11px] font-semibold text-emerald-700">
+                      All blanks completed &amp; saved
                     </span>
                   </div>
                 </div>
+                <span className="shrink-0 rounded-lg bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800 uppercase">
+                  Done
+                </span>
+              </div>
 
-                <div
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
-                    isAiStepDone
-                      ? "border-emerald-200 bg-emerald-50/80"
-                      : "border-indigo-300 bg-indigo-50 ring-2 ring-indigo-400/30"
-                  }`}
-                >
-                  {isAiStepDone ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <Sparkles className="h-4 w-4 shrink-0 text-indigo-600" />
-                  )}
-                  <div>
+              <button
+                type="button"
+                disabled={isAnalyzingSheet}
+                onClick={() =>
+                  isAiStepDone
+                    ? setActiveTab("WHITEBOARD")
+                    : void checkAnswersAndUnlockAi()
+                }
+                className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                  isAiStepDone
+                    ? "border-emerald-200 bg-emerald-50/75 hover:bg-emerald-50"
+                    : "border-indigo-300 bg-indigo-50/90 ring-2 ring-indigo-400/30 hover:bg-indigo-100/80"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white shadow-2xs ${
+                      isAiStepDone
+                        ? "bg-emerald-500"
+                        : "bg-gradient-to-b from-indigo-500 to-purple-600"
+                    }`}
+                  >
+                    {isAiStepDone ? (
+                      <Check className="h-4 w-4 stroke-[3]" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-xs font-black text-slate-900">
+                      2. Live 1-on-1 AI Coach Review
+                    </span>
                     <span
-                      className={`block text-[10px] font-black uppercase ${
+                      className={`block truncate text-[11px] font-semibold ${
                         isAiStepDone ? "text-emerald-700" : "text-indigo-700"
                       }`}
                     >
-                      {isAiStepDone ? "Step 2 • Done" : "Step 2 • Up Next"}
-                    </span>
-                    <span className="font-bold text-slate-900">
-                      AI Coach Review
+                      {isAiStepDone
+                        ? "Speaking rounds completed with Vox"
+                        : "4 quick speaking & ending rounds with Vox"}
                     </span>
                   </div>
                 </div>
-
-                <div
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
-                    isPhotoStepDone
-                      ? "border-emerald-200 bg-emerald-50/80"
-                      : isAiStepDone
-                        ? "border-amber-400 bg-amber-50 ring-2 ring-amber-400/40"
-                        : "border-slate-200 bg-slate-50 opacity-75"
+                <span
+                  className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
+                    isAiStepDone
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-indigo-600 text-white"
                   }`}
                 >
-                  {isPhotoStepDone ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <Camera
-                      className={`h-4 w-4 shrink-0 ${
-                        isAiStepDone ? "text-amber-600" : "text-slate-400"
-                      }`}
-                    />
-                  )}
-                  <div>
+                  {isAiStepDone ? "Done" : "Up Next"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("SUBMIT")}
+                className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                  isPhotoStepDone
+                    ? "border-emerald-200 bg-emerald-50/75"
+                    : isAiStepDone
+                      ? "border-amber-300 bg-amber-50/90 hover:bg-amber-100/70"
+                      : "border-slate-200 bg-slate-50/80 hover:bg-slate-100/70"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl shadow-2xs ${
+                      isPhotoStepDone
+                        ? "bg-emerald-500 text-white"
+                        : isAiStepDone
+                          ? "bg-amber-400 text-slate-950"
+                          : "bg-slate-200 text-slate-500"
+                    }`}
+                  >
+                    {isPhotoStepDone ? (
+                      <Check className="h-4 w-4 stroke-[3]" />
+                    ) : (
+                      <Camera className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-xs font-black text-slate-900">
+                      3. Handwritten Paper Photo
+                    </span>
                     <span
-                      className={`block text-[10px] font-black uppercase ${
+                      className={`block truncate text-[11px] font-semibold ${
                         isPhotoStepDone
                           ? "text-emerald-700"
                           : isAiStepDone
                             ? "text-amber-800"
-                            : "text-slate-400"
+                            : "text-slate-500"
                       }`}
                     >
                       {isPhotoStepDone
-                        ? "Step 3 • Verified"
-                        : isAiStepDone
-                          ? "Step 3 • Required"
-                          : "Step 3 • Final"}
-                    </span>
-                    <span className="font-bold text-slate-900">
-                      Paper Photo
+                        ? "Handwriting verified by AI Vision"
+                        : "Optional bonus — write on paper & snap a photo"}
                     </span>
                   </div>
                 </div>
-              </div>
+                <span
+                  className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
+                    isPhotoStepDone
+                      ? "bg-emerald-100 text-emerald-800"
+                      : isAiStepDone
+                        ? "bg-amber-200 text-amber-900"
+                        : "bg-slate-200/80 text-slate-500"
+                  }`}
+                >
+                  {isPhotoStepDone ? "Verified" : "Optional"}
+                </span>
+              </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {/* Bottom Action Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               {isPhotoStepDone ? (
                 <Link
                   href={isFromHub ? "/learning-hub" : "/sheets"}
@@ -734,13 +842,12 @@ export function VerbPage2Drills() {
                 </Link>
               ) : isAiStepDone ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("WHITEBOARD")}
-                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-black text-slate-600 hover:bg-slate-50"
+                  <Link
+                    href={isFromHub ? "/learning-hub" : "/sheets"}
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-600 transition hover:bg-slate-50"
                   >
-                    Whiteboard
-                  </button>
+                    Upload Later · {isFromHub ? "Hub" : "Sheets"}
+                  </Link>
                   <button
                     type="button"
                     onClick={() => setActiveTab("SUBMIT")}

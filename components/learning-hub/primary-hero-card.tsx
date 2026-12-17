@@ -54,6 +54,14 @@ const HERO_BUTTON_THEME = {
   boss: "border-purple-950 text-purple-700 shadow-purple-950/30 hover:bg-violet-50",
 } as const;
 
+function getStepRoman(orderIndex: number, isHardView: boolean) {
+  const step = ((Math.max(1, orderIndex) - 1) % 3) + 1;
+  if (isHardView) {
+    return step === 1 ? "IV" : step === 2 ? "V" : "VI";
+  }
+  return step === 1 ? "I" : step === 2 ? "II" : "III";
+}
+
 type PrimaryHeroCardProps = {
   path: LearningPath | null;
   vocabDue?: Lesson;
@@ -112,6 +120,7 @@ export function PrimaryHeroCard({
       vocabDue?.orderIndex ??
       bossDue?.orderIndex ??
       1;
+    const stepRoman = getStepRoman(spoonNum, isHardView);
 
     const spoonPrefix = isHardView ? "Hard Spoon" : "Spoon";
     const bridgePrefix = isHardView ? "Hard Vocab Bridge" : "Vocab Bridge";
@@ -120,8 +129,8 @@ export function PrimaryHeroCard({
     const waitingSpoonTitle = nextLesson
       ? displayTitles?.get(nextLesson.id) ||
         nextLesson.title ||
-        `${spoonPrefix} ${spoonNum}`
-      : `${spoonPrefix} ${spoonNum}`;
+        `${spoonPrefix} ${stepRoman}`
+      : `${spoonPrefix} ${stepRoman}`;
 
     const waitingGradient = waitingOnBoss
       ? "border-purple-950/40 bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-700 shadow-[0_12px_30px_rgba(147,51,234,0.3),inset_0_2px_0_rgba(255,255,255,0.3)]"
@@ -148,7 +157,7 @@ export function PrimaryHeroCard({
               ? `Crafting ${waitingSpoonTitle}`
               : waitingOnBoss
                 ? `Building ${bossPrefix}`
-                : `Building ${bridgePrefix} ${spoonNum}`}
+                : `Building ${bridgePrefix} ${stepRoman}`}
           </div>
 
           <h3 className="mt-4 text-xl font-black tracking-tight text-white drop-shadow-xs sm:text-3xl">
@@ -184,9 +193,6 @@ export function PrimaryHeroCard({
   if (bossDue?.bossStage) {
     const bossStage = bossDue.bossStage;
     const isFreestyleUnlocked = (bossStage as any).freestyleUnlocked ?? true;
-    const milestoneNum =
-      bossStage.milestoneIndex ?? Math.ceil(bossDue.orderIndex / 3);
-    const startSpoon = Math.max(1, bossDue.orderIndex - 2);
     const scenario = bossStage.scenarioData;
     const boss = scenario?.boss;
 
@@ -197,12 +203,12 @@ export function PrimaryHeroCard({
     const bossName =
       boss?.name ||
       scenario?.title ||
-      `${isHardView ? "Hard Mode " : ""}Milestone ${milestoneNum}: AI Conversation Checkpoint`;
+      `${isHardView ? "Hard Mode " : ""}Milestone Boss: AI Conversation Checkpoint`;
 
     const bossPersona =
       boss?.persona ||
       scenario?.description ||
-      `Put ${isHardView ? "Hard " : ""}Spoons ${startSpoon}–${bossDue.orderIndex} to the test to unlock the next unit.`;
+      `Put ${isHardView ? "Hard Spoons IV–VI" : "Spoons I–III"} to the test to unlock the next milestone.`;
 
     const bossHref = getBossHref
       ? getBossHref(bossStage.id, bossDue.id)
@@ -255,13 +261,11 @@ export function PrimaryHeroCard({
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide uppercase backdrop-blur-md ${BOSS_THEME.badge}`}
             >
               <Crown className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-              {isHardView ? "🔥 Hard " : ""}Milestone {milestoneNum} Boss Stage
+              {isHardView ? "🔥 Hard " : ""}Milestone Boss Stage
             </span>
 
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-white backdrop-blur-md">
-              <span>
-                🎯 Spoons {startSpoon}–{bossDue.orderIndex}
-              </span>
+              <span>🎯 {isHardView ? "Spoons IV–VI" : "Spoons I–III"}</span>
               {scenario?.rules?.passingScore && (
                 <>
                   <span className="text-white/40">•</span>
@@ -377,12 +381,14 @@ export function PrimaryHeroCard({
   // 3. VOCAB BRIDGE READY (Amber / Orange Gradient)
   // =========================================================================
   if (vocabDue?.bridge) {
+    const stepRoman = getStepRoman(vocabDue.orderIndex, isHardView);
+    const nextStepRoman = getStepRoman(vocabDue.orderIndex + 1, isHardView);
     const isMilestoneLesson = vocabDue.orderIndex % 3 === 0;
     const unlockTargetText = vocabDue.sheetTouch
       ? `Verb Sheet: ${vocabDue.sheetTouch.verb} (Part ${vocabDue.sheetTouch.touch})`
       : isMilestoneLesson
-        ? `${isHardView ? "Hard " : ""}Milestone ${vocabDue.orderIndex / 3} Boss Stage`
-        : `${isHardView ? "Hard " : ""}Spoon ${vocabDue.orderIndex + 1}`;
+        ? `${isHardView ? "Hard " : ""}Milestone Boss`
+        : `${isHardView ? "Hard " : ""}Spoon ${nextStepRoman}`;
 
     const words =
       (vocabDue.bridge.vocabMoment as Array<{
@@ -393,7 +399,7 @@ export function PrimaryHeroCard({
     const bridgeTitle =
       displayTitles?.get(vocabDue.id) ||
       vocabDue.title ||
-      `${isHardView ? "Hard " : ""}Spoon ${vocabDue.orderIndex}`;
+      `${isHardView ? "Hard " : ""}Spoon ${stepRoman}`;
 
     return (
       <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-orange-950/40 bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 text-white shadow-[0_12px_30px_rgba(234,88,12,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
@@ -419,8 +425,7 @@ export function PrimaryHeroCard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-amber-100 uppercase backdrop-blur-md">
                 <Zap className="h-3.5 w-3.5 fill-amber-200 text-amber-200" />
-                {isHardView ? "🔥 Hard " : ""}Vocab Bridge {vocabDue.orderIndex}{" "}
-                Ready
+                {isHardView ? "🔥 Hard " : ""}Vocab Bridge {stepRoman} Ready
               </span>
 
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
@@ -435,7 +440,7 @@ export function PrimaryHeroCard({
             <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-amber-50">
               Lock in the {vocabWordCount(vocabDue.bridge.vocabMoment)} core
               scene expressions from {isHardView ? "Hard " : ""}Spoon{" "}
-              {vocabDue.orderIndex} to unlock{" "}
+              {stepRoman} to unlock{" "}
               <span className="font-black text-amber-200">
                 {unlockTargetText}
               </span>
@@ -473,7 +478,7 @@ export function PrimaryHeroCard({
               className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.bridge}`}
             >
               <span>
-                Start {isHardView ? "Hard " : ""}Bridge {vocabDue.orderIndex}
+                Start {isHardView ? "Hard " : ""}Bridge {stepRoman}
               </span>
               <ArrowRight className="h-4 w-4" />
             </Link>
@@ -489,9 +494,6 @@ export function PrimaryHeroCard({
   if (sheetDue?.sheetTouch) {
     const st = sheetDue.sheetTouch;
     const isFinalTouch = st.touch === 3;
-    const unlockTargetText = isFinalTouch
-      ? `${isHardView ? "Hard " : ""}Milestone ${st.milestoneIndex} Boss Stage`
-      : `${isHardView ? "Hard " : ""}Spoon ${sheetDue.orderIndex + 1}`;
 
     const touchTitle =
       st.touch === 1
@@ -502,10 +504,10 @@ export function PrimaryHeroCard({
 
     const touchDesc =
       st.touch === 1
-        ? `Brain-defuser checkpoint! Lock in the 3 Singular forms (Je, Tu, Il/Elle) of "${st.verb}" to unlock ${unlockTargetText}.`
+        ? `Brain-defuser checkpoint! Lock in the 3 Singular forms (Je, Tu, Il/Elle) of "${st.verb}".`
         : st.touch === 2
-          ? `Now lock in the 3 Plural group forms (Nous, Vous, Ils/Elles) of "${st.verb}" to unlock ${unlockTargetText}.`
-          : `Bring all 6 forms of "${st.verb}" together on the AI Whiteboard with Vox and verify your handwritten sheet to unlock ${unlockTargetText}!`;
+          ? `Now lock in the 3 Plural group forms (Nous, Vous, Ils/Elles) of "${st.verb}".`
+          : `Bring all 6 forms of "${st.verb}" together on the AI Whiteboard with Vox and verify your handwritten sheet!`;
 
     return (
       <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-emerald-950/40 bg-gradient-to-br from-emerald-500 via-teal-600 to-teal-700 text-white shadow-[0_12px_30px_rgba(16,185,129,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
@@ -532,10 +534,6 @@ export function PrimaryHeroCard({
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
                 <Scroll className="h-3.5 w-3.5 text-amber-300" />
                 Verb Sheet • Touch {st.touch} of 3 ({st.tense})
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
-                🔓 Unlocks {unlockTargetText}
               </span>
             </div>
 
@@ -612,14 +610,12 @@ export function PrimaryHeroCard({
   // 4. NEXT SPOON READY (Blue for Standard, Crimson/Fire for Hard Mode)
   // =========================================================================
   if (nextLesson) {
-    const milestoneNum = Math.ceil(nextLesson.orderIndex / 3);
     const stepInMilestone = ((nextLesson.orderIndex - 1) % 3) + 1;
-    const romanHardPart =
-      stepInMilestone === 1 ? "IV" : stepInMilestone === 2 ? "V" : "VI";
+    const stepRoman = getStepRoman(nextLesson.orderIndex, isHardView);
     const titleToDisplay =
       displayTitles?.get(nextLesson.id) ||
       nextLesson.title ||
-      `${isHardView ? "Hard Spoon" : "Spoon"} ${nextLesson.orderIndex}`;
+      `${isHardView ? "Hard Spoon" : "Spoon"} ${stepRoman}`;
 
     return (
       <div
@@ -670,8 +666,8 @@ export function PrimaryHeroCard({
                   <span className="h-2 w-2 animate-ping rounded-full bg-emerald-300" />
                 )}
                 {isHardView
-                  ? `Hard Spoon ${nextLesson.orderIndex} Ready`
-                  : `Spoon ${nextLesson.orderIndex} Ready`}
+                  ? `Hard Spoon ${stepRoman} Ready`
+                  : `Spoon ${stepRoman} Ready`}
               </span>
 
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-white backdrop-blur-md">
@@ -682,13 +678,13 @@ export function PrimaryHeroCard({
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-bold text-amber-200 backdrop-blur-md">
                 <Sparkles className="h-3.5 w-3.5 text-amber-300" />
                 {isHardView
-                  ? `Unit ${milestoneNum} • Hard Part ${romanHardPart}`
-                  : `Unit ${milestoneNum} • Part ${stepInMilestone} of 3`}
+                  ? `Hard Mode • Part ${stepRoman}`
+                  : `Part ${stepInMilestone} of 3`}
               </span>
             </div>
 
             <h2 className="mt-4 sm:mt-5 text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
-              {isHardView ? "Hard Spoon" : "Spoon"} {nextLesson.orderIndex}:{" "}
+              {isHardView ? "Hard Spoon" : "Spoon"} {stepRoman}:{" "}
               {titleToDisplay}
             </h2>
             <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-white/90">
@@ -716,8 +712,7 @@ export function PrimaryHeroCard({
               className={`${HERO_BUTTON} ${isHardView ? HERO_BUTTON_THEME.hard : HERO_BUTTON_THEME.spoon}`}
             >
               <span>
-                Start {isHardView ? "Hard Spoon" : "Spoon"}{" "}
-                {nextLesson.orderIndex}
+                Start {isHardView ? "Hard Spoon" : "Spoon"} {stepRoman}
               </span>
               <ArrowRight className="h-4 w-4" />
             </Link>

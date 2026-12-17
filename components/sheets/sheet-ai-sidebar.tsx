@@ -92,7 +92,10 @@ export function SheetAiSidebar() {
       const data = await res.json();
       if (!res.ok || !data.token) {
         if (res.status === 403) {
-          if (typeof data.remainingSeconds === "number" && data.remainingSeconds === 0) {
+          if (
+            typeof data.remainingSeconds === "number" &&
+            data.remainingSeconds === 0
+          ) {
             await finishAiSessionOnTimeUp(600);
             return;
           }
@@ -263,7 +266,7 @@ export function SheetAiSidebar() {
               serverUrl={liveSession.wsUrl}
               token={liveSession.token}
               connect={true}
-              audio={true}
+              audio={false}
               video={false}
               className="flex h-full flex-col"
             >

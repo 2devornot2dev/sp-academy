@@ -18,7 +18,10 @@ import {
   Scroll,
 } from "lucide-react";
 import type { LearningPathData } from "@/app/actions/get-learning-path";
-import type { CurriculumRoadmapData } from "@/lib/curriculum/get-curriculum-roadmap";
+import type {
+  CurriculumRoadmapData,
+  RoadmapMilestoneItem,
+} from "@/lib/curriculum/get-curriculum-roadmap";
 import { activateHardModeTrack } from "@/lib/foundation/advance-build-chain";
 import { useSprite } from "@/context/sprite-context";
 import { DailyConvoTiles } from "./daily-convo-tiles";
@@ -96,9 +99,35 @@ export function LearningPathMiniCards({
 
   const activeOrderIndex = currentFocus?.data.orderIndex ?? 1;
   const milestoneNum = Math.ceil(activeOrderIndex / 3);
-  const milestoneTopic =
-    roadmap?.items?.find((i) => (i as any).milestoneIndex === milestoneNum)
-      ?.topic ?? roadmap?.items?.[milestoneNum - 1]?.topic;
+
+  // Use the exact same current-milestone pivot logic as MilestonesSlimCard
+  const roadmapItems = roadmap?.items ?? [];
+  const totalMilestones = roadmap?.totalMilestones ?? roadmapItems.length;
+  const getRoadmapStatus = (item: RoadmapMilestoneItem) =>
+    isHardView ? item.hardStatus : item.standardStatus;
+
+  const activeRoadmapIdx = roadmapItems.findIndex(
+    (i) =>
+      getRoadmapStatus(i) === "BOSS_READY" ||
+      getRoadmapStatus(i) === "IN_PROGRESS",
+  );
+  const firstUpcomingRoadmapIdx = roadmapItems.findIndex(
+    (i) => getRoadmapStatus(i) === "UPCOMING",
+  );
+  const currentRoadmapIdx =
+    roadmapItems.length > 0
+      ? activeRoadmapIdx !== -1
+        ? activeRoadmapIdx
+        : firstUpcomingRoadmapIdx !== -1
+          ? firstUpcomingRoadmapIdx
+          : roadmapItems.length - 1
+      : -1;
+
+  const currentRoadmapItem =
+    currentRoadmapIdx >= 0 ? roadmapItems[currentRoadmapIdx] : null;
+  const titleMilestoneNum =
+    currentRoadmapIdx >= 0 ? currentRoadmapIdx + 1 : milestoneNum;
+  const milestoneTopic = currentRoadmapItem?.topic ?? null;
 
   const unitStartOrder = (milestoneNum - 1) * 3 + 1;
   const unitSpoonNumbers = [
@@ -120,13 +149,13 @@ export function LearningPathMiniCards({
       taskId: `hard-mode-init-${Date.now()}`,
       taskType: "SPOON_GENERATION",
       status: "BUILDING",
-      label: "Hard Mode Spoon 1 (Part IV)",
+      label: "Hard Mode Spoon IV",
       updatedAt: new Date().toISOString(),
     });
 
     openChat({
       tab: "session",
-      prompt: `I just activated Hard Mode! Tell me how Hard Mode Parts IV, V, and VI work while you set up my Hard Spoon 1.`,
+      prompt: `I just activated Hard Mode! Tell me how Hard Mode Parts IV, V, and VI work while you set up my Hard Spoon IV.`,
     });
 
     const res = await activateHardModeTrack(standardTrack.courseId);
@@ -152,6 +181,18 @@ export function LearningPathMiniCards({
   let hasUnitSheets = false;
 
   unitSpoonNumbers.forEach((dbSpoonNum, idx) => {
+    const roman = isHardView
+      ? idx === 0
+        ? "IV"
+        : idx === 1
+          ? "V"
+          : "VI"
+      : idx === 0
+        ? "I"
+        : idx === 1
+          ? "II"
+          : "III";
+
     const matched = lessons.find((l) => l.orderIndex === dbSpoonNum);
     const spoonDone = Boolean(matched?.completedAt);
     const bridgeDone = Boolean(
@@ -170,8 +211,8 @@ export function LearningPathMiniCards({
     mapNodes.push({
       id: `spoon-${dbSpoonNum}`,
       kind: "SPOON",
-      label: `${dbSpoonNum}`,
-      subLabel: isHardView ? `Hard ${dbSpoonNum}` : `Spoon ${dbSpoonNum}`,
+      label: roman,
+      subLabel: isHardView ? `Hard ${roman}` : `Spoon ${roman}`,
       isDone: spoonDone,
       isCurrent: isSpoonCurrent,
       href:
@@ -184,7 +225,7 @@ export function LearningPathMiniCards({
       id: `bridge-${dbSpoonNum}`,
       kind: "BRIDGE",
       label: "⚡",
-      subLabel: `Bridge ${dbSpoonNum}`,
+      subLabel: `Bridge ${roman}`,
       isDone: bridgeDone,
       isCurrent: isBridgeCurrent,
       href:
@@ -222,8 +263,8 @@ export function LearningPathMiniCards({
   mapNodes.push({
     id: `boss-${milestoneNum}`,
     kind: "BOSS",
-    label: `B${milestoneNum}`,
-    subLabel: isHardView ? `Hard Boss ${milestoneNum}` : `Boss ${milestoneNum}`,
+    label: "Boss",
+    subLabel: isHardView ? "Hard Boss" : "Milestone Boss",
     isDone: Boolean(bossLesson?.bossStage?.passed),
     isCurrent: isBossCurrent,
     href:
@@ -247,19 +288,19 @@ export function LearningPathMiniCards({
 
   return (
     <div
-      className={`flex h-full flex-col justify-between gap-5 overflow-hidden rounded-[2rem] p-6 shadow-sm transition-all duration-500 sm:p-7 ${
+      className={`flex h-full flex-col justify-between gap-5 overflow-hidden rounded-3xl border-2 border-b-[5px] p-5 shadow-sm transition-all duration-500 sm:p-6 ${
         isHardView
-          ? "bg-slate-950 text-white ring-2 ring-rose-500/40 shadow-2xl shadow-rose-950/30"
-          : "bg-white text-slate-900 ring-1 ring-slate-200/70"
+          ? "border-rose-500/35 border-b-rose-950 bg-slate-950 text-white shadow-2xl shadow-rose-950/30"
+          : "border-slate-200/90 border-b-slate-300 bg-white text-slate-900"
       }`}
     >
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-b-2 text-white shadow-2xs ${
               isHardView
-                ? "border-b-2 border-rose-900 bg-gradient-to-b from-rose-500 to-red-700"
-                : "bg-gradient-to-b from-sky-400 to-blue-600"
+                ? "border-rose-900 bg-gradient-to-b from-rose-500 to-red-700"
+                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
             }`}
           >
             {isHardView ? (
@@ -270,15 +311,17 @@ export function LearningPathMiniCards({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h3
-                className={`text-xs font-black tracking-wider uppercase ${
-                  isHardView ? "text-rose-200" : "text-slate-900"
+              <span
+                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${
+                  isHardView
+                    ? "bg-rose-500/20 text-rose-300"
+                    : "bg-blue-50 text-blue-700"
                 }`}
               >
                 {isHardView
-                  ? `🔥 Hard Mode · Milestone ${milestoneNum}${milestoneTopic ? ` · ${milestoneTopic}` : ""} (Parts IV–VI)`
-                  : `Milestone ${milestoneNum}${milestoneTopic ? ` · ${milestoneTopic}` : ""}`}
-              </h3>
+                  ? `🔥 Hard Mode · Milestone ${titleMilestoneNum} (Parts IV–VI)`
+                  : `Milestone ${titleMilestoneNum}`}
+              </span>
 
               {/* 4-Color Legend: Blue Spoon · Amber Vocab · Emerald Sheet · Purple Boss */}
               <div className="hidden items-center gap-2 text-[10px] font-extrabold md:flex">
@@ -326,12 +369,24 @@ export function LearningPathMiniCards({
                 </span>
               </div>
             </div>
+
+            {milestoneTopic && (
+              <h3
+                className={`mt-1 truncate text-sm font-black tracking-tight sm:text-base ${
+                  isHardView ? "text-white" : "text-slate-900"
+                }`}
+                title={milestoneTopic}
+              >
+                {milestoneTopic}
+              </h3>
+            )}
+
             <p className="truncate text-[11px] font-semibold text-slate-400">
               {isHardView
-                ? `Master Parts IV, V & VI in Hard Mode to challenge Hard Boss ${milestoneNum}`
+                ? "Master Parts IV, V & VI in Hard Mode to challenge the Hard Boss"
                 : hasUnitSheets
-                  ? `Complete each blue Spoon, amber Bridge & green Verb Sheet to unlock Boss ${milestoneNum}`
-                  : `Complete each blue Spoon & amber Vocab Bridge to unlock Boss ${milestoneNum}`}
+                  ? "Complete each blue Spoon, amber Bridge & green Verb Sheet to unlock the Milestone Boss"
+                  : "Complete each blue Spoon & amber Vocab Bridge to unlock the Milestone Boss"}
             </p>
           </div>
         </div>
@@ -400,7 +455,7 @@ export function LearningPathMiniCards({
           </h4>
           <p className="mx-auto mt-1.5 max-w-lg text-xs font-medium leading-relaxed text-slate-300 sm:text-sm">
             You conquered all 30 Standard Spoons! Hard Mode starts back at{" "}
-            <strong className="text-amber-300">Hard Spoon 1</strong>—revisiting
+            <strong className="text-amber-300">Hard Spoon IV</strong>—revisiting
             each unit for{" "}
             <strong className="text-rose-300">Parts IV, V, and VI</strong> with
             longer sentences, faster native audio, and deeper idioms.
@@ -420,7 +475,7 @@ export function LearningPathMiniCards({
             ) : (
               <>
                 <Flame className="h-4 w-4 fill-amber-300 text-amber-300" />
-                <span>Activate Hard Mode · Start Hard Spoon 1</span>
+                <span>Activate Hard Mode · Start Hard Spoon IV</span>
                 <ArrowRight className="h-4 w-4" />
               </>
             )}
@@ -428,10 +483,10 @@ export function LearningPathMiniCards({
         </div>
       ) : (
         <div
-          className={`relative overflow-x-auto rounded-3xl px-4 pt-10 pb-5 ring-1 transition-colors duration-500 ${
+          className={`relative overflow-x-auto rounded-2xl border px-4 pt-10 pb-5 transition-colors duration-500 ${
             isHardView
-              ? "bg-gradient-to-b from-slate-900 via-rose-950/35 to-slate-900 ring-rose-500/25"
-              : "bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-emerald-50/20 ring-slate-100"
+              ? "border-rose-500/25 bg-gradient-to-b from-slate-900 via-rose-950/35 to-slate-900"
+              : "border-slate-200/70 bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-emerald-50/20"
           }`}
         >
           <div

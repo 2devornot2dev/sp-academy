@@ -1,4 +1,4 @@
-// components/learning-hub/milestones-slim-card.tsx
+// components/learning-hub/milestone-slim-card.tsx
 "use client";
 
 import { useState, useMemo } from "react";
@@ -36,6 +36,8 @@ export function MilestonesSlimCard({
     ? (roadmap?.hardCompletedCount ?? 0)
     : (roadmap?.standardCompletedCount ?? 0);
 
+  const allCrowned = total > 0 && completedCount >= total;
+
   const pct =
     total > 0 ? Math.min(100, Math.round((completedCount / total) * 100)) : 0;
 
@@ -48,34 +50,47 @@ export function MilestonesSlimCard({
       ? item.hardImageUrl || item.standardImageUrl
       : item.standardImageUrl;
 
-  const previewWindow = useMemo(() => {
-    if (!items.length) return [];
+  const { pivot, previewWindow } = useMemo(() => {
+    if (!items.length) {
+      return { pivot: 0, previewWindow: [] as RoadmapMilestoneItem[] };
+    }
     const activeIdx = items.findIndex(
       (i) => getStatus(i) === "BOSS_READY" || getStatus(i) === "IN_PROGRESS",
     );
     const firstUpcomingIdx = items.findIndex((i) => getStatus(i) === "UPCOMING");
-    const pivot =
+    const resolvedPivot =
       activeIdx !== -1
         ? activeIdx
         : firstUpcomingIdx !== -1
           ? firstUpcomingIdx
           : Math.max(0, items.length - 1);
 
-    const start = Math.max(0, Math.min(pivot - 1, items.length - 4));
-    return items.slice(start, start + 4);
+    const start = Math.max(0, Math.min(resolvedPivot - 1, items.length - 4));
+    return {
+      pivot: resolvedPivot,
+      previewWindow: items.slice(start, start + 4),
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, isHardView]);
 
   if (!roadmap || items.length === 0) return null;
 
+  const currentMilestoneNum = Math.min(total, pivot + 1);
+  const currentItemId = !allCrowned ? items[pivot]?.id : null;
+  const subtitleText = allCrowned
+    ? `All ${total} milestones crowned`
+    : `Milestone ${currentMilestoneNum} of ${total}`;
+
   const renderTile = (item: RoadmapMilestoneItem) => {
     const st = getStatus(item);
     const spoons = getSpoonsDone(item);
     const imgUrl = getImageUrl(item);
+    const isCurrentPivot = item.id === currentItemId;
     const isBossReady = st === "BOSS_READY";
-    const isActive = st === "IN_PROGRESS";
+    const isActive =
+      st === "IN_PROGRESS" || (st === "UPCOMING" && isCurrentPivot);
 
-    if (st === "UPCOMING") {
+    if (st === "UPCOMING" && !isActive) {
       return (
         <div
           key={item.id}
@@ -180,7 +195,13 @@ export function MilestonesSlimCard({
                   : "bg-emerald-500/90 text-white"
             }`}
           >
-            {isBossReady ? "Boss Ready" : isActive ? `${spoons}/3` : "Done"}
+            {isBossReady
+              ? "Boss Ready"
+              : isActive
+                ? spoons > 0
+                  ? `${spoons}/3`
+                  : "Active"
+                : "Done"}
           </span>
         </div>
       </div>
@@ -220,7 +241,7 @@ export function MilestonesSlimCard({
                 {isHardView ? "Hard Mode Milestones" : "Course Milestones"}
               </h3>
               <p className="text-[11px] font-bold text-slate-400">
-                {completedCount} of {total} milestones crowned
+                {subtitleText}
               </p>
             </div>
           </div>
@@ -292,7 +313,7 @@ export function MilestonesSlimCard({
                   {isHardView ? "Hard Mode Roadmap" : "Full Course Milestones"}
                 </h3>
                 <p className="text-xs font-bold text-slate-400">
-                  {completedCount} of {total} milestones crowned
+                  {subtitleText}
                 </p>
               </div>
               <button

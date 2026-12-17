@@ -130,9 +130,8 @@ function SheetEngineShell() {
         </h2>
         <p className="mt-2 max-w-md text-sm font-medium text-slate-500">
           Verb sheets unlock step-by-step inside your Learning Hub adventure
-          map—Singulars after Spoon {(milestoneNum - 1) * 3 + 1}, Plurals after
-          Spoon {(milestoneNum - 1) * 3 + 2}, and Live AI Review after Spoon{" "}
-          {milestoneNum * 3}.
+          map—Singulars after Spoon I, Plurals after Spoon II, and Live AI
+          Review after Spoon III.
         </p>
         <Link
           href="/learning-hub"
@@ -147,16 +146,38 @@ function SheetEngineShell() {
 
   return (
     <>
+      {/* Isolate ONLY the clean worksheet on print (hides outer app navbar & sidebar icon) */}
+      <style>{`
+        @media print {
+          html, body {
+            background: #ffffff !important;
+          }
+          body * {
+            visibility: hidden !important;
+          }
+          #spoon-sheet-print-root,
+          #spoon-sheet-print-root * {
+            visibility: visible !important;
+          }
+          #spoon-sheet-print-root {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 20px 28px !important;
+            background: #ffffff !important;
+            z-index: 99999 !important;
+          }
+        }
+      `}</style>
+
       {/* INTERACTIVE SCREEN WORKSPACE (Scrollable on Mobile, Split Viewport on Desktop) */}
       <div className="flex min-h-[100dvh] flex-col animate-bg p-2.5 pb-24 font-sans text-slate-900 sm:p-4 sm:pb-24 md:h-[100dvh] md:overflow-hidden md:pb-5 print:hidden">
         <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 md:min-h-0">
           {/* 1. COMPACT RESPONSIVE TOP BAR */}
-          <Reveal
-            as="header"
-            y={-22}
-            duration={0.55}
-            className="flex shrink-0 flex-col gap-2.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-2.5 shadow-xs sm:px-4 lg:flex-row lg:items-center lg:justify-between lg:gap-3"
-          >
+          <header className="relative z-20 flex shrink-0 flex-col gap-2.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-2.5 shadow-xs sm:px-4 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
             {/* Row 1 on mobile: Back + Title Left | Voice + Print Right */}
             <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 lg:order-1">
@@ -302,7 +323,7 @@ function SheetEngineShell() {
                 </>
               )}
             </div>
-          </Reveal>
+          </header>
 
           {/* 2. MAIN WORKSPACE: Stacked natural scroll on mobile, side-by-side split on desktop */}
           <div className="flex flex-1 flex-col gap-3 md:min-h-0 md:flex-row md:gap-4">
@@ -368,7 +389,10 @@ function SheetEngineShell() {
       </div>
 
       {/* DEDICATED CLEAN PRINT LAYOUT */}
-      <div className="hidden bg-white p-8 text-black print:block">
+      <div
+        id="spoon-sheet-print-root"
+        className="hidden bg-white p-8 text-black print:block"
+      >
         <div className="mb-6 border-b-2 border-black pb-3 text-center">
           <p className="text-xs font-bold tracking-widest uppercase">
             Spoon Academy • Printable Language Worksheet

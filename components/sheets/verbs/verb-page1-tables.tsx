@@ -5,9 +5,11 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   ChevronLeft,
   ChevronRight,
   Ear,
+  Lock,
   Mic,
   PencilLine,
   Volume2,
@@ -24,10 +26,18 @@ const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
 const joinPhrase = (subject = "", conjugation = "") =>
   `${subject}${/['’]$/.test(subject) ? "" : " "}${conjugation}`.trim();
 
+// Tight, early fade so the illustration pops clearly instead of washing out
+const HERO_ART_MASK =
+  "sm:[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.8)_16%,black_32%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.8)_16%,black_32%)]";
+
 const THEMES = [
   {
     text: "text-blue-600",
     soft: "bg-blue-50 text-blue-600 hover:bg-blue-100",
+    pill: "bg-sky-100 text-blue-700",
+    heroCard:
+      "border-sky-200/90 border-b-sky-300 bg-gradient-to-br from-sky-50/90 via-white to-blue-50/40",
+    heroEdgeFade: "from-sky-50/90 via-sky-50/20 to-transparent",
     panel: "border-sky-200",
     head: "bg-sky-50/70",
     highlight: "bg-sky-50",
@@ -36,6 +46,10 @@ const THEMES = [
   {
     text: "text-purple-600",
     soft: "bg-purple-50 text-purple-600 hover:bg-purple-100",
+    pill: "bg-purple-100 text-purple-700",
+    heroCard:
+      "border-purple-200/90 border-b-purple-300 bg-gradient-to-br from-purple-50/90 via-white to-violet-50/40",
+    heroEdgeFade: "from-purple-50/90 via-purple-50/20 to-transparent",
     panel: "border-purple-200",
     head: "bg-purple-50/70",
     highlight: "bg-purple-50",
@@ -107,7 +121,7 @@ function TipCarousel({
               <div
                 key={i}
                 aria-hidden={!active}
-                className={`col-start-1 row-start-1 flex min-h-[54px] flex-col justify-center gap-1 text-center transition duration-300 sm:min-h-[76px] sm:gap-1.5 ${
+                className={`col-start-1 row-start-1 flex min-h-[54px] flex-col justify-center gap-1 text-center transition duration-300 sm:min-h-[68px] sm:gap-1.5 ${
                   active ? "opacity-100" : "invisible translate-x-3 opacity-0"
                 }`}
               >
@@ -117,7 +131,7 @@ function TipCarousel({
                   <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   {tip.label}
                 </span>
-                <p className="text-balance text-xs font-bold leading-snug text-slate-800 sm:text-base">
+                <p className="text-balance text-xs font-bold leading-snug text-slate-800 sm:text-sm">
                   {tip.text.split(KEY_BITS).map((part, j) =>
                     j % 2 ? (
                       <span key={j} className={`font-black ${theme.text}`}>
@@ -196,6 +210,26 @@ export function VerbPage1Tables() {
 
   const isPartialTouch = isTouch1Only || isTouch2Only;
   const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
+
+  // Track which verb rows the learner has clicked/listened to before unlocking Next & next tab
+  const [clickedRowIds, setClickedRowIds] = useState<Record<string, boolean>>(
+    {},
+  );
+  const markRowClicked = (rowId: string) => {
+    setClickedRowIds((prev) =>
+      prev[rowId] ? prev : { ...prev, [rowId]: true },
+    );
+  };
+
+  const isTableHeard = (t: (typeof tables)[number]) => {
+    const tRows = t.rows || [];
+    return (
+      tRows.length === 0 ||
+      tRows.every((r) =>
+        Boolean(clickedRowIds[r.id] || typeof rowScores[r.id] === "number"),
+      )
+    );
+  };
 
   // Strictly lock to pathed table on Part 1 (Singulars) or Part 2 (Plurals)
   const effectiveViewIdx = isTouch1Only
@@ -306,6 +340,13 @@ export function VerbPage1Tables() {
     table.rows?.[0]?.translation ||
     "";
 
+  const rows = table.rows || [];
+  const heardRowCount = rows.filter((r) =>
+    Boolean(clickedRowIds[r.id] || typeof rowScores[r.id] === "number"),
+  ).length;
+  const remainingCount = Math.max(0, rows.length - heardRowCount);
+  const allRowsClicked = rows.length === 0 || heardRowCount >= rows.length;
+
   const isLast = effectiveViewIdx >= tables.length - 1;
   const tabLabel = (t: (typeof tables)[number]) =>
     tables.every((x) => baseName(x.verb) === baseName(t.verb))
@@ -313,8 +354,8 @@ export function VerbPage1Tables() {
       : t.verb;
 
   return (
-    <div className="flex flex-col gap-3 p-3.5 sm:p-6 md:h-full">
-      {/* SINGULAR / PLURAL SWITCH (Hidden on Part 1 & Part 2) */}
+    <div className="flex flex-col gap-4 p-3.5 sm:gap-5 sm:p-6 md:h-full">
+      {/* SINGULAR / PLURAL SWITCH (Locked until previous tab's words are clicked) */}
       {!isPartialTouch && tables.length > 1 && (
         <div
           role="tablist"
@@ -322,17 +363,38 @@ export function VerbPage1Tables() {
         >
           {tables.map((t, i) => {
             const active = i === effectiveViewIdx;
+            const completed = isTableHeard(t);
+            const unlocked =
+              i <= effectiveViewIdx || tables.slice(0, i).every(isTableHeard);
+
             return (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
+                disabled={!unlocked}
                 aria-selected={active}
-                onClick={() => setViewIdx(i)}
-                className={`flex flex-1 flex-wrap items-baseline justify-center gap-x-2 rounded-xl px-2.5 py-1.5 transition sm:px-3 sm:py-2 ${
-                  active ? "bg-white shadow-sm" : "hover:bg-white/60"
+                title={
+                  unlocked
+                    ? undefined
+                    : `Listen to all words in ${tabLabel(tables[i - 1])} first`
+                }
+                onClick={() => {
+                  if (unlocked) setViewIdx(i);
+                }}
+                className={`flex flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl px-2.5 py-1.5 transition sm:px-3 sm:py-2 ${
+                  active
+                    ? "bg-white shadow-sm"
+                    : unlocked
+                      ? "hover:bg-white/60"
+                      : "cursor-not-allowed opacity-55"
                 }`}
               >
+                {!unlocked ? (
+                  <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                ) : completed ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 stroke-[3] text-emerald-600" />
+                ) : null}
                 <span
                   className={`text-xs font-black capitalize sm:text-sm ${
                     active ? THEMES[i % THEMES.length].text : "text-slate-600"
@@ -353,13 +415,15 @@ export function VerbPage1Tables() {
         key={table.id}
         y={10}
         delay={0.05}
-        className="flex flex-1 flex-col gap-3"
+        className="flex flex-1 flex-col gap-5 sm:gap-6"
       >
-        {/* PICTURE + STORY */}
-        <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-stretch sm:gap-4">
+        {/* INTEGRATED ILLUSTRATED HERO BANNER */}
+        <div
+          className={`group relative shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs ${theme.heroCard}`}
+        >
           {hasImage && (
             <div
-              className={`relative h-40 w-full shrink-0 overflow-hidden rounded-2xl bg-slate-100 sm:h-auto sm:min-h-44 sm:w-52 sm:rounded-3xl [@media(min-height:860px)]:sm:min-h-56 [@media(min-height:860px)]:sm:w-60 ${
+              className={`relative h-44 w-full overflow-hidden bg-slate-100 sm:pointer-events-none sm:absolute sm:inset-y-0 sm:right-0 sm:h-auto sm:w-[46%] ${HERO_ART_MASK} ${
                 imageUrl ? "" : "animate-pulse"
               }`}
             >
@@ -367,33 +431,37 @@ export function VerbPage1Tables() {
                 <img
                   src={imageUrl}
                   alt={example}
-                  className="absolute inset-0 h-full w-full object-cover"
+                  className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
                 />
               )}
+              {/* Short clean bottom fade on mobile, narrow left-edge feather on desktop */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white/95 via-white/30 to-transparent sm:hidden" />
+              <div
+                className={`pointer-events-none hidden sm:absolute sm:inset-y-0 sm:left-0 sm:block sm:w-16 sm:bg-gradient-to-r ${theme.heroEdgeFade}`}
+              />
             </div>
           )}
 
-          <div className="relative isolate flex min-w-0 flex-1 flex-col justify-between gap-2 overflow-hidden">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-7 left-0 -z-10 select-none whitespace-nowrap font-serif text-[7rem] leading-none font-black italic tracking-tighter text-slate-200 sm:text-[11rem]"
-            >
-              {verb}
-            </span>
-
-            <div className="space-y-1 sm:space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:gap-x-3">
+          <div
+            className={`relative z-10 flex flex-col justify-between gap-3 p-4 sm:min-h-[200px] sm:p-5 ${
+              hasImage ? "sm:max-w-[58%]" : ""
+            }`}
+          >
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h2
-                  className={`font-serif text-2xl font-black italic tracking-tight sm:text-4xl ${theme.text}`}
+                  className={`font-serif text-3xl font-black italic tracking-tight sm:text-4xl ${theme.text}`}
                 >
                   {verb}
                 </h2>
                 {meaning && (
-                  <span className="text-xs font-medium italic text-slate-400 sm:text-base">
+                  <span className="text-xs font-semibold italic text-slate-400 sm:text-base">
                     {meaning}
                   </span>
                 )}
-                <span className="self-center rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-black tracking-wider text-slate-500 uppercase sm:px-2.5 sm:text-[10px]">
+                <span
+                  className={`self-center rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider uppercase ${theme.pill}`}
+                >
                   {isTouch1Only
                     ? "Singulars"
                     : isTouch2Only
@@ -401,10 +469,12 @@ export function VerbPage1Tables() {
                       : table.tense || "Présent"}
                 </span>
               </div>
+
               <p className="text-xs font-medium leading-relaxed text-slate-600 sm:text-sm">
                 {intro?.whenToUse ||
                   `Use ${verb}${meaning ? ` (${meaning})` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`}
               </p>
+
               {intro?.proTip && (
                 <p className="text-[11px] leading-relaxed text-slate-500 sm:text-xs">
                   <span className={`mr-1.5 font-black uppercase ${theme.text}`}>
@@ -415,43 +485,68 @@ export function VerbPage1Tables() {
               )}
             </div>
 
-            <div className="flex items-center gap-2.5 rounded-2xl bg-white/70 px-3 py-2 ring-1 ring-slate-200/70 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => speakText(example)}
+            <button
+              type="button"
+              onClick={() => speakText(example)}
+              className="flex w-full items-center gap-2.5 rounded-2xl border border-white/90 bg-white/90 px-3 py-2 text-left shadow-xs ring-1 ring-slate-200/70 backdrop-blur-md transition hover:bg-white sm:gap-3"
+              title="Hear example"
+              aria-label="Hear example"
+            >
+              <span
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${theme.soft}`}
-                title="Hear example"
-                aria-label="Hear example"
               >
                 <Volume2 className="h-4 w-4" />
-              </button>
+              </span>
               <div className="min-w-0">
-                <p className="font-serif text-sm font-bold leading-snug text-slate-900 sm:text-lg">
+                <p className="font-serif text-sm font-bold leading-snug text-slate-900 sm:text-base">
                   “{example}”
                 </p>
                 <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
                   {exampleNative}
                 </p>
               </div>
-            </div>
+            </button>
           </div>
         </div>
 
-        {/* CONJUGATIONS (Clean 2-part flowing rows on mobile, aligned columns on sm+) */}
+        {/* CONJUGATIONS (Clear instruction + every word required to continue) */}
         <div
-          className={`flex flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white sm:rounded-3xl md:max-h-[340px] ${theme.panel}`}
+          className={`flex flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl md:max-h-[340px] ${theme.panel}`}
         >
           <div
-            className={`flex shrink-0 items-center justify-between px-3.5 py-2 sm:px-4 ${theme.head}`}
+            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 ${theme.head}`}
           >
-            <span className="text-[10px] font-black tracking-widest text-slate-500 uppercase sm:text-[11px]">
-              Listen, then say it
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px]">
+                {allRowsClicked
+                  ? "All words heard — ready to continue!"
+                  : "Click each word below to unlock Next"}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black transition ${
+                  allRowsClicked
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {allRowsClicked ? (
+                  <Check className="h-3 w-3 stroke-[3]" />
+                ) : (
+                  <Volume2 className="h-3 w-3" />
+                )}
+                <span>
+                  {allRowsClicked
+                    ? `${rows.length}/${rows.length} heard`
+                    : `${heardRowCount}/${rows.length} heard`}
+                </span>
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={() =>
                 speakText(
-                  (table.rows || [])
+                  rows
                     .map((r) => `${r.subject} ${r.conjugation}`)
                     .join(". "),
                 )
@@ -464,18 +559,36 @@ export function VerbPage1Tables() {
           </div>
 
           <div className="flex flex-1 flex-col divide-y divide-slate-100">
-            {(table.rows || []).map((row) => {
+            {rows.map((row) => {
               const score = rowScores[row.id];
               const phrase = joinPhrase(row.subject, row.conjugation);
               const passed = typeof score === "number" && score >= 80;
+              const isHeard = Boolean(
+                clickedRowIds[row.id] || typeof score === "number",
+              );
 
               return (
                 <div
                   key={row.id}
-                  className={`flex min-h-[54px] flex-1 items-center justify-between gap-2.5 px-3.5 py-2 transition sm:gap-5 sm:px-4 sm:py-0 ${
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    markRowClicked(row.id);
+                    void playRowAudio(row, phrase);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      markRowClicked(row.id);
+                      void playRowAudio(row, phrase);
+                    }
+                  }}
+                  className={`flex min-h-[58px] flex-1 cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 transition sm:gap-5 sm:px-4 sm:py-0 ${
                     highlightedRowId === row.id
                       ? theme.highlight
-                      : "hover:bg-slate-50/70"
+                      : isHeard
+                        ? "bg-emerald-50/25 hover:bg-emerald-50/45"
+                        : "hover:bg-slate-50/80"
                   }`}
                 >
                   {/* MOBILE: natural inline "Nous avons" + full translation below */}
@@ -513,18 +626,35 @@ export function VerbPage1Tables() {
                   <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                     <button
                       type="button"
-                      onClick={() => void playRowAudio(row, phrase)}
-                      className={`flex h-8 w-8 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${theme.soft}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        markRowClicked(row.id);
+                        void playRowAudio(row, phrase);
+                      }}
+                      className={`relative flex h-8 w-8 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${
+                        isHeard
+                          ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                          : `${theme.soft} ring-2 ring-amber-300/70`
+                      }`}
                       title={`Hear "${phrase}"`}
                       aria-label={`Hear ${phrase}`}
                     >
                       <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      {isHeard ? (
+                        <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+                          <Check className="h-2 w-2 stroke-[4]" />
+                        </span>
+                      ) : (
+                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white animate-pulse" />
+                      )}
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        openTryModal(row, table.verb, table.tense || "Présent")
-                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        markRowClicked(row.id);
+                        openTryModal(row, table.verb, table.tense || "Présent");
+                      }}
                       className={`inline-flex h-8 w-[60px] items-center justify-center gap-1 rounded-full border text-[11px] font-black transition sm:h-9 sm:w-[72px] sm:text-xs ${
                         passed
                           ? "border-emerald-300 bg-emerald-50 text-emerald-700"
@@ -545,32 +675,51 @@ export function VerbPage1Tables() {
         <TipCarousel tips={tips} theme={theme} />
       </Reveal>
 
-      {/* FOOTER */}
-      <div className="flex shrink-0 items-center justify-between gap-3">
-        {!isPartialTouch && effectiveViewIdx > 0 ? (
-          <button
-            type="button"
-            onClick={() => setViewIdx(effectiveViewIdx - 1)}
-            className="inline-flex items-center gap-1.5 text-xs font-black text-slate-500 hover:text-slate-800"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span className="capitalize">
-              {tabLabel(tables[effectiveViewIdx - 1])}
+      {/* FOOTER (Stacks cleanly on mobile with clear unlock callout) */}
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex items-center justify-between gap-2 sm:justify-start">
+          {!isPartialTouch && effectiveViewIdx > 0 && (
+            <button
+              type="button"
+              onClick={() => setViewIdx(effectiveViewIdx - 1)}
+              className="inline-flex items-center gap-1.5 text-xs font-black text-slate-500 hover:text-slate-800"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span className="capitalize">
+                {tabLabel(tables[effectiveViewIdx - 1])}
+              </span>
+            </button>
+          )}
+
+          {!allRowsClicked && (
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-black text-amber-800 ring-1 ring-amber-200/80 sm:text-xs">
+              <Volume2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>
+                Click {remainingCount} more word
+                {remainingCount === 1 ? "" : "s"} to continue
+              </span>
             </span>
-          </button>
-        ) : (
-          <span />
-        )}
+          )}
+        </div>
 
         <button
           type="button"
-          onClick={() =>
-            isPartialTouch || isLast
-              ? setActiveTab("PAGE_2")
-              : setViewIdx(effectiveViewIdx + 1)
-          }
-          className={`inline-flex items-center gap-2 rounded-2xl border-b-4 bg-gradient-to-b px-5 py-2.5 text-xs font-black whitespace-nowrap text-white shadow-sm transition hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:px-6 ${theme.cta}`}
+          disabled={!allRowsClicked}
+          onClick={() => {
+            if (!allRowsClicked) return;
+            if (isPartialTouch || isLast) {
+              setActiveTab("PAGE_2");
+            } else {
+              setViewIdx(effectiveViewIdx + 1);
+            }
+          }}
+          className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-5 py-2.5 text-xs font-black whitespace-nowrap shadow-sm transition sm:w-auto sm:px-6 ${
+            allRowsClicked
+              ? `bg-gradient-to-b text-white hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${theme.cta}`
+              : "cursor-not-allowed border-slate-300 bg-slate-200 text-slate-400 shadow-none"
+          }`}
         >
+          {!allRowsClicked && <Lock className="h-3.5 w-3.5" />}
           <span>
             {isPartialTouch || isLast ? (
               "Next: Drills"

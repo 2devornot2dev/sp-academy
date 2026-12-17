@@ -19,6 +19,7 @@ import {
   Trash2,
   Loader2,
   Trophy,
+  Printer,
 } from "lucide-react";
 import { toast } from "sonner";
 import { playSfx } from "@/lib/sfx";
@@ -50,6 +51,8 @@ export function SheetAiWhiteboard() {
     sheet,
     tables,
     questions,
+    isFromHub,
+    isAiSessionLive,
     activeReviewStep,
     reviewSteps,
     currentReviewStepIdx,
@@ -59,7 +62,6 @@ export function SheetAiWhiteboard() {
     setIsStepSolved,
     isAiReviewFinished,
     isAiTimeExhausted,
-    whiteboardCoachCard,
     highlightedRowId,
     playRowAudio,
     speakText,
@@ -68,12 +70,12 @@ export function SheetAiWhiteboard() {
     openFilePicker,
     removeUploadedFile,
     isSubmitting,
-    isCompleted,
     submitPhotoAndGrade,
   } = useSheet();
 
   const { spriteName } = useSprite();
   const coachName = spriteName || "Vox";
+  const returnHref = isFromHub ? "/learning-hub" : "/sheets";
 
   const isDoneWithAiHelper = isAiReviewFinished || isAiTimeExhausted;
   const [inspectBoardAfterDone, setInspectBoardAfterDone] = useState(false);
@@ -122,7 +124,7 @@ export function SheetAiWhiteboard() {
   };
 
   // ==========================================================================
-  // GLOBAL COMPLETION & PAPER PHOTO HANDOFF STAGE (Shown when AI session finishes)
+  // GLOBAL COMPLETION & OPTIONAL PAPER PHOTO HANDOFF STAGE
   // ==========================================================================
   if (isDoneWithAiHelper && !inspectBoardAfterDone) {
     const verb1 = tables[0]?.verb || sheet.targets?.[0] || "Verb 1";
@@ -208,7 +210,7 @@ export function SheetAiWhiteboard() {
           </div>
         </Reveal>
 
-        {/* Center Main Stage: Final Step — Handwritten Paper Photo Upload */}
+        {/* Center Main Stage: Optional Handwritten Paper Photo Upload + Print */}
         <Reveal
           y={16}
           delay={0.12}
@@ -219,18 +221,17 @@ export function SheetAiWhiteboard() {
           </div>
 
           <span className="mt-3 rounded-full bg-emerald-100 px-3 py-0.5 text-[10px] font-black tracking-wider text-emerald-800 uppercase">
-            Final Step to Verify Sheet
+            Optional Bonus • Handwriting Check
           </span>
 
           <h3 className="mt-1.5 text-lg font-black text-slate-900 sm:text-xl">
             Upload Your Handwritten Paper Worksheet
           </h3>
           <p className="mt-1 max-w-md text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
-            Write out your{" "}
+            Print this sheet or write out your{" "}
             <strong className="text-blue-600">{verb1}</strong> and{" "}
             <strong className="text-purple-600">{verb2}</strong> answers on
-            paper (or in a notebook) and snap a quick photo for instant AI
-            Vision verification.
+            paper, then snap a photo—or upload it later anytime.
           </p>
 
           {uploadedFiles.length > 0 && (
@@ -257,11 +258,20 @@ export function SheetAiWhiteboard() {
             </div>
           )}
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-5 py-3 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 sm:text-sm"
+            >
+              <Printer className="h-4 w-4 text-blue-600" />
+              <span>Print Worksheet</span>
+            </button>
+
             <button
               type="button"
               onClick={openFilePicker}
-              className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-5 py-3 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 sm:text-sm"
+              className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-300 border-b-emerald-500 bg-emerald-50 px-5 py-3 text-xs font-black text-emerald-900 shadow-2xs transition hover:bg-emerald-100 sm:text-sm"
             >
               <Upload className="h-4 w-4 text-emerald-600" />
               <span>
@@ -271,7 +281,7 @@ export function SheetAiWhiteboard() {
               </span>
             </button>
 
-            {uploadedFiles.length > 0 && (
+            {uploadedFiles.length > 0 ? (
               <button
                 type="button"
                 disabled={isSubmitting}
@@ -290,6 +300,17 @@ export function SheetAiWhiteboard() {
                   </>
                 )}
               </button>
+            ) : (
+              <Link
+                href={returnHref}
+                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
+              >
+                <span>
+                  Upload Later ·{" "}
+                  {isFromHub ? "Return to Hub" : "All Spoon Sheets"}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             )}
           </div>
         </Reveal>
@@ -310,11 +331,13 @@ export function SheetAiWhiteboard() {
           </button>
 
           <Link
-            href="/sheets"
-            className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-2.5 text-xs font-black text-white shadow-sm transition hover:brightness-105 sm:text-sm"
+            href={returnHref}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50"
           >
-            <span>Back to All Spoon Sheets</span>
-            <ArrowRight className="h-4 w-4" />
+            <span>
+              {isFromHub ? "Return to Learning Hub" : "Back to All Spoon Sheets"}
+            </span>
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </Reveal>
       </div>
@@ -322,11 +345,11 @@ export function SheetAiWhiteboard() {
   }
 
   // ==========================================================================
-  // LIVE INTERACTIVE WHITEBOARD STAGE (Compact, Zero Horizontal Lines, Zero Scrollbar!)
+  // LIVE INTERACTIVE WHITEBOARD STAGE
   // ==========================================================================
   return (
     <div className="flex h-full flex-col justify-between gap-3.5 p-4 sm:p-5">
-      {/* 1. SINGLE-ROW WHITEBOARD HEADER (No border-b, Step pills stay inline) */}
+      {/* 1. SINGLE-ROW WHITEBOARD HEADER */}
       <Reveal
         y={10}
         duration={0.3}
@@ -402,7 +425,7 @@ export function SheetAiWhiteboard() {
         )}
       </Reveal>
 
-      {/* 2. MAIN WHITEBOARD STAGE (No inner horizontal line, fits cleanly) */}
+      {/* 2. MAIN WHITEBOARD STAGE */}
       {displayedStep && masked ? (
         <Reveal
           key={displayedStep.id}
@@ -495,7 +518,7 @@ export function SheetAiWhiteboard() {
             </p>
           </div>
 
-          {/* Bottom Controls Row (No horizontal line above) */}
+          {/* Bottom Controls Row */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs">
               <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
@@ -506,7 +529,13 @@ export function SheetAiWhiteboard() {
               </span>
             </div>
 
-            {displayedStep.stepType === "MISTAKE_ENDING" ? (
+            {/* When Vox is live, use the single synced speaking-locked dock on the right */}
+            {isAiSessionLive ? (
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/90 px-3 py-1.5 text-[11px] font-black text-slate-500 ring-1 ring-slate-200/80">
+                <span>Answer in {coachName}&apos;s dock</span>
+                <ArrowRight className="h-3.5 w-3.5 text-blue-600" />
+              </span>
+            ) : displayedStep.stepType === "MISTAKE_ENDING" ? (
               <button
                 type="button"
                 onClick={() => void acknowledgeAndAdvanceStep()}
@@ -560,7 +589,7 @@ export function SheetAiWhiteboard() {
         </Reveal>
       )}
 
-      {/* 3. FULL VERB CONJUGATION LADDERS (Compact rows so zero scrollbar appears) */}
+      {/* 3. FULL VERB CONJUGATION LADDERS */}
       <div className="shrink-0 space-y-2">
         <h3 className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-wider text-slate-400 uppercase">
           <BookOpen className="h-3.5 w-3.5 text-blue-600" />

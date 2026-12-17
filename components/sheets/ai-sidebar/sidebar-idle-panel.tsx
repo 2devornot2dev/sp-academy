@@ -2,6 +2,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   Camera,
@@ -33,6 +34,7 @@ export function SidebarIdlePanel({
     setActiveTab,
     questions,
     answeredCount,
+    isFromHub,
     isTouch1Only,
     isTouch2Only,
     isCurrentTouchAlreadyDone,
@@ -72,6 +74,7 @@ export function SidebarIdlePanel({
 
   const primaryVerb = sheet.targets?.[0] || "this verb";
   const secondaryVerb = sheet.targets?.[1] || null;
+  const returnHref = isFromHub ? "/learning-hub" : "/sheets";
 
   return (
     <div className="flex flex-col justify-between gap-4 p-4 sm:p-5 md:h-full">
@@ -121,7 +124,7 @@ export function SidebarIdlePanel({
             <p>
               {isTouch1Only ? (
                 <>
-                  1. Study the <strong>Singular</strong> forms on{" "}
+                  1. Tap each <strong>Singular</strong> word on{" "}
                   <strong>Page 1</strong>.<br />
                   2. Fill in the{" "}
                   <strong>{partTotal} Singular blanks</strong> on{" "}
@@ -132,13 +135,13 @@ export function SidebarIdlePanel({
                 </>
               ) : (
                 <>
-                  1. Study the <strong>Plural</strong> forms on{" "}
+                  1. Tap each <strong>Plural</strong> word on{" "}
                   <strong>Page 1</strong>.<br />
                   2. Fill in the{" "}
                   <strong>{partTotal} Plural blanks</strong> on{" "}
                   <strong>Page 2</strong>.<br />
-                  3. Save to unlock <strong>Spoon 3</strong>—then we&apos;ll do
-                  our live AI Whiteboard review &amp; paper photo on{" "}
+                  3. Save to return to the Learning Hub—then we&apos;ll do our
+                  live AI Whiteboard review &amp; optional paper photo on{" "}
                   <strong>Part 3</strong>!
                 </>
               )}
@@ -185,8 +188,8 @@ export function SidebarIdlePanel({
                 AI Review Complete! 🎉
               </h4>
               <p className="mt-1 text-xs font-semibold leading-relaxed text-emerald-800">
-                Upload your handwritten paper photo to verify and finish this
-                worksheet!
+                Upload a photo of your handwritten sheet for bonus verification,
+                or head straight back to the hub!
               </p>
             </div>
           </Reveal>
@@ -234,11 +237,12 @@ export function SidebarIdlePanel({
               </span>
             </div>
             <p>
-              1. Study the tables on <strong>Page 1</strong>.<br />
+              1. Tap each word in the tables on <strong>Page 1</strong>.<br />
               2. Fill in all {questions.length} blanks in the{" "}
               <strong>Page 2 Spotlight</strong> to unlock your live review
               with <strong>{coachName}</strong>.<br />
-              3. Upload your handwritten paper photo to complete the sheet!
+              3. Optional: upload a handwritten paper photo for bonus
+              verification!
             </p>
           </Reveal>
         )}
@@ -344,12 +348,22 @@ export function SidebarIdlePanel({
           )
         ) : isDoneWithAiHelper ? (
           <div className="space-y-2">
+            <Link
+              href={returnHref}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:brightness-105"
+            >
+              <span>
+                {isFromHub ? "Return to Learning Hub" : "Back to Spoon Sheets"}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+
             {spriteEnergy > 0 ? (
               <button
                 type="button"
                 disabled={isRecharging}
                 onClick={() => void rechargeWithEnergy()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 py-3 text-xs font-black text-slate-950 shadow-sm transition hover:brightness-105 disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm transition hover:brightness-105 disabled:opacity-50"
               >
                 {isRecharging ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -417,7 +431,7 @@ export function SidebarIdlePanel({
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-black text-emerald-800 transition hover:bg-emerald-100"
               >
                 <Camera className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Upload Paper Photo to Complete Sheet</span>
+                <span>Upload Paper Photo (Optional)</span>
               </button>
             )}
           </div>
