@@ -102,13 +102,15 @@ export function BookWrapper({
 
   const {
     isMobileLandscape,
+    isLandscape,
     isNativeFullscreen,
+    supportsNativeFullscreen,
     isImmersiveCinema,
     showHudInCinema,
     setShowHudInCinema,
     requestTrueBrowserFullscreen,
+    enterImmersiveMode,
     exitImmersiveMode,
-    toggleCinemaFullscreen,
     prepareExitToLibrary,
     prepareJumpToNextBook,
   } = useBookImmersive();
@@ -717,7 +719,7 @@ export function BookWrapper({
 
   const handleNextPage = () => {
     if (currentPage >= outroPage) return;
-    if (isImmersiveCinema && !isNativeFullscreen) {
+    if (isImmersiveCinema && supportsNativeFullscreen && !isNativeFullscreen) {
       void requestTrueBrowserFullscreen();
     }
 
@@ -804,7 +806,7 @@ export function BookWrapper({
   };
 
   // =========================================================================
-  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER (LANDSCAPE ONLY)
+  // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
   // =========================================================================
   if (isImmersiveCinema) {
     return (
@@ -816,7 +818,10 @@ export function BookWrapper({
           {currentPage === 0 ? (
             <BookCoverStage
               isCinema
+              isLandscape={isLandscape}
               isMobileLandscape={isMobileLandscape}
+              isNativeFullscreen={isNativeFullscreen}
+              supportsNativeFullscreen={supportsNativeFullscreen}
               title={currentTranslation?.title}
               synopsis={currentTranslation?.synopsis}
               levelBand={book.levelBand}
@@ -829,7 +834,10 @@ export function BookWrapper({
               setReadingMode={setReadingMode}
               onStartBook={handleNextPage}
               onExitBook={handleExitBook}
-              onToggleCinemaFullscreen={toggleCinemaFullscreen}
+              onExitImmersive={() => void exitImmersiveMode()}
+              onRequestNativeFullscreen={() =>
+                void requestTrueBrowserFullscreen()
+              }
             />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
             <BookCinemaPageStage
@@ -861,7 +869,11 @@ export function BookWrapper({
               isAudioMuted={isAudioMuted}
               onToggleMute={() => setIsAudioMuted((p) => !p)}
               isNativeFullscreen={isNativeFullscreen}
-              onToggleCinemaFullscreen={toggleCinemaFullscreen}
+              supportsNativeFullscreen={supportsNativeFullscreen}
+              onRequestNativeFullscreen={() =>
+                void requestTrueBrowserFullscreen()
+              }
+              onExitImmersive={() => void exitImmersiveMode()}
               readingMode={readingMode}
               recordingTarget={recordingTarget}
               pronStatus={pronStatus}
@@ -897,7 +909,7 @@ export function BookWrapper({
                 setCurrentPage(1);
                 setCompletedCheckpoints(new Set());
               }}
-              onExitImmersive={exitImmersiveMode}
+              onExitImmersive={() => void exitImmersiveMode()}
               onBackToBookshelf={handleExitBook}
               onSelectBook={handleJumpToBookInImmersive}
             />
@@ -1059,9 +1071,9 @@ export function BookWrapper({
 
           <button
             type="button"
-            onClick={toggleCinemaFullscreen}
+            onClick={() => void enterImmersiveMode()}
             className="rounded-xl bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 sm:p-2"
-            title="Immersive Landscape Fullscreen"
+            title="Enter Cinema Mode"
           >
             <Maximize2 className="h-4 w-4 text-slate-700" />
           </button>
@@ -1085,7 +1097,7 @@ export function BookWrapper({
               setReadingMode={setReadingMode}
               onStartBook={handleNextPage}
               onExitBook={handleExitBook}
-              onToggleCinemaFullscreen={toggleCinemaFullscreen}
+              onEnterImmersive={() => void enterImmersiveMode()}
             />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
             <motion.div

@@ -54,7 +54,9 @@ interface BookCinemaStageProps {
   isAudioMuted: boolean;
   onToggleMute: () => void;
   isNativeFullscreen: boolean;
-  onToggleCinemaFullscreen: () => void;
+  supportsNativeFullscreen: boolean;
+  onRequestNativeFullscreen: () => void;
+  onExitImmersive: () => void;
   readingMode: ReadingMode;
   recordingTarget: "page" | "checkpoint" | null;
   pronStatus: string;
@@ -106,7 +108,9 @@ export function BookCinemaPageStage({
   isAudioMuted,
   onToggleMute,
   isNativeFullscreen,
-  onToggleCinemaFullscreen,
+  supportsNativeFullscreen,
+  onRequestNativeFullscreen,
+  onExitImmersive,
   readingMode,
   recordingTarget,
   pronStatus,
@@ -162,7 +166,7 @@ export function BookCinemaPageStage({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
       </div>
 
-      {/* FLOATING TOP CINEMA HUD (Includes SFX Pill so bottom subtitle bar gets full width!) */}
+      {/* FLOATING TOP CINEMA HUD */}
       <div
         className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 py-2 transition-all duration-250 sm:px-5 sm:py-2.5 ${
           showHudInCinema
@@ -233,7 +237,7 @@ export function BookCinemaPageStage({
               }`}
             >
               <BookOpenCheck className="h-3.5 w-3.5" />
-              <span>Words</span>
+              <span className="hidden sm:inline">Words</span>
             </button>
           )}
 
@@ -286,28 +290,25 @@ export function BookCinemaPageStage({
             )}
           </button>
 
+          {supportsNativeFullscreen && !isNativeFullscreen && (
+            <button
+              type="button"
+              onClick={onRequestNativeFullscreen}
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/60 bg-emerald-500/80 p-1.5 text-[11px] font-black text-white backdrop-blur-md hover:bg-emerald-500 sm:px-2.5"
+              title="Enter True Fullscreen (Hide Browser Bar)"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Fullscreen</span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={onToggleCinemaFullscreen}
-            className={`inline-flex items-center gap-1 rounded-xl border p-1.5 text-white backdrop-blur-md ${
-              !isNativeFullscreen
-                ? "border-emerald-400/60 bg-emerald-500/80 px-2.5 text-[11px] font-black"
-                : "border-white/20 bg-black/55 hover:bg-black/80"
-            }`}
-            title={
-              !isNativeFullscreen
-                ? "Enter True Fullscreen (Hide Browser Bar)"
-                : "Exit Immersive Mode"
-            }
+            onClick={onExitImmersive}
+            className="rounded-xl border border-white/20 bg-black/55 p-1.5 text-white backdrop-blur-md hover:bg-black/80"
+            title="Exit Immersive Mode"
           >
-            {!isNativeFullscreen ? (
-              <>
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span>Fullscreen</span>
-              </>
-            ) : (
-              <Minimize2 className="h-3.5 w-3.5" />
-            )}
+            <Minimize2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
@@ -414,7 +415,7 @@ export function BookCinemaPageStage({
           </button>
         </div>
 
-        {/* Wide Subtitle Strip with Full Native Text & Synced Sentence-Pair Highlighting */}
+        {/* Wide Subtitle Strip */}
         <div className="min-w-0 flex-1 rounded-xl bg-black/60 px-3 py-1.5 text-left backdrop-blur-[2px]">
           {readingMode === "read" &&
             !hasReadCurrentPageAloud &&

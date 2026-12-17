@@ -7,16 +7,21 @@ import {
   ArrowLeft,
   ChevronRight,
   Headphones,
+  Maximize2,
   Mic,
   Minimize2,
   Play,
   RotateCcw,
+  Smartphone,
 } from "lucide-react";
 import type { ReadingMode } from "./book-types";
 
 interface BookCoverStageProps {
   isCinema?: boolean;
+  isLandscape?: boolean;
   isMobileLandscape?: boolean;
+  isNativeFullscreen?: boolean;
+  supportsNativeFullscreen?: boolean;
   title?: string;
   synopsis?: string;
   levelBand: string;
@@ -29,11 +34,16 @@ interface BookCoverStageProps {
   setReadingMode: (mode: ReadingMode) => void;
   onStartBook: () => void;
   onExitBook: () => void;
-  onToggleCinemaFullscreen?: () => void;
+  onEnterImmersive?: () => void;
+  onExitImmersive?: () => void;
+  onRequestNativeFullscreen?: () => void;
 }
 
 export function BookCoverStage({
   isCinema = false,
+  isLandscape = true,
+  isNativeFullscreen = false,
+  supportsNativeFullscreen = false,
   title,
   synopsis,
   levelBand,
@@ -46,9 +56,13 @@ export function BookCoverStage({
   setReadingMode,
   onStartBook,
   onExitBook,
-  onToggleCinemaFullscreen,
+  onEnterImmersive,
+  onExitImmersive,
+  onRequestNativeFullscreen,
 }: BookCoverStageProps) {
   if (isCinema) {
+    const isPortraitCinema = !isLandscape;
+
     return (
       <motion.div
         key="cinema-intro"
@@ -84,7 +98,7 @@ export function BookCoverStage({
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/65 to-black/30" />
         </div>
 
-        <div className="absolute inset-x-4 top-3 z-20 flex items-center justify-between">
+        <div className="absolute inset-x-4 top-3 z-20 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onExitBook}
@@ -94,19 +108,41 @@ export function BookCoverStage({
             <span>Bookshelf</span>
           </button>
 
-          {onToggleCinemaFullscreen && (
-            <button
-              type="button"
-              onClick={onToggleCinemaFullscreen}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
-            >
-              <Minimize2 className="h-3.5 w-3.5" />
-              <span>Exit Immersive</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5">
+            {isPortraitCinema && (
+              <span className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-black/45 px-2.5 py-1.5 text-[10px] font-bold text-white/80 backdrop-blur-md">
+                <Smartphone className="h-3 w-3 rotate-90 text-sky-300" />
+                <span>Rotate for widescreen</span>
+              </span>
+            )}
+
+            {supportsNativeFullscreen &&
+              !isNativeFullscreen &&
+              onRequestNativeFullscreen && (
+                <button
+                  type="button"
+                  onClick={onRequestNativeFullscreen}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/80 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-emerald-500"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Fullscreen</span>
+                </button>
+              )}
+
+            {onExitImmersive && (
+              <button
+                type="button"
+                onClick={onExitImmersive}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
+              >
+                <Minimize2 className="h-3.5 w-3.5" />
+                <span>Exit</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="relative z-10 flex w-full items-end justify-between gap-4 px-5 pt-12 pb-4 sm:px-8 sm:pb-6">
+        <div className="relative z-10 flex w-full flex-col justify-between gap-4 px-5 pt-14 pb-6 sm:flex-row sm:items-end sm:px-8">
           <div className="min-w-0 max-w-lg">
             <div className="mb-1.5 flex items-center gap-1.5">
               <span className="rounded-md bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
@@ -116,7 +152,7 @@ export function BookCoverStage({
                 {genre}
               </span>
             </div>
-            <h1 className="truncate text-xl font-black tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-black tracking-tight sm:truncate sm:text-3xl">
               {title}
             </h1>
             <p className="mt-1 line-clamp-2 text-xs font-medium text-white/85 sm:text-sm">
@@ -124,12 +160,12 @@ export function BookCoverStage({
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-col items-end gap-2">
-            <div className="flex items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
+          <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+            <div className="flex w-fit items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setReadingMode("read")}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-black transition ${
                   readingMode === "read"
                     ? "bg-emerald-400 text-slate-950"
                     : "text-white/75"
@@ -141,7 +177,7 @@ export function BookCoverStage({
               <button
                 type="button"
                 onClick={() => setReadingMode("listen")}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
+                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-black transition ${
                   readingMode === "listen"
                     ? "bg-sky-400 text-slate-950"
                     : "text-white/75"
@@ -155,7 +191,7 @@ export function BookCoverStage({
             <button
               type="button"
               onClick={onStartBook}
-              className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-2.5 text-xs font-black text-white shadow-xl sm:text-sm"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3 text-xs font-black text-white shadow-xl sm:w-auto sm:py-2.5 sm:text-sm"
             >
               {readingMode === "read" ? (
                 <Mic className="h-4 w-4" />
@@ -205,6 +241,18 @@ export function BookCoverStage({
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-black/30 to-transparent sm:from-black/95 sm:via-black/45" />
+
+          {/* Clear 1-Tap Cinema Mode Pill directly on the Cover */}
+          {onEnterImmersive && (
+            <button
+              type="button"
+              onClick={onEnterImmersive}
+              className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-slate-950/65 px-3 py-1.5 text-[11px] font-black text-white shadow-lg backdrop-blur-md transition hover:bg-slate-950/85 sm:top-5 sm:right-5 sm:px-3.5 sm:text-xs"
+            >
+              <Maximize2 className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Cinema Mode</span>
+            </button>
+          )}
         </div>
 
         <div className="relative -mt-6 flex flex-col items-start justify-end px-4 pt-2 pb-5 text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0 sm:p-10">

@@ -5,19 +5,38 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { playSfx } from "@/lib/sfx";
 import { useIsMobileLandscape } from "./book-types";
 
-const IMMERSIVE_STORAGE_KEY = "spoon_books_immersive";
+const IMMERSIVE_NEXT_BOOK_KEY = "spoon_books_keep_immersive";
 
 export function useBookImmersive() {
   const isMobileLandscape = useIsMobileLandscape();
   const [isLandscape, setIsLandscape] = useState<boolean>(false);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
+  const [supportsNativeFullscreen, setSupportsNativeFullscreen] =
+    useState<boolean>(false);
   const [manualCinemaMode, setManualCinemaMode] = useState<boolean>(false);
+  const [dismissedAutoLandscape, setDismissedAutoLandscape] =
+    useState<boolean>(false);
   const [showHudInCinema, setShowHudInCinema] = useState<boolean>(true);
   const navigatingKeepImmersiveRef = useRef<boolean>(false);
 
   useEffect(() => {
+    const rootEl = document.documentElement as any;
+    setSupportsNativeFullscreen(
+      Boolean(
+        document.fullscreenEnabled ||
+          (document as any).webkitFullscreenEnabled ||
+          rootEl?.requestFullscreen ||
+          rootEl?.webkitRequestFullscreen,
+      ),
+    );
+
     const checkLandscape = () => {
-      setIsLandscape(window.innerWidth > window.innerHeight);
+      const nextLandscape = window.innerWidth > window.innerHeight;
+      setIsLandscape(nextLandscape);
+      // Reset dismiss flag when rotating back to portrait so rotating sideways again re-enters cinema
+      if (!nextLandscape) {
+        setDismissedAutoLandscape(false);
+      }
     };
 
     const syncFs = () => {
@@ -28,21 +47,19 @@ export function useBookImmersive() {
       setIsNativeFullscreen(fsActive);
       if (fsActive) {
         setManualCinemaMode(true);
+        setDismissedAutoLandscape(false);
       } else if (!navigatingKeepImmersiveRef.current) {
-        try {
-          if (window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) !== "1") {
-            setManualCinemaMode(false);
-          }
-        } catch {
-          setManualCinemaMode(false);
-        }
+        setManualCinemaMode(false);
       }
     };
 
     checkLandscape();
     syncFs();
+
+    // Only auto-resume Cinema Mode if user clicked "Play Next Story" from inside Cinema Mode
     try {
-      if (window.localStorage.getItem(IMMERSIVE_STORAGE_KEY) === "1") {
+      if (window.sessionStorage.getItem(IMMERSIVE_NEXT_BOOK_KEY) === "1") {
+        window.sessionStorage.removeItem(IMMERSIVE_NEXT_BOOK_KEY);
         setManualCinemaMode(true);
       }
     } catch {}
@@ -59,10 +76,12 @@ export function useBookImmersive() {
     };
   }, []);
 
-  // Immersive layout ONLY renders when in native fullscreen OR when viewport is in landscape
+  // Cinema renders when: native fullscreen, manually toggled (works on iPhone portrait too!),
+  // OR mobile rotated to landscape (unless explicitly exited)
   const isImmersiveCinema =
     isNativeFullscreen ||
-    (isLandscape && (isMobileLandscape || manualCinemaMode));
+    manualCinemaMode ||
+    (isMobileLandscape && !dismissedAutoLandscape);
 
   useEffect(() => {
     if (!isImmersiveCinema) return;
@@ -90,25 +109,52 @@ export function useBookImmersive() {
         await (screen.orientation as any).lock("landscape").catch(() => {});
       }
     } catch {
-      // Fallback if browser blocks
+      // iOS Safari / blocked fullscreen: CSS full-viewport cinema mode still works cleanly
     }
   }, []);
 
   const enterImmersiveMode = useCallback(async () => {
     playSfx("tap");
+    setDismissedAutoLandscape(false);
     setManualCinemaMode(true);
     setShowHudInCinema(true);
-    try {
-      window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
-    } catch {}
     await requestTrueBrowserFullscreen();
   }, [requestTrueBrowserFullscreen]);
 
   const exitImmersiveMode = useCallback(async () => {
     playSfx("tap");
     setManualCinemaMode(false);
+    if (isMobileLandscape) {
+      setDismissedAutoLandscape(true);
+    }
     try {
-      window.localStorage.removeItem(IMMERSIVE_STORAGE_KEY);
+      window.sessionStorage.removeItem(IMMERSIVE_NEXT_BOOK_KEY);
+    } catch {}
+    try {
+      if ((screen.orientation as any)?.unlock) {
+        (screen.orientation as any).unlock();
+      }
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if ((document as any).webkitFullscreenElement) {
+        await (document as any).webkitExitFullscreen?.();
+      }
+    } catch {}
+  }, [isMobileLandscape]);
+
+  const toggleCinemaFullscreen = useCallback(async () => {
+    if (isImmersiveCinema) {
+      await exitImmersiveMode();
+    } else {
+      await enterImmersiveMode();
+    }
+  }, [isImmersiveCinema, enterImmersiveMode, exitImmersiveMode]);
+
+  /** Unlocks orientation & exits fullscreen cleanly when returning to Bookshelf. */
+  const prepareExitToLibrary = useCallback(async () => {
+    setManualCinemaMode(false);
+    try {
+      window.sessionStorage.removeItem(IMMERSIVE_NEXT_BOOK_KEY);
     } catch {}
     try {
       if ((screen.orientation as any)?.unlock) {
@@ -122,39 +168,11 @@ export function useBookImmersive() {
     } catch {}
   }, []);
 
-  const toggleCinemaFullscreen = useCallback(async () => {
-    if (!isNativeFullscreen) {
-      await enterImmersiveMode();
-    } else {
-      await exitImmersiveMode();
-    }
-  }, [isNativeFullscreen, enterImmersiveMode, exitImmersiveMode]);
-
-  /** Unlocks orientation & exits native fullscreen before going to /books, while keeping immersive memory. */
-  const prepareExitToLibrary = useCallback(async () => {
-    if (isImmersiveCinema) {
-      navigatingKeepImmersiveRef.current = true;
-      try {
-        window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
-      } catch {}
-    }
-    try {
-      if ((screen.orientation as any)?.unlock) {
-        (screen.orientation as any).unlock();
-      }
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else if ((document as any).webkitFullscreenElement) {
-        await (document as any).webkitExitFullscreen?.();
-      }
-    } catch {}
-  }, [isImmersiveCinema]);
-
-  /** Keeps immersive memory & fullscreen active when jumping directly to the next book. */
+  /** Keeps immersive cinema active when jumping straight to the next story from the Outro rail. */
   const prepareJumpToNextBook = useCallback(() => {
     navigatingKeepImmersiveRef.current = true;
     try {
-      window.localStorage.setItem(IMMERSIVE_STORAGE_KEY, "1");
+      window.sessionStorage.setItem(IMMERSIVE_NEXT_BOOK_KEY, "1");
     } catch {}
     void requestTrueBrowserFullscreen();
   }, [requestTrueBrowserFullscreen]);
@@ -163,6 +181,7 @@ export function useBookImmersive() {
     isMobileLandscape,
     isLandscape,
     isNativeFullscreen,
+    supportsNativeFullscreen,
     isImmersiveCinema,
     showHudInCinema,
     setShowHudInCinema,
