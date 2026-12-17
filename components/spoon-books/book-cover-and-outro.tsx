@@ -56,7 +56,6 @@ export function BookCoverStage({
   setReadingMode,
   onStartBook,
   onExitBook,
-  onEnterImmersive,
   onExitImmersive,
   onRequestNativeFullscreen,
 }: BookCoverStageProps) {
@@ -215,8 +214,9 @@ export function BookCoverStage({
       exit={{ opacity: 0, scale: 0.98 }}
       className="relative w-full overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-900 bg-slate-950 shadow-2xl sm:rounded-[2.25rem]"
     >
-      <div className="relative w-full bg-slate-950 sm:aspect-[16/9] sm:min-h-[440px]">
-        <div className="relative aspect-[16/10] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto">
+      <div className="relative flex w-full flex-col bg-slate-950 sm:block sm:aspect-[16/9] sm:min-h-[440px]">
+        {/* CLEAN UNOBSTRUCTED 5s VIDEO CLIP ON MOBILE (No badges or buttons over the video!) */}
+        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-900 sm:absolute sm:inset-0 sm:aspect-auto">
           {introVideoUrl ? (
             <video
               src={introVideoUrl}
@@ -240,63 +240,76 @@ export function BookCoverStage({
               className="h-full w-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-black/30 to-transparent sm:from-black/95 sm:via-black/45" />
-
-          {/* Clear 1-Tap Cinema Mode Pill directly on the Cover */}
-          {onEnterImmersive && (
-            <button
-              type="button"
-              onClick={onEnterImmersive}
-              className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-slate-950/65 px-3 py-1.5 text-[11px] font-black text-white shadow-lg backdrop-blur-md transition hover:bg-slate-950/85 sm:top-5 sm:right-5 sm:px-3.5 sm:text-xs"
-            >
-              <Maximize2 className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Cinema Mode</span>
-            </button>
-          )}
+          {/* Subtle edge blend on mobile; full readable scrim on desktop overlay */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-950 to-transparent sm:inset-0 sm:h-auto sm:from-black/95 sm:via-black/45 sm:to-transparent" />
         </div>
 
-        <div className="relative -mt-6 flex flex-col items-start justify-end px-4 pt-2 pb-5 text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:mt-0 sm:p-10">
-          <div className="mb-2.5 flex items-center gap-2">
-            <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-slate-950 uppercase sm:px-3 sm:py-1 sm:text-[11px]">
-              {levelBand}
-            </span>
-            <span className="rounded-lg bg-white/20 px-2.5 py-0.5 text-[10px] font-bold text-white capitalize backdrop-blur-md sm:px-3 sm:py-1 sm:text-[11px]">
-              {genre}
-            </span>
+        {/* STORY INFO & CONTROLS (Cleanly below video on mobile, overlaid on sm+) */}
+        <div className="relative flex flex-col items-start justify-end px-4 pt-3 pb-4 text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:p-10">
+          {/* Row 1: Level + Genre + Character on one tidy line */}
+          <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-slate-950 uppercase sm:px-3 sm:py-1 sm:text-[11px]">
+                {levelBand}
+              </span>
+              <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-white/90 capitalize backdrop-blur-md sm:px-3 sm:py-1 sm:text-[11px]">
+                {genre}
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-0.5 pr-2.5 pl-1 backdrop-blur-md sm:hidden">
+              <img
+                src={characterAvatarUrl}
+                alt={characterName}
+                className="h-5 w-5 rounded-full object-cover ring-1 ring-emerald-400"
+              />
+              <span className="text-[11px] font-extrabold text-white/95">
+                {characterName}
+              </span>
+            </div>
           </div>
 
-          <h1 className="text-2xl leading-tight font-black tracking-tight drop-shadow-md sm:text-5xl">
+          <h1 className="text-xl leading-tight font-black tracking-tight drop-shadow-md sm:text-5xl">
             {title}
           </h1>
-          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed font-medium text-white/85 sm:mt-2 sm:text-base sm:text-white/90">
+          <p className="mt-1 line-clamp-2 max-w-2xl text-xs leading-relaxed font-medium text-slate-300 sm:mt-2 sm:line-clamp-none sm:text-base sm:text-white/90">
             {synopsis}
           </p>
 
-          <div className="mt-4 grid w-full max-w-xl grid-cols-1 gap-2 sm:mt-5 sm:grid-cols-2 sm:gap-2.5">
+          {/* Compact 2-Col Mode Picker on BOTH mobile & desktop */}
+          <div className="mt-3.5 grid w-full max-w-xl grid-cols-2 gap-2 sm:mt-5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setReadingMode("read")}
-              className={`flex items-center gap-3 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:p-3 ${
+              className={`flex flex-col gap-1.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:flex-row sm:items-center sm:gap-3 sm:p-3 ${
                 readingMode === "read"
                   ? "border-emerald-400 bg-emerald-950/85 text-white shadow-lg"
-                  : "border-white/20 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
+                  : "border-white/15 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
               }`}
             >
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
-                  readingMode === "read"
-                    ? "bg-emerald-400 text-slate-950"
-                    : "bg-white/15 text-white"
-                }`}
-              >
-                <Mic className="h-4 w-4 sm:h-5 sm:w-5" />
+              <div className="flex items-center gap-2 sm:contents">
+                <div
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${
+                    readingMode === "read"
+                      ? "bg-emerald-400 text-slate-950"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+                </div>
+                <p className="text-[11px] font-black tracking-wide uppercase sm:hidden">
+                  Read Along
+                </p>
               </div>
-              <div>
-                <p className="text-xs font-black tracking-wide uppercase">
+              <div className="min-w-0">
+                <p className="hidden text-xs font-black tracking-wide uppercase sm:block">
                   Read Along (You Speak)
                 </p>
-                <p className="text-[11px] text-white/75">
-                  Read each page out loud with live word highlights
+                <p className="text-[10px] leading-snug text-white/75 sm:text-[11px]">
+                  <span className="sm:hidden">You speak • live scores</span>
+                  <span className="hidden sm:inline">
+                    Read each page out loud with live word highlights
+                  </span>
                 </p>
               </div>
             </button>
@@ -304,38 +317,47 @@ export function BookCoverStage({
             <button
               type="button"
               onClick={() => setReadingMode("listen")}
-              className={`flex items-center gap-3 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:p-3 ${
+              className={`flex flex-col gap-1.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:flex-row sm:items-center sm:gap-3 sm:p-3 ${
                 readingMode === "listen"
                   ? "border-sky-400 bg-sky-950/85 text-white shadow-lg"
-                  : "border-white/20 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
+                  : "border-white/15 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
               }`}
             >
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
-                  readingMode === "listen"
-                    ? "bg-sky-400 text-slate-950"
-                    : "bg-white/15 text-white"
-                }`}
-              >
-                <Headphones className="h-4 w-4 sm:h-5 sm:w-5" />
+              <div className="flex items-center gap-2 sm:contents">
+                <div
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${
+                    readingMode === "listen"
+                      ? "bg-sky-400 text-slate-950"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  <Headphones className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+                </div>
+                <p className="text-[11px] font-black tracking-wide uppercase sm:hidden">
+                  Listen Along
+                </p>
               </div>
-              <div>
-                <p className="text-xs font-black tracking-wide uppercase">
+              <div className="min-w-0">
+                <p className="hidden text-xs font-black tracking-wide uppercase sm:block">
                   Listen Along (AI Narrator)
                 </p>
-                <p className="text-[11px] text-white/75">
-                  Narrator reads to you • Answer checkpoints
+                <p className="text-[10px] leading-snug text-white/75 sm:text-[11px]">
+                  <span className="sm:hidden">AI narrator • quizzes</span>
+                  <span className="hidden sm:inline">
+                    Narrator reads to you • Answer checkpoints
+                  </span>
                 </p>
               </div>
             </button>
           </div>
 
-          <div className="mt-4 flex w-full flex-col gap-3 sm:mt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-            <div className="flex w-fit items-center gap-2.5 rounded-full border border-white/15 bg-white/15 py-1 pr-3.5 pl-1.5 backdrop-blur-md">
+          {/* Bottom Row: Desktop Character Chip + Start CTA */}
+          <div className="mt-3.5 flex w-full items-center justify-between gap-4 sm:mt-5">
+            <div className="hidden w-fit items-center gap-2.5 rounded-full border border-white/15 bg-white/15 py-1 pr-3.5 pl-1.5 backdrop-blur-md sm:flex">
               <img
                 src={characterAvatarUrl}
                 alt={characterName}
-                className="h-7 w-7 rounded-full object-cover ring-2 ring-emerald-400 sm:h-8 sm:w-8"
+                className="h-8 w-8 rounded-full object-cover ring-2 ring-emerald-400"
               />
               <span className="text-xs font-extrabold text-white">
                 Starring {characterName}

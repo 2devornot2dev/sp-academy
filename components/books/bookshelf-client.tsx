@@ -229,7 +229,7 @@ export function BookshelfClient({
 
   if (!books.length) {
     return (
-      <div className="mx-auto mt-10 max-w-7xl px-6">
+      <div className="mx-auto mt-10 max-w-7xl px-4 sm:px-6">
         <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-12 text-center shadow-xs">
           <BookOpen className="h-10 w-10 text-sky-500" />
           <h3 className="text-lg font-extrabold text-slate-800">
@@ -264,45 +264,52 @@ export function BookshelfClient({
       ? Math.max(1, seriesBooks.findIndex((b) => b.id === heroBook.id) + 1)
       : 1);
 
+  const heroStatusLabel =
+    heroBook && selectedBookId === heroBook.id
+      ? `Selected • Ep. ${heroEpisodeNum}`
+      : heroBook && !heroBook.isCompleted && heroBook.currentPage > 0
+        ? `Continue • Page ${heroBook.currentPage}`
+        : heroBook?.lastReadAt
+          ? "Last Read Story"
+          : `Featured • Ep. ${heroEpisodeNum}`;
+
   return (
-    <div className="relative z-20 mx-auto -mt-6 max-w-7xl space-y-8 px-6 lg:px-8">
+    <div className="relative z-20 mx-auto -mt-6 max-w-7xl space-y-6 px-3.5 sm:space-y-8 sm:px-6 lg:px-8">
       {heroBook && (
-        <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
+        <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl sm:rounded-[2.25rem]">
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* LEFT (7 COLS): Dynamic 16:9 Video/Cover Preview */}
-            <div className="relative flex min-h-[420px] flex-col justify-between overflow-hidden bg-slate-950 p-6 sm:min-h-[460px] sm:p-8 lg:col-span-7">
-              {heroBook.introVideoUrl ? (
-                <video
-                  key={`vid-${heroBook.id}`}
-                  src={heroBook.introVideoUrl}
-                  poster={heroBook.coverUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover animate-in fade-in duration-300"
-                />
-              ) : (
-                <img
-                  key={`img-${heroBook.id}`}
-                  src={heroBook.coverUrl}
-                  alt={heroBook.title}
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover animate-in fade-in duration-300"
-                />
-              )}
+            {/* LEFT (7 COLS): Clean unobstructed 5s video clip on mobile; widescreen cinema hero on lg+ */}
+            <div className="relative flex flex-col overflow-hidden bg-slate-950 lg:col-span-7 lg:min-h-[460px] lg:justify-between lg:p-8">
+              {/* Media Frame: Clean 16:10 video on mobile (zero text/badges on top of it!), full-bleed on lg+ */}
+              <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-900 lg:pointer-events-none lg:absolute lg:inset-0 lg:aspect-auto">
+                {heroBook.introVideoUrl ? (
+                  <video
+                    key={`vid-${heroBook.id}`}
+                    src={heroBook.introVideoUrl}
+                    poster={heroBook.coverUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="h-full w-full object-cover animate-in fade-in duration-300"
+                  />
+                ) : (
+                  <img
+                    key={`img-${heroBook.id}`}
+                    src={heroBook.coverUrl}
+                    alt={heroBook.title}
+                    className="h-full w-full object-cover animate-in fade-in duration-300"
+                  />
+                )}
+                {/* Soft edge into dark panel on mobile; readable gradient scrim on lg+ */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-950 to-transparent lg:inset-0 lg:h-auto lg:from-black/95 lg:via-black/50 lg:to-black/25" />
+              </div>
 
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/50 to-black/30" />
-
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+              {/* Desktop Top Row (Hidden on mobile so the 5s video clip stays 100% clean) */}
+              <div className="relative z-10 hidden flex-wrap items-center justify-between gap-2 lg:flex">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1 text-[11px] font-black tracking-wide text-slate-900 uppercase shadow-md backdrop-blur-md">
                   <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                  {selectedBookId === heroBook.id
-                    ? `Selected Preview • Ep. ${heroEpisodeNum}`
-                    : !heroBook.isCompleted && heroBook.currentPage > 0
-                      ? `Continue • Page ${heroBook.currentPage}`
-                      : heroBook.lastReadAt
-                        ? "Last Read Story"
-                        : `Featured • Ep. ${heroEpisodeNum}`}
+                  {heroStatusLabel}
                 </span>
 
                 <div className="flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/75 py-1 pr-3 pl-1 text-white backdrop-blur-md">
@@ -317,33 +324,53 @@ export function BookshelfClient({
                 </div>
               </div>
 
-              <div className="relative z-10 space-y-4 pt-16 text-white">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-sky-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
-                      Episode {heroEpisodeNum}
+              {/* Story Details Panel (Cleanly below video on mobile, anchored bottom on lg+) */}
+              <div className="relative z-10 space-y-3.5 px-4 pt-3 pb-5 text-white sm:px-6 sm:pb-6 lg:space-y-4 lg:p-0 lg:pt-16">
+                {/* Mobile-only compact status + character line */}
+                <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-amber-300 uppercase">
+                    <Sparkles className="h-3 w-3" />
+                    {heroStatusLabel}
+                  </span>
+
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-0.5 pr-2.5 pl-1">
+                    <img
+                      src={heroBook.characterAvatarUrl}
+                      alt={heroBook.characterName}
+                      className="h-5 w-5 rounded-full object-cover ring-1 ring-emerald-400"
+                    />
+                    <span className="text-[11px] font-extrabold text-white">
+                      {heroBook.characterName}
                     </span>
-                    <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase">
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 sm:space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span className="rounded-lg bg-sky-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase sm:px-2.5">
+                      Ep. {heroEpisodeNum}
+                    </span>
+                    <span className="rounded-lg bg-emerald-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase sm:px-2.5">
                       {normalizeBookLevel(heroBook.levelBand)}
                     </span>
-                    <span className="rounded-lg bg-white/20 px-2.5 py-0.5 text-[10px] font-bold text-white capitalize backdrop-blur-md">
+                    <span className="rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90 capitalize sm:px-2.5">
                       {heroBook.genre}
                     </span>
-                    <span className="rounded-lg bg-white/20 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+                    <span className="rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90 sm:px-2.5">
                       {heroBook.totalPages} Pages
                     </span>
                   </div>
 
-                  <h2 className="text-2xl font-black tracking-tight drop-shadow-md sm:text-3xl lg:text-4xl">
+                  <h2 className="text-xl font-black tracking-tight drop-shadow-md sm:text-3xl lg:text-4xl">
                     {heroBook.title}
                   </h2>
 
-                  <p className="line-clamp-2 max-w-xl text-xs leading-relaxed text-slate-200 drop-shadow-xs sm:text-sm">
+                  <p className="line-clamp-2 max-w-xl text-xs leading-relaxed text-slate-300 drop-shadow-xs sm:text-sm">
                     {heroBook.synopsis}
                   </p>
                 </div>
 
-                <div className="space-y-1.5 pt-1">
+                <div className="space-y-1.5 pt-0.5">
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                     <span className="inline-flex items-center gap-1.5">
                       <Sparkles className="h-3.5 w-3.5 text-amber-400" />
@@ -355,7 +382,7 @@ export function BookshelfClient({
                     </span>
                   </div>
 
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/20 backdrop-blur-md">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-500"
                       style={{ width: `${heroPct}%` }}
@@ -363,12 +390,12 @@ export function BookshelfClient({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex items-center gap-1.5">
                     {heroBook.availableLanguages.map((lang) => (
                       <span
                         key={lang}
-                        className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-black tracking-wider uppercase backdrop-blur-md"
+                        className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-black tracking-wider uppercase"
                       >
                         {lang.split("-")[0]}
                       </span>
@@ -377,7 +404,7 @@ export function BookshelfClient({
 
                   <Link
                     href={`/books/${heroBook.slug}`}
-                    className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-7 py-3.5 text-xs font-black text-white shadow-lg shadow-emerald-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:text-sm"
+                    className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3 text-xs font-black text-white shadow-lg shadow-emerald-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:px-7 sm:py-3.5 sm:text-sm"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>
@@ -393,7 +420,7 @@ export function BookshelfClient({
             </div>
 
             {/* RIGHT (5 COLS): DB-Driven Character Series Selector + Episode Picker */}
-            <div className="flex flex-col justify-between border-t border-slate-100 bg-slate-50/70 p-5 sm:p-6 lg:col-span-5 lg:border-t-0 lg:border-l">
+            <div className="flex flex-col justify-between border-t border-slate-100 bg-slate-50/70 p-4 sm:p-6 lg:col-span-5 lg:border-t-0 lg:border-l">
               <div className="space-y-4">
                 <div>
                   <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -591,8 +618,8 @@ export function BookshelfClient({
       )}
 
       {/* 2. INTERACTIVE STORY CATALOG TABLE & FILTERS */}
-      <section className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-sm sm:rounded-[2.25rem]">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
