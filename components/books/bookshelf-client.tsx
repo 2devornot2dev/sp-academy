@@ -1,11 +1,12 @@
 // components/books/bookshelf-client.tsx
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import Link from "next/link";
 import {
   Sparkles,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Search,
   Play,
@@ -113,6 +114,7 @@ export function BookshelfClient({
   const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>(
     {},
   );
+  const touchStartXRef = useRef<number | null>(null);
 
   // If `characters` table is empty, derive character list dynamically from existing books
   const activeCharacters: DbBookCharacter[] = useMemo(() => {
@@ -199,6 +201,33 @@ export function BookshelfClient({
     return pool[0];
   }, [books, seriesBooks, selectedBookId]);
 
+  // Carousel index: tracks selected character, or aligns with the current heroBook's character when in "all" mode
+  const [carouselIdx, setCarouselIdx] = useState<number>(() => {
+    if (!activeCharacters.length || !heroBook) return 0;
+    const idx = activeCharacters.findIndex((c) => matchesCharacter(heroBook, c));
+    return idx >= 0 ? idx : 0;
+  });
+
+  const effectiveCarouselIdx = useMemo(() => {
+    if (!activeCharacters.length) return 0;
+    if (selectedCharSlug !== "all") {
+      const idx = activeCharacters.findIndex(
+        (c) => c.slug === selectedCharSlug,
+      );
+      if (idx >= 0) return idx;
+    }
+    return Math.min(carouselIdx, activeCharacters.length - 1);
+  }, [activeCharacters, selectedCharSlug, carouselIdx]);
+
+  const selectCarouselIndex = (nextIdx: number) => {
+    if (!activeCharacters.length) return;
+    const wrapped =
+      (nextIdx + activeCharacters.length) % activeCharacters.length;
+    setCarouselIdx(wrapped);
+    setSelectedCharSlug(activeCharacters[wrapped].slug);
+    setSelectedBookId(null);
+  };
+
   const filteredBooks = useMemo(() => {
     return seriesBooks.filter((book) => {
       if (
@@ -257,6 +286,19 @@ export function BookshelfClient({
   const activeCharObj = activeCharacters.find(
     (c) => c.slug === selectedCharSlug,
   );
+  const carouselChar = activeCharacters[effectiveCarouselIdx] || null;
+  const carouselCount = carouselChar
+    ? (seriesCounts[carouselChar.slug] ?? 0)
+    : 0;
+  const carouselLevelLabel = carouselChar
+    ? (seriesLevelLabels[carouselChar.slug] ??
+      normalizeBookLevel(carouselChar.levelBand))
+    : "beginner";
+  const carouselBadgeCls =
+    ACCENT_BADGE_MAP[carouselChar?.accentColor || "sky"] ||
+    ACCENT_BADGE_MAP.sky;
+  const isCarouselCharFiltered =
+    Boolean(carouselChar) && selectedCharSlug === carouselChar?.slug;
 
   const heroEpisodeNum =
     heroBook?.episodeNumber ??
@@ -280,7 +322,6 @@ export function BookshelfClient({
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* LEFT (7 COLS): Clean unobstructed 5s video clip on mobile; widescreen cinema hero on lg+ */}
             <div className="relative flex flex-col overflow-hidden bg-slate-950 lg:col-span-7 lg:min-h-[460px] lg:justify-between lg:p-8">
-              {/* Media Frame: Clean 16:10 video on mobile (zero text/badges on top of it!), full-bleed on lg+ */}
               <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-900 lg:pointer-events-none lg:absolute lg:inset-0 lg:aspect-auto">
                 {heroBook.introVideoUrl ? (
                   <video
@@ -301,11 +342,10 @@ export function BookshelfClient({
                     className="h-full w-full object-cover animate-in fade-in duration-300"
                   />
                 )}
-                {/* Soft edge into dark panel on mobile; readable gradient scrim on lg+ */}
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-950 to-transparent lg:inset-0 lg:h-auto lg:from-black/95 lg:via-black/50 lg:to-black/25" />
               </div>
 
-              {/* Desktop Top Row (Hidden on mobile so the 5s video clip stays 100% clean) */}
+              {/* Desktop Top Row */}
               <div className="relative z-10 hidden flex-wrap items-center justify-between gap-2 lg:flex">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1 text-[11px] font-black tracking-wide text-slate-900 uppercase shadow-md backdrop-blur-md">
                   <Sparkles className="h-3.5 w-3.5 text-amber-500" />
@@ -316,7 +356,7 @@ export function BookshelfClient({
                   <img
                     src={heroBook.characterAvatarUrl}
                     alt={heroBook.characterName}
-                    className="h-6 w-6 rounded-full object-cover ring-2 ring-emerald-400"
+                    className="h-6 w-6 rounded-full bg-slate-800 object-cover ring-2 ring-emerald-400"
                   />
                   <span className="text-xs font-extrabold">
                     Starring {heroBook.characterName}
@@ -324,7 +364,7 @@ export function BookshelfClient({
                 </div>
               </div>
 
-              {/* Story Details Panel (Cleanly below video on mobile, anchored bottom on lg+) */}
+              {/* Story Details Panel */}
               <div className="relative z-10 space-y-3.5 px-4 pt-3 pb-5 text-white sm:px-6 sm:pb-6 lg:space-y-4 lg:p-0 lg:pt-16">
                 {/* Mobile-only compact status + character line */}
                 <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
@@ -337,7 +377,7 @@ export function BookshelfClient({
                     <img
                       src={heroBook.characterAvatarUrl}
                       alt={heroBook.characterName}
-                      className="h-5 w-5 rounded-full object-cover ring-1 ring-emerald-400"
+                      className="h-5 w-5 rounded-full bg-slate-800 object-cover ring-1 ring-emerald-400"
                     />
                     <span className="text-[11px] font-extrabold text-white">
                       {heroBook.characterName}
@@ -419,14 +459,23 @@ export function BookshelfClient({
               </div>
             </div>
 
-            {/* RIGHT (5 COLS): DB-Driven Character Series Selector + Episode Picker */}
+            {/* RIGHT (5 COLS): Swipeable 1-Series Carousel + Episode Picker */}
             <div className="flex flex-col justify-between border-t border-slate-100 bg-slate-50/70 p-4 sm:p-6 lg:col-span-5 lg:border-t-0 lg:border-l">
               <div className="space-y-4">
+                {/* 1. SWIPEABLE SINGLE-SERIES CAROUSEL */}
                 <div>
                   <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-black tracking-wider text-slate-800 uppercase">
-                      1. Choose Character Series
-                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-xs font-black tracking-wider text-slate-800 uppercase">
+                        1. Character Series
+                      </h3>
+                      {activeCharacters.length > 0 && (
+                        <span className="text-[10px] font-bold text-slate-400">
+                          {effectiveCarouselIdx + 1}/{activeCharacters.length}
+                        </span>
+                      )}
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
@@ -444,82 +493,153 @@ export function BookshelfClient({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    {activeCharacters.map((char) => {
-                      const isSelected = selectedCharSlug === char.slug;
-                      const count = seriesCounts[char.slug] ?? 0;
-                      const showAvatar =
-                        char.avatarUrl && !brokenAvatars[char.slug];
-                      const badgeCls =
-                        ACCENT_BADGE_MAP[char.accentColor || "sky"] ||
-                        ACCENT_BADGE_MAP.sky;
-                      const charLevelLabel =
-                        seriesLevelLabels[char.slug] ??
-                        normalizeBookLevel(char.levelBand);
-
-                      return (
-                        <button
-                          key={char.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedCharSlug(
-                              isSelected ? "all" : char.slug,
+                  {carouselChar && (
+                    <div className="space-y-2">
+                      <div
+                        onTouchStart={(e) => {
+                          touchStartXRef.current = e.touches[0].clientX;
+                        }}
+                        onTouchEnd={(e) => {
+                          if (touchStartXRef.current === null) return;
+                          const dx =
+                            e.changedTouches[0].clientX -
+                            touchStartXRef.current;
+                          touchStartXRef.current = null;
+                          if (Math.abs(dx) > 36) {
+                            selectCarouselIndex(
+                              effectiveCarouselIdx + (dx < 0 ? 1 : -1),
                             );
-                            setSelectedBookId(null);
-                          }}
-                          className={`group flex items-center gap-2.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all duration-150 ${
-                            isSelected
-                              ? "border-blue-600 bg-white shadow-sm"
-                              : "border-slate-200/90 border-b-slate-300 bg-white/90 hover:-translate-y-0.5 hover:border-sky-300 active:translate-y-0.5 active:border-b-2"
+                          }
+                        }}
+                        className="flex items-center gap-2"
+                      >
+                        {activeCharacters.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              selectCarouselIndex(effectiveCarouselIdx - 1)
+                            }
+                            aria-label="Previous series"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-slate-200 border-b-slate-300 bg-white text-slate-600 shadow-2xs transition hover:border-sky-300 hover:text-blue-600 active:translate-y-0.5 active:border-b-0"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            selectCarouselIndex(effectiveCarouselIdx)
+                          }
+                          className={`group flex min-w-0 flex-1 items-center gap-3 rounded-2xl border-2 border-b-4 bg-white p-2.5 text-left transition-all ${
+                            isCarouselCharFiltered
+                              ? "border-blue-600 shadow-sm"
+                              : "border-slate-200/90 border-b-slate-300 hover:border-sky-300"
                           }`}
                         >
-                          {showAvatar ? (
+                          {carouselChar.avatarUrl &&
+                          !brokenAvatars[carouselChar.slug] ? (
                             <img
-                              src={char.avatarUrl}
-                              alt={char.name}
+                              key={carouselChar.slug}
+                              src={carouselChar.avatarUrl}
+                              alt={carouselChar.name}
                               onError={() =>
                                 setBrokenAvatars((prev) => ({
                                   ...prev,
-                                  [char.slug]: true,
+                                  [carouselChar.slug]: true,
                                 }))
                               }
-                              className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-2xs"
+                              className="h-14 w-14 shrink-0 rounded-xl bg-slate-100 object-cover shadow-2xs ring-1 ring-slate-200/80"
                             />
                           ) : (
                             <div
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black uppercase ${badgeCls}`}
+                              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-sm font-black uppercase ${carouselBadgeCls}`}
                             >
-                              {char.name.slice(0, 2)}
+                              {carouselChar.name.slice(0, 2)}
                             </div>
                           )}
 
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <p className="truncate text-xs font-black text-slate-900">
-                                {char.name}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="truncate text-sm font-black text-slate-900">
+                                {carouselChar.name}
                               </p>
                               <span
-                                className={`shrink-0 rounded-full px-1.5 py-0.2 text-[9px] font-black ${
-                                  isSelected
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                                  isCarouselCharFiltered
                                     ? "bg-blue-600 text-white"
                                     : "bg-slate-100 text-slate-600"
                                 }`}
                               >
-                                {count}
+                                {carouselCount}{" "}
+                                {carouselCount === 1 ? "Ep" : "Eps"}
                               </span>
                             </div>
-                            <div className="mt-0.5 flex items-center gap-1">
+
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span
-                                className={`rounded px-1.5 py-0.2 text-[9px] font-black uppercase ${badgeCls}`}
+                                className={`rounded-md px-2 py-0.5 text-[9px] font-black uppercase ${carouselBadgeCls}`}
                               >
-                                {charLevelLabel}
+                                {carouselLevelLabel}
                               </span>
+                              {carouselChar.defaultGenre && (
+                                <span className="truncate text-[10px] font-semibold text-slate-400 capitalize">
+                                  · {carouselChar.defaultGenre}
+                                </span>
+                              )}
                             </div>
+
+                            <p className="text-[10px] font-bold text-blue-600">
+                              {isCarouselCharFiltered
+                                ? "Showing series episodes ↓"
+                                : "Tap or swipe to filter series"}
+                            </p>
                           </div>
                         </button>
-                      );
-                    })}
-                  </div>
+
+                        {activeCharacters.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              selectCarouselIndex(effectiveCarouselIdx + 1)
+                            }
+                            aria-label="Next series"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-slate-200 border-b-slate-300 bg-white text-slate-600 shadow-2xs transition hover:border-sky-300 hover:text-blue-600 active:translate-y-0.5 active:border-b-0"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Carousel Dots */}
+                      {activeCharacters.length > 1 && (
+                        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                          {activeCharacters.map((char, idx) => {
+                            const isCurrent = idx === effectiveCarouselIdx;
+                            return (
+                              <button
+                                key={char.id}
+                                type="button"
+                                onClick={() => selectCarouselIndex(idx)}
+                                aria-label={`Select ${char.name}`}
+                                className="py-1"
+                              >
+                                <span
+                                  className={`block h-1.5 rounded-full transition-all ${
+                                    isCurrent
+                                      ? isCarouselCharFiltered
+                                        ? "w-6 bg-blue-600"
+                                        : "w-5 bg-slate-500"
+                                      : "w-2 bg-slate-300 hover:bg-slate-400"
+                                  }`}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* 2. Episodes in Selected Series */}
@@ -532,7 +652,7 @@ export function BookshelfClient({
                       </span>
                     </h4>
                     <span className="text-[10px] font-bold text-blue-600">
-                      Click to preview video
+                      Tap to preview
                     </span>
                   </div>
 
@@ -547,7 +667,7 @@ export function BookshelfClient({
                       </p>
                     </div>
                   ) : (
-                    <div className="max-h-[195px] space-y-2 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
+                    <div className="max-h-[215px] space-y-2 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
                       {seriesBooks.map((ep, idx) => {
                         const isCurrentlyPreviewed = heroBook.id === ep.id;
                         const epNum = ep.episodeNumber ?? idx + 1;
