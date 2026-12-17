@@ -67,6 +67,8 @@ export async function getAllSheets() {
     },
     orderBy: { createdAt: "desc" },
     include: {
+      verbMeta: true,
+      bookMeta: true,
       results: {
         include: {
           user: {
@@ -85,11 +87,24 @@ export async function getAllSheets() {
   });
 
   // Global sheets (non-user-scoped) + custom MILESTONE sheets belonging to THIS user only
-  return allSheets.filter(
+  const visibleSheets = allSheets.filter(
     (s) =>
       !s.key?.startsWith("MILESTONE:usr_") &&
       (!s.key?.startsWith("MILESTONE:") ||
         s.key.startsWith(`MILESTONE:${sessionUser.id}:`)),
+  );
+
+  return Promise.all(
+    visibleSheets.map(async (s) => {
+      const coverImages = (
+        await Promise.all((s.coverImageKeys || []).map((k) => resolveS3Key(k)))
+      ).filter((u): u is string => Boolean(u));
+
+      return {
+        ...s,
+        coverImages,
+      };
+    }),
   );
 }
 
@@ -102,6 +117,8 @@ export async function getSheet(sheetId: string) {
     prisma.spoonSheet.findUnique({
       where: { id: sheetId },
       include: {
+        verbMeta: true,
+        bookMeta: true,
         results: {
           include: {
             user: {
@@ -160,6 +177,8 @@ export async function completeSpoonSheet(input: {
   total?: number;
   aiShared?: boolean;
   markCompleted?: boolean;
+  touch1Done?: boolean;
+  touch2Done?: boolean;
 }) {
   const sessionUser = await requireUser();
 
@@ -186,6 +205,8 @@ export async function completeSpoonSheet(input: {
     ...(input.score !== undefined ? { digitalScore: input.score } : {}),
     ...(input.total !== undefined ? { digitalTotal: input.total } : {}),
     aiShared: Boolean(input.aiShared ?? prevResult.aiShared),
+    touch1Done: Boolean(input.touch1Done ?? prevResult.touch1Done),
+    touch2Done: Boolean(input.touch2Done ?? prevResult.touch2Done),
     ...(nowCompleted
       ? {
           completedAt:
@@ -216,6 +237,7 @@ export async function completeSpoonSheet(input: {
 
   revalidatePath("/sheets");
   revalidatePath(`/sheets/${input.sheetId}`);
+  revalidatePath("/learning-hub");
 
   return {
     ok: true,
