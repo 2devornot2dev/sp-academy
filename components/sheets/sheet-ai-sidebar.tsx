@@ -29,6 +29,8 @@ export function SheetAiSidebar() {
     isAiReviewFinished,
     checkAnswersAndUnlockAi,
     finishAiSessionOnTimeUp,
+    rechargeWithEnergy,
+    resetForFreeReplay,
     setIsAiSessionLive,
   } = useSheet();
 
@@ -45,6 +47,8 @@ export function SheetAiSidebar() {
     remainingSeconds: number;
   } | null>(null);
 
+  // Only auto-start LiveKit when freshly unlocked during THIS visit (never on refresh/revisit)
+  const wasAlreadyUnlockedOnMountRef = useRef(isAiUnlocked);
   const autoStartedRef = useRef(false);
   const isPartialTouch = isTouch1Only || isTouch2Only;
   const isDoneWithAiHelper = isAiTimeExhausted || isAiReviewFinished;
@@ -62,83 +66,104 @@ export function SheetAiSidebar() {
     }
   }, [isAnalyzingSheet]);
 
-  const handleStart = useCallback(async () => {
-    if (isPartialTouch) return;
-    if (!isAiUnlocked) {
-      await checkAnswersAndUnlockAi();
-      return;
-    }
-    if (isConnecting || liveSession || isDoneWithAiHelper) return;
-    setIsConnecting(true);
-
-    try {
-      const nativeCode = toLanguageCode(sheet.nativeLanguage || "English");
-      const targetCode = toLanguageCode(sheet.targetLanguage || "French");
-      const spriteSlug = profile?.sprite?.slug || coachName.toLowerCase();
-      const locked = getLockedSpriteVoices(spriteSlug, nativeCode, targetCode);
-
-      const res = await fetch("/api/livekit/sheets-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sheetId: sheet.id,
-          action: "TOKEN",
-          coachName,
-          nativeVoiceId: profile?.nativeVoiceId || locked.nativeVoiceId,
-          targetVoiceId: profile?.targetVoiceId || locked.targetVoiceId,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.token) {
-        if (res.status === 403) {
-          if (
-            typeof data.remainingSeconds === "number" &&
-            data.remainingSeconds === 0
-          ) {
-            await finishAiSessionOnTimeUp(600);
-            return;
-          }
-          throw new Error(data.error || "Live AI Coach unlocks on Part 3!");
-        }
-        throw new Error(data.error || "Could not connect to Sheet Tutor");
+  const handleStart = useCallback(
+    async (forceStart = false) => {
+      if (isPartialTouch) return;
+      if (!isAiUnlocked) {
+        await checkAnswersAndUnlockAi();
+        return;
       }
+      if (isConnecting || liveSession) return;
+      if (!forceStart && isDoneWithAiHelper) return;
+      setIsConnecting(true);
 
-      setLiveSession({
-        token: data.token,
-        wsUrl: data.wsUrl,
-        remainingSeconds: data.remainingSeconds,
-      });
-      setIsAiSessionLive(true);
-      setActiveTab("WHITEBOARD");
-      setMobileOpen(true);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to start voice tutor");
-    } finally {
-      setIsConnecting(false);
+      try {
+        const nativeCode = toLanguageCode(sheet.nativeLanguage || "English");
+        const targetCode = toLanguageCode(sheet.targetLanguage || "French");
+        const spriteSlug = profile?.sprite?.slug || coachName.toLowerCase();
+        const locked = getLockedSpriteVoices(
+          spriteSlug,
+          nativeCode,
+          targetCode,
+        );
+
+        const res = await fetch("/api/livekit/sheets-token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sheetId: sheet.id,
+            action: "TOKEN",
+            coachName,
+            nativeVoiceId: profile?.nativeVoiceId || locked.nativeVoiceId,
+            targetVoiceId: profile?.targetVoiceId || locked.targetVoiceId,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.token) {
+          if (res.status === 403) {
+            if (
+              typeof data.remainingSeconds === "number" &&
+              data.remainingSeconds === 0
+            ) {
+              await finishAiSessionOnTimeUp(600);
+              return;
+            }
+            throw new Error(data.error || "Live AI Coach unlocks on Part 3!");
+          }
+          throw new Error(data.error || "Could not connect to Sheet Tutor");
+        }
+
+        setLiveSession({
+          token: data.token,
+          wsUrl: data.wsUrl,
+          remainingSeconds: data.remainingSeconds,
+        });
+        setIsAiSessionLive(true);
+        setActiveTab("WHITEBOARD");
+        setMobileOpen(true);
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to start voice tutor");
+      } finally {
+        setIsConnecting(false);
+      }
+    },
+    [
+      isPartialTouch,
+      isAiUnlocked,
+      isConnecting,
+      liveSession,
+      isDoneWithAiHelper,
+      sheet.nativeLanguage,
+      sheet.targetLanguage,
+      sheet.id,
+      profile?.sprite?.slug,
+      profile?.nativeVoiceId,
+      profile?.targetVoiceId,
+      coachName,
+      checkAnswersAndUnlockAi,
+      finishAiSessionOnTimeUp,
+      setIsAiSessionLive,
+      setActiveTab,
+    ],
+  );
+
+  const handlePracticeAgain = useCallback(async () => {
+    resetForFreeReplay();
+    await handleStart(true);
+  }, [resetForFreeReplay, handleStart]);
+
+  const handleRechargeAndStart = useCallback(async () => {
+    const ok = await rechargeWithEnergy();
+    if (ok) {
+      await handleStart(true);
     }
-  }, [
-    isPartialTouch,
-    isAiUnlocked,
-    isConnecting,
-    liveSession,
-    isDoneWithAiHelper,
-    sheet.nativeLanguage,
-    sheet.targetLanguage,
-    sheet.id,
-    profile?.sprite?.slug,
-    profile?.nativeVoiceId,
-    profile?.targetVoiceId,
-    coachName,
-    checkAnswersAndUnlockAi,
-    finishAiSessionOnTimeUp,
-    setIsAiSessionLive,
-    setActiveTab,
-  ]);
+  }, [rechargeWithEnergy, handleStart]);
 
-  // Auto-start Vox when Part 3 unlocks AI and lands on Whiteboard
+  // Auto-start Vox ONLY when freshly unlocked from Page 2 Drills in this session
   useEffect(() => {
     if (
+      !wasAlreadyUnlockedOnMountRef.current &&
       !isPartialTouch &&
       activeTab === "WHITEBOARD" &&
       isAiUnlocked &&
@@ -184,9 +209,11 @@ export function SheetAiSidebar() {
         ? `Part 1 · Singulars (${singularsAnsweredCount}/${s1Total} correct)`
         : isTouch2Only
           ? `Part 2 · Plurals (${pluralsAnsweredCount}/${s2Total} correct)`
-          : isAiUnlocked && !isDoneWithAiHelper
-            ? "Tap to start 1-on-1 AI Review"
-            : "Coach, hints & progress";
+          : isDoneWithAiHelper
+            ? "AI Review Complete • Tap for Hub or Replay"
+            : isAiUnlocked
+              ? "Tap to start 1-on-1 AI Review"
+              : "Coach, hints & progress";
 
   return (
     <>
@@ -236,7 +263,7 @@ export function SheetAiSidebar() {
         />
       )}
 
-      {/* SINGLE MOUNTED SIDEBAR / MOBILE SLIDE-UP DRAWER (Never drops LiveKit room!) */}
+      {/* SINGLE MOUNTED SIDEBAR / MOBILE SLIDE-UP DRAWER */}
       <aside
         className={`fixed inset-x-2.5 bottom-2.5 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-slate-50 shadow-2xl transition-all duration-300 ease-out md:static md:inset-auto md:z-auto md:h-full md:max-h-none md:w-[360px] md:shrink-0 md:translate-y-0 md:opacity-100 md:pointer-events-auto md:shadow-sm lg:w-[400px] print:hidden ${
           mobileOpen
@@ -283,6 +310,8 @@ export function SheetAiSidebar() {
               coachAvatarUrl={coachAvatarUrl}
               isConnecting={isConnecting}
               onStartSession={() => void handleStart()}
+              onPracticeAgain={() => void handlePracticeAgain()}
+              onRechargeAndStart={() => void handleRechargeAndStart()}
             />
           )}
         </div>

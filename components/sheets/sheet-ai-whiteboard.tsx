@@ -210,7 +210,7 @@ export function SheetAiWhiteboard() {
           </div>
         </Reveal>
 
-        {/* Center Main Stage: Optional Handwritten Paper Photo Upload + Print */}
+        {/* Center Main Stage: Optional Handwritten Paper Photo Upload + Print (Equal-size Column) */}
         <Reveal
           y={16}
           delay={0.12}
@@ -258,11 +258,11 @@ export function SheetAiWhiteboard() {
             </div>
           )}
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+          <div className="mt-5 flex w-full max-w-xs flex-col gap-2.5">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-5 py-3 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 sm:text-sm"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-5 py-3 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 sm:text-sm"
             >
               <Printer className="h-4 w-4 text-blue-600" />
               <span>Print Worksheet</span>
@@ -271,7 +271,7 @@ export function SheetAiWhiteboard() {
             <button
               type="button"
               onClick={openFilePicker}
-              className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-300 border-b-emerald-500 bg-emerald-50 px-5 py-3 text-xs font-black text-emerald-900 shadow-2xs transition hover:bg-emerald-100 sm:text-sm"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-300 border-b-emerald-500 bg-emerald-50 px-5 py-3 text-xs font-black text-emerald-900 shadow-2xs transition hover:bg-emerald-100 sm:text-sm"
             >
               <Upload className="h-4 w-4 text-emerald-600" />
               <span>
@@ -281,12 +281,12 @@ export function SheetAiWhiteboard() {
               </span>
             </button>
 
-            {uploadedFiles.length > 0 ? (
+            {uploadedFiles.length > 0 && (
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => void submitPhotoAndGrade()}
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105 disabled:opacity-50 sm:text-sm"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 px-5 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105 disabled:opacity-50 sm:text-sm"
               >
                 {isSubmitting ? (
                   <>
@@ -300,22 +300,11 @@ export function SheetAiWhiteboard() {
                   </>
                 )}
               </button>
-            ) : (
-              <Link
-                href={returnHref}
-                className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:brightness-105 sm:text-sm"
-              >
-                <span>
-                  Upload Later ·{" "}
-                  {isFromHub ? "Return to Hub" : "All Spoon Sheets"}
-                </span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
             )}
           </div>
         </Reveal>
 
-        {/* Bottom Navigation Bar */}
+        {/* Bottom Navigation Bar — Single Primary Blue Hub CTA */}
         <Reveal
           y={10}
           delay={0.18}
@@ -332,12 +321,12 @@ export function SheetAiWhiteboard() {
 
           <Link
             href={returnHref}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-2.5 text-xs font-black text-white shadow-sm transition hover:brightness-105 sm:text-sm"
           >
             <span>
               {isFromHub ? "Return to Learning Hub" : "Back to All Spoon Sheets"}
             </span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-4 w-4" />
           </Link>
         </Reveal>
       </div>

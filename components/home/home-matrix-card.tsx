@@ -30,24 +30,24 @@ function CardWordMarquee({ words }: { words: string[] }) {
     {
       duration: "22s",
       reverse: false,
-      textClass: "text-2xl sm:text-3xl font-black text-white/[0.11]",
+      textClass: "text-2xl sm:text-3xl font-black text-white/[0.14]",
     },
     {
       duration: "28s",
       reverse: true,
-      textClass: "text-xl sm:text-2xl font-black italic text-white/[0.08]",
+      textClass: "text-xl sm:text-2xl font-black italic text-white/[0.11]",
     },
     {
       duration: "25s",
       reverse: false,
-      textClass: "text-2xl sm:text-3xl font-black text-white/[0.09]",
+      textClass: "text-2xl sm:text-3xl font-black text-white/[0.13]",
     },
   ];
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute -inset-4 z-0 flex select-none flex-col justify-center gap-1.5 overflow-hidden -rotate-6 transition-opacity duration-300 group-hover:opacity-100 opacity-90"
+      className="pointer-events-none absolute -inset-4 z-0 flex select-none flex-col justify-center gap-1.5 overflow-hidden -rotate-6 opacity-95 transition-opacity duration-300 group-hover:opacity-100"
     >
       {rows.map((row, rowIdx) => (
         <div
@@ -62,7 +62,7 @@ function CardWordMarquee({ words }: { words: string[] }) {
           {[0, 1].map((copyIdx) => (
             <div
               key={copyIdx}
-              className={`flex shrink-0 items-center gap-4 pr-4 tracking-tight leading-none ${row.textClass}`}
+              className={`flex shrink-0 items-center gap-4 pr-4 tracking-tight leading-snug ${row.textClass}`}
             >
               {repeated.map((w, wordIdx) => (
                 <span
@@ -165,13 +165,13 @@ export function HomeMatrixCard({
                       )}
                     </div>
 
-                    <div className="mt-1.5 flex items-baseline gap-2 min-w-0">
-                      <span className="truncate text-lg sm:text-2xl font-black tracking-tight leading-none drop-shadow-2xs">
+                    <div className="mt-1 flex items-baseline gap-2 min-w-0">
+                      <span className="truncate py-0.5 pl-0.5 -ml-0.5 text-lg sm:text-2xl font-black tracking-tight leading-snug drop-shadow-2xs">
                         {first?.word || fallback}
                       </span>
                     </div>
 
-                    <div className="mt-0.5 truncate text-[11px] sm:text-xs font-bold text-white/90">
+                    <div className="truncate text-[11px] sm:text-xs font-bold leading-snug text-white/90">
                       {first ? `“${first.translation}”` : "Practice to unlock"}
                     </div>
                   </div>
@@ -201,10 +201,10 @@ export function HomeMatrixCard({
                           >
                             {rank}
                           </span>
-                          <span className="shrink-0 text-[11px] sm:text-xs font-black text-white">
+                          <span className="shrink-0 text-[11px] sm:text-xs font-black leading-snug text-white">
                             {entry.word}
                           </span>
-                          <span className="hidden sm:inline truncate text-[10px] font-semibold text-white/75">
+                          <span className="hidden sm:inline truncate text-[10px] font-semibold leading-snug text-white/75">
                             · {entry.translation}
                           </span>
                         </div>

@@ -2,7 +2,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import {
   ArrowRight,
   Camera,
@@ -10,6 +9,7 @@ import {
   Headphones,
   HelpCircle,
   Loader2,
+  RotateCcw,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -22,11 +22,15 @@ export function SidebarIdlePanel({
   coachAvatarUrl,
   isConnecting,
   onStartSession,
+  onPracticeAgain,
+  onRechargeAndStart,
 }: {
   coachName: string;
   coachAvatarUrl: string;
   isConnecting: boolean;
   onStartSession: () => void;
+  onPracticeAgain: () => void;
+  onRechargeAndStart: () => void;
 }) {
   const {
     sheet,
@@ -34,7 +38,6 @@ export function SidebarIdlePanel({
     setActiveTab,
     questions,
     answeredCount,
-    isFromHub,
     isTouch1Only,
     isTouch2Only,
     isCurrentTouchAlreadyDone,
@@ -50,7 +53,6 @@ export function SidebarIdlePanel({
     remainingVoiceSeconds,
     spriteEnergy,
     isRecharging,
-    rechargeWithEnergy,
     activeChoiceHint,
     setActiveChoiceHint,
     speakText,
@@ -74,7 +76,6 @@ export function SidebarIdlePanel({
 
   const primaryVerb = sheet.targets?.[0] || "this verb";
   const secondaryVerb = sheet.targets?.[1] || null;
-  const returnHref = isFromHub ? "/learning-hub" : "/sheets";
 
   return (
     <div className="flex flex-col justify-between gap-4 p-4 sm:p-5 md:h-full">
@@ -348,24 +349,32 @@ export function SidebarIdlePanel({
           )
         ) : isDoneWithAiHelper ? (
           <div className="space-y-2">
-            <Link
-              href={returnHref}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-4 py-3 text-xs font-black text-white shadow-sm transition hover:brightness-105"
-            >
-              <span>
-                {isFromHub ? "Return to Learning Hub" : "Back to Spoon Sheets"}
-              </span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-
-            {spriteEnergy > 0 ? (
+            {!isAiTimeExhausted ? (
               <button
                 type="button"
-                disabled={isRecharging}
-                onClick={() => void rechargeWithEnergy()}
+                disabled={isConnecting}
+                onClick={onPracticeAgain}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-4 py-2.5 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                {isConnecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5 text-blue-600" />
+                )}
+                <span>
+                  {isConnecting
+                    ? `Connecting ${coachName}...`
+                    : `Practice Again with ${coachName} (${remainingMins}m left)`}
+                </span>
+              </button>
+            ) : spriteEnergy > 0 ? (
+              <button
+                type="button"
+                disabled={isRecharging || isConnecting}
+                onClick={onRechargeAndStart}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm transition hover:brightness-105 disabled:opacity-50"
               >
-                {isRecharging ? (
+                {isRecharging || isConnecting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Zap className="h-4 w-4 fill-current" />

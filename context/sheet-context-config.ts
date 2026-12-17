@@ -145,7 +145,8 @@ export interface SheetContextValue {
 
   spriteEnergy: number;
   isRecharging: boolean;
-  rechargeWithEnergy: () => Promise<void>;
+  rechargeWithEnergy: () => Promise<boolean>;
+  resetForFreeReplay: () => void;
 
   highlightedRowId: string | null;
   setHighlightedRowId: (id: string | null) => void;

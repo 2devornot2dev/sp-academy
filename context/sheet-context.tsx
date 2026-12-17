@@ -232,6 +232,13 @@ export function SheetProvider({
   );
   const isAiTimeExhausted = remainingVoiceSeconds < 10;
 
+  const initialAiReviewDone = Boolean(
+    existingResultData.aiReviewFinished ||
+      (sheet.userResult as any)?.isCompleted ||
+      existingResultData.photoVerified ||
+      isAiTimeExhausted,
+  );
+
   const normalizedInitialAnswers = useMemo(() => {
     const raw = existingResultData.answers || {};
     const out: Record<string, string> = { ...raw };
@@ -240,9 +247,7 @@ export function SheetProvider({
       const corr = (q.correctAnswer || "").trim();
       if (
         val &&
-        (foldAccents(val) === foldAccents(corr) ||
-          isAiTimeExhausted ||
-          existingResultData.aiReviewFinished)
+        (foldAccents(val) === foldAccents(corr) || initialAiReviewDone)
       ) {
         out[q.id] = corr;
       }
@@ -277,7 +282,12 @@ export function SheetProvider({
     existingResultData.gradedItems || [],
   );
   const [isSharedWithAi, setIsSharedWithAi] = useState<boolean>(
-    Boolean(existingResultData.aiShared || existingResultData.photoVerified),
+    Boolean(
+      existingResultData.aiShared ||
+        existingResultData.aiReviewFinished ||
+        (sheet.userResult as any)?.isCompleted ||
+        existingResultData.photoVerified,
+    ),
   );
   const [isSharingAi, setIsSharingAi] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -288,9 +298,8 @@ export function SheetProvider({
         isAiTimeExhausted,
     ),
   );
-  const [isAiReviewFinished, setIsAiReviewFinished] = useState<boolean>(
-    Boolean(existingResultData.aiReviewFinished || isAiTimeExhausted),
-  );
+  const [isAiReviewFinished, setIsAiReviewFinished] =
+    useState<boolean>(initialAiReviewDone);
 
   const [isAnalyzingSheet, setIsAnalyzingSheet] = useState(false);
   const [analysisFeedLines, setAnalysisFeedLines] = useState<string[]>([]);
@@ -312,8 +321,7 @@ export function SheetProvider({
   );
   const [activeChoiceHint, setActiveChoiceHint] =
     useState<TwoChoiceHintCardData | null>(null);
-  const [pendingCommand, setPendingCommand] =
-    useState<PendingSheetCommand | null>(null);
+  const [pendingCommand] = useState<PendingSheetCommand | null>(null);
 
   const isAiUnlocked = isSharedWithAi || isCompleted;
 
@@ -349,7 +357,13 @@ export function SheetProvider({
     } else if (activeTouch === 2) {
       const firstS2 = questions.find((q) => q.tableId === "t2");
       if (firstS2) setFocusedQuestionId(firstS2.id);
-    } else if (activeTouch === 3 && isAiUnlocked && !isTouch1Only && !isTouch2Only) {
+    } else if (
+      (activeTouch === 3 || initialAiReviewDone) &&
+      isAiUnlocked &&
+      !isTouch1Only &&
+      !isTouch2Only
+    ) {
+      // Land directly on the Whiteboard (which displays the Completion screen when already finished!)
       setActiveTabState("WHITEBOARD");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -504,12 +518,16 @@ export function SheetProvider({
   }, []);
 
   const highlightRowFromAgent = useCallback((rowId: string) => {
-    setActiveTabState((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_1"));
+    setActiveTabState((prev) =>
+      prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_1",
+    );
     setHighlightedRowId(rowId);
   }, []);
 
   const focusQuestionFromAgent = useCallback((questionId: string) => {
-    setActiveTabState((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
+    setActiveTabState((prev) =>
+      prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2",
+    );
     setFocusedQuestionId(questionId);
   }, []);
 
@@ -530,6 +548,7 @@ export function SheetProvider({
         score: questions.length,
         total: questions.length,
         aiShared: true,
+        aiReviewFinished: true,
         markCompleted: true,
         touch1Done: true,
         touch2Done: true,
@@ -553,7 +572,9 @@ export function SheetProvider({
     if (nextIdx < reviewSteps.length) {
       const nextStep = reviewSteps[nextIdx];
       setCurrentReviewStepIdx(nextIdx);
-      setActiveTabState((prev) => (prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2"));
+      setActiveTabState((prev) =>
+        prev === "WHITEBOARD" ? "WHITEBOARD" : "PAGE_2",
+      );
       setFocusedQuestionId(nextStep.questionId);
       if (nextStep.rowId) setHighlightedRowId(nextStep.rowId);
     } else {
@@ -594,8 +615,16 @@ export function SheetProvider({
     [usedVoiceSeconds, sheet.id, finalizeSheetCompletion, answers],
   );
 
-  const rechargeWithEnergy = useCallback(async () => {
-    if (isRecharging) return;
+  const resetForFreeReplay = useCallback(() => {
+    setIsAiReviewFinished(false);
+    setCurrentReviewStepIdx(0);
+    setIsStepSolved(false);
+    setReviewSteps(makeQueue(answers));
+    setActiveTabState("WHITEBOARD");
+  }, [makeQueue, answers]);
+
+  const rechargeWithEnergy = useCallback(async (): Promise<boolean> => {
+    if (isRecharging) return false;
     setIsRecharging(true);
     try {
       const res = await fetch("/api/livekit/sheets-token", {
@@ -610,6 +639,7 @@ export function SheetProvider({
       setIsAiReviewFinished(false);
       setCurrentReviewStepIdx(0);
       setIsStepSolved(false);
+      setActiveTabState("WHITEBOARD");
       setSpriteEnergy(
         typeof data.spriteEnergy === "number"
           ? data.spriteEnergy
@@ -620,8 +650,10 @@ export function SheetProvider({
       toast.success("Recharged +10m AI Session! ⚡", {
         description: "1 Sprite Energy used. Ready to review with Vox!",
       });
+      return true;
     } catch (err: any) {
       toast.error(err?.message || "Failed to recharge session");
+      return false;
     } finally {
       setIsRecharging(false);
     }
@@ -655,7 +687,7 @@ export function SheetProvider({
 
   const checkAnswersAndUnlockAi = useCallback(async () => {
     if (isTouch1Only || isTouch2Only) {
-      toast.info("Live AI Review unlocks on Part 3 after Spoon 3!");
+      toast.info("Live AI Review unlocks on Part 3!");
       return;
     }
     if (isSharingAi || isAnalyzingSheet) return;
@@ -716,6 +748,7 @@ export function SheetProvider({
         touch1Done: true,
         touch2Done: true,
         markCompleted: isAiTimeExhausted,
+        ...(isAiTimeExhausted ? { aiReviewFinished: true } : {}),
       });
 
       setReviewSteps(queue);
@@ -747,7 +780,7 @@ export function SheetProvider({
 
   const submitPhotoAndGrade = useCallback(async () => {
     if (isTouch1Only || isTouch2Only) {
-      toast.info("Photo verification unlocks on Part 3 after Spoon 3!");
+      toast.info("Photo verification unlocks on Part 3!");
       return;
     }
     if (isSubmitting) return;
@@ -855,6 +888,7 @@ export function SheetProvider({
       spriteEnergy,
       isRecharging,
       rechargeWithEnergy,
+      resetForFreeReplay,
       highlightedRowId,
       setHighlightedRowId,
       highlightRowFromAgent,
@@ -929,6 +963,7 @@ export function SheetProvider({
       spriteEnergy,
       isRecharging,
       rechargeWithEnergy,
+      resetForFreeReplay,
       highlightedRowId,
       highlightRowFromAgent,
       focusedQuestionId,

@@ -176,6 +176,7 @@ export async function completeSpoonSheet(input: {
   score?: number;
   total?: number;
   aiShared?: boolean;
+  aiReviewFinished?: boolean;
   markCompleted?: boolean;
   touch1Done?: boolean;
   touch2Done?: boolean;
@@ -205,6 +206,9 @@ export async function completeSpoonSheet(input: {
     ...(input.score !== undefined ? { digitalScore: input.score } : {}),
     ...(input.total !== undefined ? { digitalTotal: input.total } : {}),
     aiShared: Boolean(input.aiShared ?? prevResult.aiShared),
+    aiReviewFinished: Boolean(
+      input.aiReviewFinished ?? prevResult.aiReviewFinished,
+    ),
     touch1Done: Boolean(input.touch1Done ?? prevResult.touch1Done),
     touch2Done: Boolean(input.touch2Done ?? prevResult.touch2Done),
     ...(nowCompleted
