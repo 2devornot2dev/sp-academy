@@ -21,8 +21,16 @@ import type {
 const RIGHT_ART_MASK =
   "[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_35%,black_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_35%,black_100%)]";
 
-function RomanStepPips({ spoonsDone }: { spoonsDone: number }) {
-  const labels = ["I", "II", "III"] as const;
+function RomanStepPips({
+  spoonsDone,
+  isHard = false,
+}: {
+  spoonsDone: number;
+  isHard?: boolean;
+}) {
+  const labels = isHard
+    ? (["IV", "V", "VI"] as const)
+    : (["I", "II", "III"] as const);
   return (
     <div className="mt-1 flex items-center gap-1">
       {labels.map((roman, idx) => {
@@ -47,9 +55,11 @@ function RomanStepPips({ spoonsDone }: { spoonsDone: number }) {
 function MilestoneVisualTile({
   item,
   track,
+  isCurrentPivot = false,
 }: {
   item: RoadmapMilestoneItem;
   track: "STANDARD" | "HARD";
+  isCurrentPivot?: boolean;
 }) {
   const isHard = track === "HARD";
   const st = isHard ? item.hardStatus : item.standardStatus;
@@ -58,12 +68,12 @@ function MilestoneVisualTile({
     ? item.hardImageUrl || item.standardImageUrl
     : item.standardImageUrl;
 
-  const isDone = st === "COMPLETED";
   const isBossReady = st === "BOSS_READY";
-  const isActive = st === "IN_PROGRESS";
+  const isActive =
+    st === "IN_PROGRESS" || (st === "UPCOMING" && isCurrentPivot);
 
   // 1. UPCOMING / LOCKED TILE
-  if (st === "UPCOMING") {
+  if (st === "UPCOMING" && !isActive) {
     return (
       <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-300/90 bg-gradient-to-r from-slate-100/90 via-slate-50 to-indigo-50/40 px-3 py-2.5 transition hover:border-indigo-300/80">
         <div className="relative z-10 flex items-center justify-between gap-2.5">
@@ -90,7 +100,7 @@ function MilestoneVisualTile({
     );
   }
 
-  // 2. COMPLETED (Crown), BOSS READY (Purple Swords), OR IN PROGRESS (Sky/Blue with I II III pips)
+  // 2. COMPLETED (Crown), BOSS READY (Purple Swords), OR ACTIVE / IN PROGRESS
   const cardTheme = isBossReady
     ? "border-purple-400 border-b-purple-900 bg-gradient-to-r from-violet-600 via-purple-700 to-indigo-900 text-white shadow-md shadow-purple-500/20"
     : isActive
@@ -156,11 +166,15 @@ function MilestoneVisualTile({
               {item.topic}
             </p>
             {isActive ? (
-              <RomanStepPips spoonsDone={spoons} />
+              <RomanStepPips spoonsDone={spoons} isHard={isHard} />
             ) : (
               <span className="mt-0.5 block text-[10px] font-extrabold text-white/75">
                 Milestone {item.index} •{" "}
-                {isBossReady ? "Parts I • II • III Done" : "Boss Crowned"}
+                {isBossReady
+                  ? isHard
+                    ? "Parts IV • V • VI Done"
+                    : "Parts I • II • III Done"
+                  : "Boss Crowned"}
               </span>
             )}
           </div>
@@ -178,7 +192,9 @@ function MilestoneVisualTile({
           {isBossReady
             ? "Boss Ready"
             : isActive
-              ? `${spoons}/3 Spoons`
+              ? spoons > 0
+                ? `${spoons}/3 Spoons`
+                : "Active"
               : "Done ✓"}
         </span>
       </div>
@@ -204,8 +220,30 @@ export function CurriculumRoadmapCard({
     track === "HARD"
       ? (roadmap?.hardCompletedCount ?? 0)
       : (roadmap?.standardCompletedCount ?? 0);
+  const allCrowned = total > 0 && completedCount >= total;
   const pct =
     total > 0 ? Math.min(100, Math.round((completedCount / total) * 100)) : 0;
+
+  const currentPivotIdx = useMemo(() => {
+    if (!items.length) return 0;
+    const getSt = (i: RoadmapMilestoneItem) =>
+      track === "HARD" ? i.hardStatus : i.standardStatus;
+    const activeIdx = items.findIndex(
+      (i) => getSt(i) === "BOSS_READY" || getSt(i) === "IN_PROGRESS",
+    );
+    const firstUpcomingIdx = items.findIndex((i) => getSt(i) === "UPCOMING");
+    return activeIdx !== -1
+      ? activeIdx
+      : firstUpcomingIdx !== -1
+        ? firstUpcomingIdx
+        : Math.max(0, items.length - 1);
+  }, [items, track]);
+
+  const currentMilestoneNum = Math.min(total, currentPivotIdx + 1);
+  const currentItemId = !allCrowned ? items[currentPivotIdx]?.id : null;
+  const progressLabel = allCrowned
+    ? `All ${total} milestones crowned`
+    : `Milestone ${currentMilestoneNum} of ${total}`;
 
   const visibleItems = useMemo(() => {
     return items.filter((item) => {
@@ -233,7 +271,7 @@ export function CurriculumRoadmapCard({
         <div className="shrink-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-extrabold text-slate-700">
-              {completedCount} of {total} milestones crowned
+              {progressLabel}
             </span>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
@@ -317,7 +355,12 @@ export function CurriculumRoadmapCard({
             </div>
           ) : (
             visibleItems.map((item) => (
-              <MilestoneVisualTile key={item.id} item={item} track={track} />
+              <MilestoneVisualTile
+                key={item.id}
+                item={item}
+                track={track}
+                isCurrentPivot={item.id === currentItemId}
+              />
             ))
           )}
         </div>
@@ -351,7 +394,7 @@ export function CurriculumRoadmapCard({
                 Course Milestones
               </h2>
               <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-black text-blue-700">
-                {completedCount}/{total} Done ({pct}%)
+                {progressLabel} ({pct}%)
               </span>
             </div>
             <p className="text-xs font-medium text-slate-500">
@@ -364,7 +407,12 @@ export function CurriculumRoadmapCard({
 
       <div className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
         {visibleItems.map((item) => (
-          <MilestoneVisualTile key={item.id} item={item} track={track} />
+          <MilestoneVisualTile
+            key={item.id}
+            item={item}
+            track={track}
+            isCurrentPivot={item.id === currentItemId}
+          />
         ))}
       </div>
     </section>

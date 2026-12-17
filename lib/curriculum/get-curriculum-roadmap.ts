@@ -223,7 +223,12 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
   return map;
 }
 
-/** Matches S3 modules against DB topic progress (exact match first, then fuzzy token overlap for v2.1->v2.2 renames). */
+/**
+ * Matches S3 modules against DB topic progress:
+ * Pass 1: Exact normalized topic match
+ * Pass 2: Fuzzy token overlap for v2.1->v2.2 renames
+ * Pass 3: Positional fallback for leftover passed legacy milestones so early accounts don't get stuck below 100%
+ */
 function resolveModuleMatches(
   modules: RawBakedModule[],
   progressMap: Map<string, TopicProgressEntry>,
@@ -272,6 +277,22 @@ function resolveModuleMatches(
     }
   }
 
+  // Pass 3: Pair leftover passed legacy milestones with remaining unmatched S3 modules
+  const leftoverPassed = Array.from(progressMap.entries())
+    .filter(([k, entry]) => !usedKeys.has(k) && entry.bossPassed)
+    .sort((a, b) => a[1].milestoneNumber - b[1].milestoneNumber);
+
+  if (leftoverPassed.length > 0) {
+    let cursor = 0;
+    for (const mod of modules) {
+      if (matchedByModId.has(mod.id)) continue;
+      if (cursor >= leftoverPassed.length) break;
+      const [key, entry] = leftoverPassed[cursor++];
+      matchedByModId.set(mod.id, entry);
+      usedKeys.add(key);
+    }
+  }
+
   return matchedByModId;
 }
 
@@ -286,7 +307,6 @@ function deriveStatusesForTrack(
 ): Map<string, MilestoneStatus> {
   const result = new Map<string, MilestoneStatus>();
 
-  // First check if ANY unit is already Boss Ready or has partial progress (1/3 or 2/3)
   let hasPriorUnfinishedWork = false;
   for (const e of rawEntries) {
     const spoons = Math.min(3, e.spoonsCompleted);
@@ -301,7 +321,6 @@ function deriveStatusesForTrack(
     }
   }
 
-  // Only mark a 0/3 pre-baked unit as IN_PROGRESS if there's NO Boss Ready or 1-2/3 unit waiting ahead of it
   for (const e of rawEntries) {
     if (result.has(e.modId)) continue;
     if (e.spoonsTotal > 0 && !hasPriorUnfinishedWork) {

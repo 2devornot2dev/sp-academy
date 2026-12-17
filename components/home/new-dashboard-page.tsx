@@ -22,6 +22,16 @@ export function NewDashboardPage({
   const profile = user?.profile;
   const [rightTab, setRightTab] = useState<"milestones" | "feed">("milestones");
 
+  const totalMilestones =
+    roadmap?.totalMilestones ?? languageCard.totalMilestones ?? 22;
+  const activeMilestoneNum = roadmap
+    ? Math.min(
+        totalMilestones,
+        roadmap.activeStandardIndex ??
+          Math.max(1, roadmap.standardCompletedCount + 1),
+      )
+    : languageCard.currentMilestone;
+
   return (
     <div className="flex min-h-full flex-col bg-slate-100/80 font-sans text-slate-900 selection:bg-indigo-100 lg:h-dvh lg:overflow-hidden">
       {/* 1. HEADER BANNER (Living Sprite + Tap-to-Cycle 3D Speech Bubble) */}
@@ -71,7 +81,7 @@ export function NewDashboardPage({
                           : "bg-slate-200 text-slate-600"
                       }`}
                     >
-                      {roadmap.standardCompletedCount}/{roadmap.totalMilestones}
+                      {activeMilestoneNum}/{totalMilestones}
                     </span>
                   )}
                 </button>

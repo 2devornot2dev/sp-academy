@@ -3,6 +3,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-guard";
+import { getCurriculumRoadmap } from "@/lib/curriculum/get-curriculum-roadmap";
 
 export type WordSuperlativeItem = {
   word: string;
@@ -14,6 +15,7 @@ export type WordSuperlativeItem = {
 export type WordSuperlative = WordSuperlativeItem & {
   top3: WordSuperlativeItem[]; // [1st, 2nd, 3rd]
 };
+
 export interface UserProfileData {
   id: string;
   email: string;
@@ -46,7 +48,11 @@ export interface HomeDashboardData {
     totalWordsBanked: number;
     spokenResonanceAvg: number;
     currentMilestone: number;
+    totalMilestones: number;
+    currentMilestoneTopic: string | null;
     spoonsInCurrentCycle: number; // 0, 1, 2, or 3
+    isStandardComplete: boolean;
+    isHardTrackActive: boolean;
   };
   wordSuperlatives: {
     mostSeen: WordSuperlative | null;
@@ -63,7 +69,7 @@ export interface HomeDashboardData {
     isSnoozing: boolean;
   };
   upcoming: {
-    focusType: "SPOON" | "BRIDGE" | "BOSS";
+    focusType: "SPOON" | "BRIDGE" | "BOSS" | "HARD_MODE";
     title: string;
     href: string;
     ctaLabel: string;
@@ -100,11 +106,18 @@ function getLanguageMeta(code?: string | null) {
   return { label: "English", flag: "🇬🇧" };
 }
 
+function getRomanStep(orderIndex: number, isHard: boolean) {
+  const step = ((Math.max(1, orderIndex) - 1) % 3) + 1;
+  if (isHard) return step === 1 ? "IV" : step === 2 ? "V" : "VI";
+  return step === 1 ? "I" : step === 2 ? "II" : "III";
+}
+
 export async function getHomeDashboardData(): Promise<HomeDashboardData | null> {
   const user = await requireUser();
   if (!user) return null;
 
-  const course = await prisma.foundationCourse.findFirst({
+  // Fetch BOTH tracks explicitly so activating Hard Mode never hijacks Standard stats
+  const courses = await prisma.foundationCourse.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
@@ -114,26 +127,45 @@ export async function getHomeDashboardData(): Promise<HomeDashboardData | null> 
     },
   });
 
-  const courseId = course?.id ?? "default";
-  const targetLang = course?.targetLanguage || "fr-FR";
+  const standardCourse = courses.find((c) => !c.isHardMode) ?? null;
+  const hardCourse = courses.find((c) => c.isHardMode) ?? null;
+
+  const targetLang =
+    standardCourse?.targetLanguage || hardCourse?.targetLanguage || "fr-FR";
 
   const [
-    bridges,
-    bossStages,
+    roadmap,
+    stdBridges,
+    stdBossStages,
+    hardBridges,
+    hardBossStages,
     freestyleSessions,
     spriteProfile,
     wordMatrix,
     userProfile,
   ] = await Promise.all([
-    course
+    getCurriculumRoadmap(user.id, targetLang),
+    standardCourse
       ? prisma.foundationBridge.findMany({
-          where: { foundationCourseId: course.id, userId: user.id },
+          where: { foundationCourseId: standardCourse.id, userId: user.id },
           orderBy: { bridgeIndex: "asc" },
         })
       : Promise.resolve([]),
-    course
+    standardCourse
       ? prisma.foundationBossStage.findMany({
-          where: { foundationCourseId: course.id, userId: user.id },
+          where: { foundationCourseId: standardCourse.id, userId: user.id },
+          orderBy: { milestoneIndex: "asc" },
+        })
+      : Promise.resolve([]),
+    hardCourse
+      ? prisma.foundationBridge.findMany({
+          where: { foundationCourseId: hardCourse.id, userId: user.id },
+          orderBy: { bridgeIndex: "asc" },
+        })
+      : Promise.resolve([]),
+    hardCourse
+      ? prisma.foundationBossStage.findMany({
+          where: { foundationCourseId: hardCourse.id, userId: user.id },
           orderBy: { milestoneIndex: "asc" },
         })
       : Promise.resolve([]),
@@ -183,11 +215,51 @@ export async function getHomeDashboardData(): Promise<HomeDashboardData | null> 
     }),
   ]);
 
-const bridgeByIndex = new Map(
-    bridges.map((b) => [b.bridgeIndex, b] as const),
+  const totalMilestones = roadmap.totalMilestones || 22;
+  const maxStandardSpoons = totalMilestones * 3; // 22 * 3 = 66 spoons
+
+  const standardCrowns = Math.min(
+    totalMilestones,
+    roadmap.standardCompletedCount,
+  );
+  const hardCrowns = Math.min(totalMilestones, roadmap.hardCompletedCount);
+  const isStandardComplete =
+    totalMilestones > 0 && standardCrowns >= totalMilestones;
+
+  const rawStdSpoonsDone = (standardCourse?.lessons ?? []).filter((l) =>
+    Boolean(l.completedAt),
+  ).length;
+  const rawHardSpoonsDone = (hardCourse?.lessons ?? []).filter((l) =>
+    Boolean(l.completedAt),
+  ).length;
+
+  // Cap Standard spoons at 66 (22 milestones * 3) before Hard Mode adds on top
+  const spoonsCompleted =
+    Math.min(rawStdSpoonsDone, maxStandardSpoons) +
+    Math.min(rawHardSpoonsDone, maxStandardSpoons);
+  const bridgesCompleted =
+    Math.min(
+      stdBridges.filter((b) => Boolean(b.passed)).length,
+      maxStandardSpoons,
+    ) +
+    Math.min(
+      hardBridges.filter((b) => Boolean(b.passed)).length,
+      maxStandardSpoons,
+    );
+  const bossesDefeated = standardCrowns + hardCrowns;
+
+  // Active track: Hard Mode once Standard is 22/22 AND Hard Mode course exists
+  const isHardTrackActive = Boolean(isStandardComplete && hardCourse);
+  const activeCourse = isHardTrackActive ? hardCourse : standardCourse;
+  const activeCourseId = activeCourse?.id ?? "default";
+  const activeBridges = isHardTrackActive ? hardBridges : stdBridges;
+  const activeBossStages = isHardTrackActive ? hardBossStages : stdBossStages;
+
+  const bridgeByIndex = new Map(
+    activeBridges.map((b) => [b.bridgeIndex, b] as const),
   );
   const bossByMilestoneIndex = new Map(
-    bossStages.map((b) => [b.milestoneIndex, b] as const),
+    activeBossStages.map((b) => [b.milestoneIndex, b] as const),
   );
 
   // Check 5-per-day cap for Freestyle sessions
@@ -198,7 +270,7 @@ const bridgeByIndex = new Map(
   ).length;
   const hitDailyCap = todaySessionCount >= 5;
 
-  const lessons = (course?.lessons ?? []).map((lesson) => {
+  const lessons = (activeCourse?.lessons ?? []).map((lesson) => {
     const isMilestone = lesson.orderIndex % 3 === 0;
     const milestoneIndex = isMilestone ? lesson.orderIndex / 3 : null;
     return {
@@ -210,90 +282,129 @@ const bridgeByIndex = new Map(
     };
   });
 
-  const spoonsCompleted = lessons.filter((l) => Boolean(l.completedAt)).length;
-  const bridgesCompleted = bridges.filter((b) => Boolean(b.passed)).length;
-  const bossesDefeated = bossStages.filter((b) => Boolean(b.passed)).length;
+  // Derive current 1..22 milestone straight from the Curriculum Roadmap (single source of truth!)
+  const roadmapActiveIdx = isHardTrackActive
+    ? roadmap.activeHardIndex
+    : roadmap.activeStandardIndex;
+  const completedOnActiveTrack = isHardTrackActive
+    ? hardCrowns
+    : standardCrowns;
+  const currentMilestone = Math.min(
+    totalMilestones,
+    roadmapActiveIdx ?? Math.max(1, completedOnActiveTrack + 1),
+  );
+  const currentRoadmapItem =
+    roadmap.items.find((i) => i.index === currentMilestone) ?? null;
+  const currentMilestoneTopic = currentRoadmapItem?.topic ?? null;
 
   // =========================================================================
-  // EXACT SAME PROGRESSION LOOP AS getLearningPath(userId)
+  // UPCOMING FOCUS & HERO CARD STATE
   // =========================================================================
-  let focusType: "SPOON" | "BRIDGE" | "BOSS" = "SPOON";
-  let upcomingTitle = `Spoon ${spoonsCompleted + 1}`;
+  let focusType: "SPOON" | "BRIDGE" | "BOSS" | "HARD_MODE" = "SPOON";
+  let upcomingTitle = `${isHardTrackActive ? "Hard Spoon IV" : "Spoon I"}`;
   let upcomingHref = "/learning-hub";
-  let ctaLabel = `Start Spoon ${spoonsCompleted + 1}`;
-  let activeMilestoneIndex = bossesDefeated + 1;
+  let ctaLabel = upcomingTitle;
+  let spoonsInCurrentCycle = isHardTrackActive
+    ? (currentRoadmapItem?.hardSpoonsDone ?? 0)
+    : (currentRoadmapItem?.standardSpoonsDone ?? 0);
 
-  for (let i = 0; i < lessons.length; i++) {
-    const lesson = lessons[i];
-    const mIdx = Math.ceil(lesson.orderIndex / 3);
+  if (isStandardComplete && !hardCourse) {
+    // All 22 Standard Milestones (66 Spoons) Crowned -> Handoff to Hard Mode!
+    focusType = "HARD_MODE";
+    upcomingTitle = "Enter Hard Mode (Parts IV–VI)";
+    upcomingHref = "/learning-hub";
+    ctaLabel = "Enter Hard Mode";
+    spoonsInCurrentCycle = 3;
+  } else if (isHardTrackActive && hardCrowns >= totalMilestones) {
+    focusType = "HARD_MODE";
+    upcomingTitle = "All Standard & Hard Milestones Crowned!";
+    upcomingHref = "/learning-hub";
+    ctaLabel = "Open Learning Hub";
+    spoonsInCurrentCycle = 3;
+  } else {
+    // Walk lessons on active track (strictly within the 22-milestone / 66-spoon cap)
+    const cappedLessons = lessons.filter(
+      (l) => l.orderIndex <= maxStandardSpoons,
+    );
+    let foundPending = false;
 
-    // 1. Spoon not completed yet
-    if (!lesson.completedAt) {
-      focusType = "SPOON";
-      activeMilestoneIndex = mIdx;
-      upcomingTitle = lesson.title || `Spoon ${lesson.orderIndex}`;
-      upcomingHref = `/foundation/${lesson.id}/${courseId}`;
-      ctaLabel = `Start Spoon ${lesson.orderIndex}`;
-      break;
-    }
+    for (let i = 0; i < cappedLessons.length; i++) {
+      const lesson = cappedLessons[i];
+      const mIdx = Math.ceil(lesson.orderIndex / 3);
+      const stepRoman = getRomanStep(lesson.orderIndex, isHardTrackActive);
+      const spoonLabel = isHardTrackActive
+        ? `Hard Spoon ${stepRoman}`
+        : `Spoon ${stepRoman}`;
 
-    // 2. Spoon completed, but Bridge not passed yet
-    if (!lesson.bridge || !lesson.bridge.passed) {
-      focusType = "BRIDGE";
-      activeMilestoneIndex = mIdx;
-      upcomingTitle = `Vocab Bridge ${lesson.orderIndex}`;
-      upcomingHref = lesson.bridge
-        ? `/foundation/vocab/${lesson.bridge.id}`
-        : "/learning-hub";
-      ctaLabel = `Start Bridge ${lesson.orderIndex}`;
-      break;
-    }
-
-    // 3. Every 3rd Spoon: after Bridge is passed, check Boss Stage!
-    if (lesson.orderIndex % 3 === 0) {
-      const boss = lesson.bossStage;
-      if (!boss || boss.status === "BUILDING" || !boss.passed) {
-        focusType = "BOSS";
-        activeMilestoneIndex = mIdx;
-
-        const hasConvoForMilestone = freestyleSessions.some(
-          (s) => s.milestoneIndex === mIdx,
-        );
-        const freestyleUnlocked =
-          Boolean(boss?.passed) || hasConvoForMilestone || hitDailyCap;
-
-        if (!boss || boss.status === "BUILDING") {
-          upcomingTitle = `Building Boss Stage ${mIdx}...`;
-          upcomingHref = "/learning-hub";
-          ctaLabel = `View Boss Stage ${mIdx}`;
-        } else if (!freestyleUnlocked) {
-          upcomingTitle = `Unlock Boss Stage ${mIdx}`;
-          upcomingHref = "/conversation";
-          ctaLabel = `Start 3-Min AI Chat`;
-        } else {
-          upcomingTitle = `Boss Stage ${mIdx}`;
-          upcomingHref = `/foundation/boss/${boss.id}`;
-          ctaLabel = `Challenge Boss ${mIdx}`;
-        }
+      if (!lesson.completedAt) {
+        focusType = "SPOON";
+        upcomingTitle = lesson.title || spoonLabel;
+        upcomingHref = `/foundation/${lesson.id}/${activeCourseId}`;
+        ctaLabel = `Start ${spoonLabel}`;
+        foundPending = true;
         break;
       }
+
+      if (!lesson.bridge || !lesson.bridge.passed) {
+        focusType = "BRIDGE";
+        upcomingTitle = `${isHardTrackActive ? "Hard " : ""}Vocab Bridge ${stepRoman}`;
+        upcomingHref = lesson.bridge
+          ? `/foundation/vocab/${lesson.bridge.id}`
+          : "/learning-hub";
+        ctaLabel = `Start Bridge ${stepRoman}`;
+        foundPending = true;
+        break;
+      }
+
+      if (lesson.orderIndex % 3 === 0) {
+        const boss = lesson.bossStage;
+        if (!boss || boss.status === "BUILDING" || !boss.passed) {
+          focusType = "BOSS";
+
+          const hasConvoForMilestone = freestyleSessions.some(
+            (s) => s.milestoneIndex === mIdx,
+          );
+          const freestyleUnlocked =
+            Boolean(boss?.passed) || hasConvoForMilestone || hitDailyCap;
+
+          if (!boss || boss.status === "BUILDING") {
+            upcomingTitle = `Building Milestone ${currentMilestone} Boss...`;
+            upcomingHref = "/learning-hub";
+            ctaLabel = `View Boss Stage`;
+          } else if (!freestyleUnlocked) {
+            upcomingTitle = `Unlock Milestone ${currentMilestone} Boss`;
+            upcomingHref = "/conversation";
+            ctaLabel = `Start 3-Min AI Chat`;
+          } else {
+            upcomingTitle = `${isHardTrackActive ? "Hard " : ""}Milestone ${currentMilestone} Boss`;
+            upcomingHref = `/foundation/boss/${boss.id}`;
+            ctaLabel = `Challenge Boss`;
+          }
+          foundPending = true;
+          break;
+        }
+      }
+    }
+
+    if (!foundPending) {
+      const nextStepRoman = getRomanStep(
+        spoonsInCurrentCycle + 1,
+        isHardTrackActive,
+      );
+      upcomingTitle = isHardTrackActive
+        ? `Hard Spoon ${nextStepRoman}`
+        : `Spoon ${nextStepRoman}`;
+      upcomingHref = "/learning-hub";
+      ctaLabel = `Open Learning Hub`;
     }
   }
 
-  // Compute how many Spoons in the active milestone cycle (1..3) are fully done (Spoon + Bridge)
-  const cycleStartOrder = (activeMilestoneIndex - 1) * 3 + 1;
-  const cycleEndOrder = activeMilestoneIndex * 3;
-  const cycleLessons = lessons.filter(
-    (l) => l.orderIndex >= cycleStartOrder && l.orderIndex <= cycleEndOrder,
-  );
-  const spoonsInCurrentCycle = cycleLessons.filter(
-    (l) => Boolean(l.completedAt) && Boolean(l.bridge?.passed),
-  ).length;
-
   const stepsUntilNextBoss =
-    focusType === "BOSS" ? 0 : Math.max(1, 3 - spoonsInCurrentCycle);
+    focusType === "BOSS" || focusType === "HARD_MODE"
+      ? 0
+      : Math.max(1, 3 - spoonsInCurrentCycle);
 
-// =========================================================================
+  // =========================================================================
   // WORD MATRIX STATS (Top 3 per category: 1st, 2nd, 3rd)
   // =========================================================================
   const allWords = (wordMatrix?.wordStats ?? []) as any[];
@@ -312,10 +423,7 @@ const bridgeByIndex = new Map(
 
   const usedPrimaryWords = new Set<string>();
 
-  const sortUniqueByMetric = (
-    list: any[],
-    scoreFn: (w: any) => number,
-  ) => {
+  const sortUniqueByMetric = (list: any[], scoreFn: (w: any) => number) => {
     const valid = list.filter((w) => w?.word && scoreFn(w) > 0);
     const sorted = [...valid].sort((a, b) => scoreFn(b) - scoreFn(a));
 
@@ -339,7 +447,6 @@ const bridgeByIndex = new Map(
     const deduped = sortUniqueByMetric(list, scoreFn);
     if (deduped.length === 0) return null;
 
-    // Pick unique #1 across the 4 cards first
     const primary =
       deduped.find(
         (w) => !usedPrimaryWords.has(String(w.word).trim().toLowerCase()),
@@ -348,7 +455,6 @@ const bridgeByIndex = new Map(
     const primaryKey = String(primary.word).trim().toLowerCase();
     usedPrimaryWords.add(primaryKey);
 
-    // Pick 2nd and 3rd for this card (preferring words not used as #1 elsewhere)
     const remaining = deduped.filter(
       (w) => String(w.word).trim().toLowerCase() !== primaryKey,
     );
@@ -403,10 +509,12 @@ const bridgeByIndex = new Map(
   );
 
   const nextBossReward =
-    BOSS_UNLOCK_CATALOG[activeMilestoneIndex - 1] ||
-    `Milestone ${activeMilestoneIndex} Crown`;
+    focusType === "HARD_MODE"
+      ? "Hard Mode Gauntlet (Parts IV–VI)"
+      : BOSS_UNLOCK_CATALOG[currentMilestone - 1] ||
+        `Milestone ${currentMilestone} Crown`;
 
-  const langMeta = getLanguageMeta(course?.targetLanguage);
+  const langMeta = getLanguageMeta(targetLang);
   const rankTitle =
     RANK_TITLES[Math.min(RANK_TITLES.length - 1, bossesDefeated)];
 
@@ -420,20 +528,24 @@ const bridgeByIndex = new Map(
       profile: userProfile ?? null,
     },
     languageCard: {
-      courseId,
-      nativeLanguage: course?.nativeLanguage || "en-US",
-      targetLanguage: course?.targetLanguage || "fr-FR",
+      courseId: activeCourseId,
+      nativeLanguage: standardCourse?.nativeLanguage || "en-US",
+      targetLanguage: targetLang,
       languageLabel: langMeta.label,
       flag: langMeta.flag,
       rankTitle,
-      tierNumber: bossesDefeated + 1,
+      tierNumber: Math.min(totalMilestones, bossesDefeated + 1),
       spoonsCompleted,
       bridgesCompleted,
       bossesDefeated,
       totalWordsBanked,
       spokenResonanceAvg,
-      currentMilestone: activeMilestoneIndex,
+      currentMilestone,
+      totalMilestones,
+      currentMilestoneTopic,
       spoonsInCurrentCycle,
+      isStandardComplete,
+      isHardTrackActive,
     },
     wordSuperlatives: {
       mostSeen,
