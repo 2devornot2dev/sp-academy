@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
+import { useBook } from "@/context/book-context";
 
 export interface RelatedBookItem {
   id: string;
@@ -30,25 +31,19 @@ export interface RelatedBookItem {
   isNextEpisode: boolean;
 }
 
-interface BookNetflixOutroProps {
-  title: string;
-  fallbackCoverUrl?: string;
-  relatedBooks: RelatedBookItem[];
-  onReplay: () => void;
-  onExitImmersive: () => void;
-  onBackToBookshelf: () => void;
-  onSelectBook: (slug: string) => void;
-}
+export function BookNetflixOutroStage() {
+  const {
+    book,
+    currentTranslation,
+    relatedBooks,
+    handleRestartBook,
+    exitImmersiveMode,
+    handleExitBook,
+    handleJumpToBookInImmersive,
+  } = useBook();
 
-export function BookNetflixOutroStage({
-  title,
-  fallbackCoverUrl,
-  relatedBooks,
-  onReplay,
-  onExitImmersive,
-  onBackToBookshelf,
-  onSelectBook,
-}: BookNetflixOutroProps) {
+  const title = currentTranslation?.title || book.slug;
+  const fallbackCoverUrl = book.mediaUrls?.coverImageUrl;
   const railScrollRef = useRef<HTMLDivElement | null>(null);
   const upNextBook = relatedBooks[0] || null;
   const backdropUrl = upNextBook?.coverImageUrl || fallbackCoverUrl;
@@ -91,7 +86,7 @@ export function BookNetflixOutroStage({
 
           <button
             type="button"
-            onClick={onReplay}
+            onClick={handleRestartBook}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md transition hover:bg-white/20"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -102,7 +97,7 @@ export function BookNetflixOutroStage({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onExitImmersive}
+            onClick={() => void exitImmersiveMode()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-black text-white backdrop-blur-md transition hover:bg-white/20"
           >
             <Minimize2 className="h-3.5 w-3.5" />
@@ -111,7 +106,7 @@ export function BookNetflixOutroStage({
 
           <button
             type="button"
-            onClick={onBackToBookshelf}
+            onClick={() => void handleExitBook()}
             className="inline-flex items-center gap-1.5 rounded-xl border-b-2 border-slate-700 bg-white px-4 py-1.5 text-xs font-black text-slate-950 shadow-md transition hover:bg-slate-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -125,7 +120,7 @@ export function BookNetflixOutroStage({
         <div className="relative z-10 my-auto flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-slate-900/75 p-4 shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <div
-              onClick={() => onSelectBook(upNextBook.slug)}
+              onClick={() => handleJumpToBookInImmersive(upNextBook.slug)}
               className="group relative aspect-[16/9] w-44 shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 border-emerald-400/60 bg-slate-800 shadow-lg sm:w-56"
             >
               <img
@@ -177,7 +172,7 @@ export function BookNetflixOutroStage({
 
           <button
             type="button"
-            onClick={() => onSelectBook(upNextBook.slug)}
+            onClick={() => handleJumpToBookInImmersive(upNextBook.slug)}
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3.5 text-xs font-black text-white shadow-xl shadow-emerald-500/30 transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:text-sm"
           >
             <Play className="h-4 w-4 fill-current" />
@@ -220,7 +215,7 @@ export function BookNetflixOutroStage({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onSelectBook(item.slug)}
+                onClick={() => handleJumpToBookInImmersive(item.slug)}
                 className="group relative flex w-52 shrink-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-900/85 text-left transition duration-200 hover:-translate-y-1 hover:border-sky-400 hover:shadow-xl sm:w-60"
               >
                 <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-800">

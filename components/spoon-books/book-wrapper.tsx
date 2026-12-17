@@ -1,7 +1,6 @@
 // components/spoon-books/book-wrapper.tsx
 "use client";
 
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
@@ -23,16 +22,7 @@ import {
   Loader2,
   Maximize2,
 } from "lucide-react";
-import { useSprite } from "@/context/sprite-context";
-import { usePronunciation } from "@/context/pronunciation-context";
-import { playSfx, preloadSfx } from "@/lib/sfx";
-import type {
-  LocalizedPage,
-  CheckpointOption,
-  PageDefinition,
-  BookSentence,
-  SentenceSfxCue,
-} from "@/lib/schema/book-schema";
+import { BookProvider, useBook } from "@/context/book-context";
 import { SfxPillBar } from "./sfx-pill";
 import { BookCheckpointDrawer } from "./book-checkpoint-drawer";
 import { BookCoverStage, BookOutroStage } from "./book-cover-and-outro";
@@ -42,17 +32,7 @@ import {
   BookNetflixOutroStage,
   type RelatedBookItem,
 } from "./book-netflix-outro";
-import { useBookImmersive } from "./use-book-immersive";
-import {
-  SPEED_OPTIONS,
-  CAMERA_MOTIONS,
-  cleanTokenKey,
-  parseAzurePronunciation,
-  resolveCheckpointTargetPhrase,
-  type ReadingMode,
-  type PagePronResult,
-  type BookWrapperProps,
-} from "./book-types";
+import { SPEED_OPTIONS, type BookWrapperProps } from "./book-types";
 
 export type {
   ReadingMode,
@@ -62,883 +42,91 @@ export type {
 } from "./book-types";
 export type { RelatedBookItem } from "./book-netflix-outro";
 
-export function BookWrapper({
-  book,
-  relatedBooks = [],
-  userPlan = "founder",
-  initialPage = 0,
-  initialCompletedCheckpoints = [],
-  initialPronunciationScores = {},
-  onBackToLibrary,
-  onSelectBook,
-  onSaveProgress,
-}: BookWrapperProps & {
-  relatedBooks?: RelatedBookItem[];
-  onSelectBook?: (slug: string) => void;
-}) {
-  const { profile } = useSprite();
+export function BookWrapper(
+  props: BookWrapperProps & {
+    relatedBooks?: RelatedBookItem[];
+    onSelectBook?: (slug: string) => void;
+  },
+) {
+  return (
+    <BookProvider {...props}>
+      <BookStageShell />
+    </BookProvider>
+  );
+}
+
+function BookStageShell() {
   const {
-    status: pronStatus,
-    isRecording,
-    assessSpeech,
-    stopRecording,
-    cancelAssessment,
-  } = usePronunciation();
-
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const ambientAudioRef = useRef<HTMLAudioElement | null>(null);
-  const sfxAudioRef = useRef<HTMLAudioElement | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const sequenceCancelledRef = useRef<boolean>(false);
-
-  const [activeSfxSentenceIdx, setActiveSfxSentenceIdx] = useState<
-    number | null
-  >(null);
-  const [sfxUrlOverrides, setSfxUrlOverrides] = useState<
-    Record<string, string>
-  >({});
-  const [showVocabPopover, setShowVocabPopover] = useState(false);
-
-  const {
-    isMobileLandscape,
-    isLandscape,
-    isNativeFullscreen,
-    supportsNativeFullscreen,
+    book,
     isImmersiveCinema,
-    showHudInCinema,
-    setShowHudInCinema,
-    requestTrueBrowserFullscreen,
-    enterImmersiveMode,
-    exitImmersiveMode,
-    prepareExitToLibrary,
-    prepareJumpToNextBook,
-  } = useBookImmersive();
-
-  // 1. LANGUAGE & EDITION
-  const defaultLang = profile?.targetLanguage || "fr-FR";
-  const availableLanguages = Object.keys(book.translations || {});
-  const [selectedLang, setSelectedLang] = useState<string>(
-    book.translations[defaultLang]
-      ? defaultLang
-      : availableLanguages[0] || "fr-FR",
-  );
-  const isMultiLangUnlocked =
-    userPlan === "unlimited" || userPlan === "enterprise";
-
-  const currentTranslation = useMemo(() => {
-    return (
-      book.translations[selectedLang] ||
-      book.translations[defaultLang] ||
-      book.translations[availableLanguages[0]]
-    );
-  }, [book.translations, selectedLang, defaultLang, availableLanguages]);
-
-  const totalPages =
-    currentTranslation?.pages?.length || book.pageImageS3Keys?.length || 5;
-  const outroPage = totalPages + 1;
-
-  // 2. MODE & PROGRESS STATE
-  const [readingMode, setReadingMode] = useState<ReadingMode>("read");
-  const [currentPage, setCurrentPage] = useState<number>(initialPage);
-  const [completedCheckpoints, setCompletedCheckpoints] = useState<Set<number>>(
-    new Set(initialCompletedCheckpoints),
-  );
-  const [pagePronScores, setPagePronScores] = useState<
-    Record<string, PagePronResult>
-  >(initialPronunciationScores);
-  const [checkpointPronResult, setCheckpointPronResult] =
-    useState<PagePronResult | null>(null);
-  const [recordingTarget, setRecordingTarget] = useState<
-    "page" | "checkpoint" | null
-  >(null);
-
-  const [isCheckpointDrawerOpen, setIsCheckpointDrawerOpen] = useState(false);
-  const [selectedOption, setSelectedOption] = useState<CheckpointOption | null>(
-    null,
-  );
-  const [emojiBurstKey, setEmojiBurstKey] = useState<number>(0);
-  const [wrongShakeKey, setWrongShakeKey] = useState<number>(0);
-
-  // 3. AUDIO & WORD-TRACKING STATE
-  const [playbackSpeed, setPlaybackSpeed] = useState<number>(0.85);
-  const [activeSentenceIdx, setActiveSentenceIdx] = useState<number | null>(
-    null,
-  );
-  const [activeWordIdx, setActiveWordIdx] = useState<number | null>(null);
-  const [isPlayingPage, setIsPlayingPage] = useState<boolean>(false);
-  const [activeVocab, setActiveVocab] = useState<PageDefinition | null>(null);
-  const [showTranslations, setShowTranslations] = useState<boolean>(true);
-  const [isAudioMuted, setIsAudioMuted] = useState(false);
-  const [isMusicEnabled, setIsMusicEnabled] = useState(true);
-
-  const pageScoreKey = `${selectedLang}:p${currentPage}`;
-  const currentPagePron = pagePronScores[pageScoreKey] || null;
-  const hasReadCurrentPageAloud = Boolean(currentPagePron);
-  const isPlayDisabled =
-    isRecording || (readingMode === "read" && !hasReadCurrentPageAloud);
-
-  const activePageContent: LocalizedPage | undefined =
-    currentPage >= 1 && currentPage <= totalPages
-      ? currentTranslation?.pages?.[currentPage - 1]
-      : undefined;
-
-  const checkpointTargetPhrase = useMemo(
-    () => resolveCheckpointTargetPhrase(activePageContent),
-    [activePageContent],
-  );
-
-  const activePageImageUrl =
-    book.mediaUrls?.pageImageUrls?.[currentPage - 1] ||
-    book.mediaUrls?.coverImageUrl ||
-    book.characterAvatarUrl;
-
-  const ambientBackdropUrl =
-    currentPage === 0
-      ? book.mediaUrls?.coverImageUrl || book.characterAvatarUrl
-      : activePageImageUrl;
-
-  const isAudioActive = isPlayingPage || activeSentenceIdx !== null;
-  const isSpeakingCheckpointOpen =
-    isCheckpointDrawerOpen &&
-    activePageContent?.checkpoint?.type === "speak_phrase";
-
-  const cameraMotion =
-    CAMERA_MOTIONS[(Math.max(1, currentPage) - 1) % CAMERA_MOTIONS.length];
-
-  const AMBIENT_VOLUME = 0.56;
-  const AMBIENT_VOLUME_DUCKED = 0.28;
-  const SFX_VOLUME = 0.32;
-
-  useEffect(() => {
-    preloadSfx();
-    const bg = new Audio("/sfx/book-ambient.mp3");
-    bg.loop = true;
-    bg.preload = "auto";
-    bg.volume = AMBIENT_VOLUME;
-    ambientAudioRef.current = bg;
-    return () => {
-      bg.pause();
-      bg.src = "";
-      ambientAudioRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const bg = ambientAudioRef.current;
-    if (!bg) return;
-
-    const shouldPlay =
-      isMusicEnabled &&
-      !isAudioMuted &&
-      currentPage >= 1 &&
-      currentPage <= totalPages &&
-      !isSpeakingCheckpointOpen &&
-      !isRecording;
-
-    if (!shouldPlay) {
-      bg.pause();
-      return;
-    }
-
-    bg.volume = isAudioActive ? AMBIENT_VOLUME_DUCKED : AMBIENT_VOLUME;
-    if (bg.paused) {
-      void bg.play().catch(() => {});
-    }
-  }, [
-    isMusicEnabled,
-    isAudioMuted,
-    currentPage,
+    selectedLang,
+    availableLanguages,
+    isMultiLangUnlocked,
+    handleChangeLanguage,
+    currentTranslation,
     totalPages,
-    isAudioActive,
-    isSpeakingCheckpointOpen,
-    isRecording,
-  ]);
-
-  const latestPageContentRef = useRef(activePageContent);
-  latestPageContentRef.current = activePageContent;
-
-  const shuffledOptions = useMemo(() => {
-    const opts = latestPageContentRef.current?.checkpoint?.options;
-    if (!opts) return [];
-    const shuffled = [...opts];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, selectedLang]);
-
-  const stopAudio = useCallback(() => {
-    sequenceCancelledRef.current = true;
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    setIsPlayingPage(false);
-    setActiveSentenceIdx(null);
-    setActiveWordIdx(null);
-  }, []);
-
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.playbackRate = playbackSpeed;
-    }
-  }, [playbackSpeed]);
-
-  const resolveAudioUrl = useCallback(
-    (s3Key?: string | null) => {
-      if (!s3Key) return undefined;
-      return (
-        sfxUrlOverrides[s3Key] ||
-        book.mediaUrls?.sentenceAudioUrls?.[s3Key] ||
-        s3Key
-      );
-    },
-    [book.mediaUrls?.sentenceAudioUrls, sfxUrlOverrides],
-  );
-
-  const playSentenceSfx = useCallback(
-    (
-      sfx?: SentenceSfxCue | null,
-      idx?: number,
-      overrideUrl?: string,
-    ): Promise<void> => {
-      return new Promise((resolve) => {
-        if (!sfx?.audioS3Key || isAudioMuted) {
-          resolve();
-          return;
-        }
-        const url = overrideUrl || resolveAudioUrl(sfx.audioS3Key);
-        if (!url || !url.startsWith("http")) {
-          resolve();
-          return;
-        }
-
-        if (sfxAudioRef.current) {
-          sfxAudioRef.current.pause();
-        }
-        const sfxAudio = new Audio(url);
-        sfxAudio.volume = SFX_VOLUME;
-        sfxAudioRef.current = sfxAudio;
-
-        if (typeof idx === "number") {
-          setActiveSfxSentenceIdx(idx);
-        }
-
-        const done = () => {
-          if (typeof idx === "number") {
-            setActiveSfxSentenceIdx((cur) => (cur === idx ? null : cur));
-          }
-          resolve();
-        };
-
-        const safetyCap = setTimeout(done, 1600);
-        sfxAudio.onended = () => {
-          clearTimeout(safetyCap);
-          done();
-        };
-        sfxAudio.onerror = () => {
-          clearTimeout(safetyCap);
-          done();
-        };
-        sfxAudio.play().catch(() => {
-          clearTimeout(safetyCap);
-          done();
-        });
-      });
-    },
-    [isAudioMuted, resolveAudioUrl],
-  );
-
-  const pageSfxCues = useMemo(() => {
-    const list: Array<{ sentenceIdx: number; sfx: SentenceSfxCue }> = [];
-    (activePageContent?.sentences || []).forEach((s, idx) => {
-      if (s.sfx?.audioS3Key) {
-        list.push({ sentenceIdx: idx, sfx: s.sfx });
-      }
-    });
-    return list;
-  }, [activePageContent?.sentences]);
-
-  const playSentenceWithWordTracking = useCallback(
-    (sentence: BookSentence, sentenceIdx?: number): Promise<void> => {
-      return new Promise((resolve) => {
-        if (!sentence.audioS3Key || isAudioMuted) {
-          resolve();
-          return;
-        }
-        const url = resolveAudioUrl(sentence.audioS3Key);
-        if (!url || !url.startsWith("http")) {
-          resolve();
-          return;
-        }
-
-        if (audioRef.current) audioRef.current.pause();
-        if (rafRef.current) cancelAnimationFrame(rafRef.current);
-
-        const audio = new Audio(url);
-        audio.playbackRate = playbackSpeed;
-        if ("preservesPitch" in audio) {
-          audio.preservesPitch = true;
-        }
-        audioRef.current = audio;
-
-        const words = sentence.textTarget.trim().split(/\s+/);
-        const timestamps = sentence.wordTimestamps || [];
-        const resolvedSentIdx = sentenceIdx ?? sentence.sentenceIndex ?? 0;
-
-        const sfxCue = sentence.sfx?.audioS3Key ? sentence.sfx : null;
-        const targetAnchorIdx =
-          sfxCue?.trigger === "after_word" &&
-          typeof sfxCue.anchorWordIndex === "number" &&
-          sfxCue.anchorWordIndex >= 0
-            ? Math.min(sfxCue.anchorWordIndex, words.length - 1)
-            : -1;
-        let sfxFired = false;
-
-        const updateWordHighlight = () => {
-          if (!audioRef.current || audioRef.current.paused) return;
-          const currentMs = audioRef.current.currentTime * 1000;
-          let nextWordIdx: number | null = null;
-
-          if (timestamps.length > 0) {
-            let matchedIdx = -1;
-            for (let i = 0; i < timestamps.length; i++) {
-              const ts = timestamps[i];
-              if (currentMs >= ts.startMs - 60 && currentMs <= ts.endMs + 120) {
-                matchedIdx = i;
-                break;
-              }
-              if (currentMs >= ts.startMs) {
-                matchedIdx = i;
-              }
-            }
-            if (matchedIdx !== -1) {
-              nextWordIdx = Math.min(matchedIdx, words.length - 1);
-            }
-          } else if (audioRef.current.duration > 0) {
-            const progress =
-              audioRef.current.currentTime / audioRef.current.duration;
-            nextWordIdx = Math.min(
-              words.length - 1,
-              Math.floor(progress * words.length),
-            );
-          }
-
-          if (nextWordIdx !== null) {
-            setActiveWordIdx(nextWordIdx);
-            if (sfxCue && !sfxFired && targetAnchorIdx >= 0) {
-              const anchorTs = timestamps[targetAnchorIdx];
-              const reachedAnchor = anchorTs
-                ? currentMs >= anchorTs.endMs - 60
-                : nextWordIdx >= targetAnchorIdx;
-
-              if (reachedAnchor) {
-                sfxFired = true;
-                void playSentenceSfx(sfxCue, resolvedSentIdx);
-              }
-            }
-          }
-
-          rafRef.current = requestAnimationFrame(updateWordHighlight);
-        };
-
-        audio.onplay = () => {
-          setActiveWordIdx(0);
-          rafRef.current = requestAnimationFrame(updateWordHighlight);
-        };
-
-        const cleanupOnError = () => {
-          if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-          }
-          setActiveWordIdx(null);
-          resolve();
-        };
-
-        audio.onended = async () => {
-          if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-          }
-          setActiveWordIdx(null);
-
-          if (sfxCue && !sfxFired && !sequenceCancelledRef.current) {
-            sfxFired = true;
-            await playSentenceSfx(sfxCue, resolvedSentIdx);
-          }
-          resolve();
-        };
-
-        audio.onerror = cleanupOnError;
-        audio.play().catch(cleanupOnError);
-      });
-    },
-    [isAudioMuted, playbackSpeed, resolveAudioUrl, playSentenceSfx],
-  );
-
-  const playVocabAudio = useCallback(
-    (s3Key?: string | null) => {
-      if (!s3Key || isAudioMuted) return;
-      const url = resolveAudioUrl(s3Key);
-      if (!url || !url.startsWith("http")) return;
-      if (audioRef.current) audioRef.current.pause();
-      const audio = new Audio(url);
-      audio.playbackRate = playbackSpeed;
-      audioRef.current = audio;
-      void audio.play().catch(() => {});
-    },
-    [isAudioMuted, playbackSpeed, resolveAudioUrl],
-  );
-
-  const runPageNarration = useCallback(
-    async (sentences: BookSentence[]) => {
-      if (!sentences.length) return;
-      sequenceCancelledRef.current = false;
-      setIsPlayingPage(true);
-
-      for (let i = 0; i < sentences.length; i++) {
-        if (sequenceCancelledRef.current) break;
-        setActiveSentenceIdx(i);
-        await playSentenceWithWordTracking(sentences[i], i);
-
-        if (!sequenceCancelledRef.current && i < sentences.length - 1) {
-          await new Promise((r) => setTimeout(r, 380));
-        }
-      }
-
-      if (!sequenceCancelledRef.current) {
-        setIsPlayingPage(false);
-        setActiveSentenceIdx(null);
-        setActiveWordIdx(null);
-      }
-    },
-    [playSentenceWithWordTracking],
-  );
-
-  const handlePlayAllSentences = useCallback(async () => {
-    if (isPlayDisabled || !activePageContent?.sentences?.length) return;
-    if (isPlayingPage) {
-      stopAudio();
-      return;
-    }
-    await runPageNarration(activePageContent.sentences);
-  }, [
-    isPlayDisabled,
+    readingMode,
+    currentPage,
+    completedCheckpoints,
+    currentPagePron,
+    hasReadCurrentPageAloud,
+    isCurrentPageSolved,
+    isCurrentPageGated,
     activePageContent,
+    activePageImageUrl,
+    ambientBackdropUrl,
+    cameraMotion,
+    pageVocabSet,
+    pageSfxCues,
+    playbackSpeed,
+    setPlaybackSpeed,
+    activeSentenceIdx,
+    activeWordIdx,
     isPlayingPage,
-    runPageNarration,
-    stopAudio,
-  ]);
-
-  const syncProgress = useCallback(
-    (
-      page: number,
-      checkpoints: Set<number>,
-      scores: Record<string, PagePronResult> = pagePronScores,
-    ) => {
-      if (!onSaveProgress) return;
-      void onSaveProgress({
-        bookId: book.id,
-        targetLanguage: selectedLang,
-        currentPage: page,
-        completedCheckpoints: Array.from(checkpoints),
-        isFinished: page === outroPage,
-        pronunciationScores: scores,
-      });
-    },
-    [book.id, selectedLang, onSaveProgress, outroPage, pagePronScores],
-  );
-
-  const handleReadPageAloud = useCallback(async () => {
-    if (!activePageContent?.sentences?.length) return;
-    stopAudio();
-
-    if (isRecording && recordingTarget === "page") {
-      stopRecording();
-      setRecordingTarget(null);
-      return;
-    }
-
-    const referenceText = activePageContent.sentences
-      .map((s) => s.textTarget.trim())
-      .join(" ");
-
-    setRecordingTarget("page");
-    const rawResult = await assessSpeech(referenceText, selectedLang);
-    setRecordingTarget(null);
-
-    const parsed = parseAzurePronunciation(rawResult) ?? {
-      overallScore: 100,
-      wordScores: {},
-    };
-
-    playSfx("correct");
-    const nextScores = { ...pagePronScores, [pageScoreKey]: parsed };
-    setPagePronScores(nextScores);
-
-    const nextSet = new Set(completedCheckpoints);
-    nextSet.add(currentPage);
-    setCompletedCheckpoints(nextSet);
-    syncProgress(currentPage, nextSet, nextScores);
-  }, [
-    activePageContent,
-    stopAudio,
+    isAudioActive,
+    isPlayDisabled,
+    activeVocab,
+    showTranslations,
+    setShowTranslations,
+    isAudioMuted,
+    setIsAudioMuted,
+    isMusicEnabled,
+    setIsMusicEnabled,
+    activeSfxSentenceIdx,
+    pronStatus,
     isRecording,
     recordingTarget,
-    stopRecording,
-    assessSpeech,
-    selectedLang,
-    pagePronScores,
-    pageScoreKey,
-    completedCheckpoints,
-    currentPage,
-    syncProgress,
-  ]);
-
-  const handleCheckpointSpeak = useCallback(async () => {
-    if (!checkpointTargetPhrase) {
-      const nextSet = new Set(completedCheckpoints);
-      nextSet.add(currentPage);
-      setCompletedCheckpoints(nextSet);
-      syncProgress(currentPage, nextSet);
-      return;
-    }
-    stopAudio();
-
-    if (isRecording && recordingTarget === "checkpoint") {
-      stopRecording();
-      setRecordingTarget(null);
-      return;
-    }
-
-    setRecordingTarget("checkpoint");
-    const rawResult = await assessSpeech(checkpointTargetPhrase, selectedLang);
-    setRecordingTarget(null);
-
-    const parsed = parseAzurePronunciation(rawResult) ?? {
-      overallScore: 100,
-      wordScores: {},
-    };
-
-    setCheckpointPronResult(parsed);
-    playSfx("correct");
-    setEmojiBurstKey((prev) => prev + 1);
-
-    const nextSet = new Set(completedCheckpoints);
-    nextSet.add(currentPage);
-    setCompletedCheckpoints(nextSet);
-    syncProgress(currentPage, nextSet);
-  }, [
-    checkpointTargetPhrase,
-    stopAudio,
-    isRecording,
-    recordingTarget,
-    stopRecording,
-    assessSpeech,
-    selectedLang,
-    completedCheckpoints,
-    currentPage,
-    syncProgress,
-  ]);
-
-  const runPageNarrationRef = useRef(runPageNarration);
-  runPageNarrationRef.current = runPageNarration;
-  const stopAudioRef = useRef(stopAudio);
-  stopAudioRef.current = stopAudio;
-  const cancelAssessmentRef = useRef(cancelAssessment);
-  cancelAssessmentRef.current = cancelAssessment;
-  const lastPageTriggerKeyRef = useRef<string>("");
-
-  useEffect(() => {
-    const pageKey = `${selectedLang}:${currentPage}:${readingMode}`;
-    if (lastPageTriggerKeyRef.current === pageKey) return;
-    lastPageTriggerKeyRef.current = pageKey;
-
-    stopAudioRef.current();
-    cancelAssessmentRef.current();
-    setRecordingTarget(null);
-    setCheckpointPronResult(null);
-    setActiveVocab(null);
-    setShowVocabPopover(false);
-    setSelectedOption(null);
-    setEmojiBurstKey(0);
-
-    const sentences = latestPageContentRef.current?.sentences;
-    if (
-      readingMode === "listen" &&
-      !isAudioMuted &&
-      currentPage >= 1 &&
-      currentPage <= totalPages &&
-      sentences?.length
-    ) {
-      const timer = setTimeout(() => {
-        void runPageNarrationRef.current(sentences);
-      }, 480);
-      return () => clearTimeout(timer);
-    }
-  }, [currentPage, selectedLang, readingMode, isAudioMuted, totalPages]);
-
-  const openCheckpointDrawer = useCallback(() => {
-    playSfx("tap");
-    stopAudio();
-    setIsCheckpointDrawerOpen(true);
-  }, [stopAudio]);
-
-  const handleTapSentence = useCallback(
-    async (index: number, sentence: BookSentence) => {
-      if (isPlayDisabled) return;
-      stopAudio();
-      sequenceCancelledRef.current = false;
-      setActiveSentenceIdx(index);
-      await playSentenceWithWordTracking(sentence, index);
-      if (!sequenceCancelledRef.current) {
-        setActiveSentenceIdx(null);
-        setActiveWordIdx(null);
-      }
-    },
-    [isPlayDisabled, playSentenceWithWordTracking, stopAudio],
-  );
-
-  const handleTapVocab = useCallback(
-    (defn: PageDefinition) => {
-      playSfx("tap");
-      stopAudio();
-      setActiveVocab(defn);
-      playVocabAudio(defn.audioS3Key || defn.audioUrl);
-    },
-    [playVocabAudio, stopAudio],
-  );
-
-  const handleNextPage = () => {
-    if (currentPage >= outroPage) return;
-    if (isImmersiveCinema && supportsNativeFullscreen && !isNativeFullscreen) {
-      void requestTrueBrowserFullscreen();
-    }
-
-    const nextPage = currentPage + 1;
-    playSfx(nextPage === outroPage ? "victory" : "tap");
-
-    if (isMusicEnabled && !isAudioMuted && ambientAudioRef.current?.paused) {
-      ambientAudioRef.current.volume = AMBIENT_VOLUME;
-      void ambientAudioRef.current.play().catch(() => {});
-    }
-
-    setCurrentPage(nextPage);
-    setIsCheckpointDrawerOpen(false);
-    setSelectedOption(null);
-    setEmojiBurstKey(0);
-    syncProgress(nextPage, completedCheckpoints);
-  };
-
-  const handlePrevPage = () => {
-    if (currentPage <= 0) return;
-    playSfx("tap");
-    const prevPage = currentPage - 1;
-    setCurrentPage(prevPage);
-    setIsCheckpointDrawerOpen(false);
-    setSelectedOption(null);
-    setEmojiBurstKey(0);
-    syncProgress(prevPage, completedCheckpoints);
-  };
-
-  const handleCompleteCurrentCheckpoint = () => {
-    if (currentPage < 1 || currentPage > totalPages) return;
-    const nextSet = new Set(completedCheckpoints);
-    nextSet.add(currentPage);
-    setCompletedCheckpoints(nextSet);
-    syncProgress(currentPage, nextSet);
-  };
-
-  const handleExitBook = async () => {
-    ambientAudioRef.current?.pause();
-    await prepareExitToLibrary();
-    onBackToLibrary();
-  };
-
-  const handleJumpToBookInImmersive = (slug: string) => {
-    playSfx("tap");
-    ambientAudioRef.current?.pause();
-    prepareJumpToNextBook();
-    if (onSelectBook) {
-      onSelectBook(slug);
-    } else {
-      window.location.href = `/books/${slug}`;
-    }
-  };
-
-  const isCurrentPageSolved = completedCheckpoints.has(currentPage);
-  const isCurrentPageGated =
-    currentPage >= 1 &&
-    currentPage <= totalPages &&
-    (readingMode === "read" ? !hasReadCurrentPageAloud : !isCurrentPageSolved);
-
-  const pageVocabSet = useMemo(() => {
-    const map = new Map<string, PageDefinition>();
-    for (const d of activePageContent?.definitions || []) {
-      map.set(d.word.toLowerCase().replace(/[.,!?'"«»]/g, ""), d);
-    }
-    return map;
-  }, [activePageContent?.definitions]);
-
-  const getWordPronClass = (wordToken: string, flatWordIdx: number) => {
-    if (!currentPagePron) return null;
-    const key = cleanTokenKey(wordToken);
-    const entry =
-      currentPagePron.wordScores[`idx:${flatWordIdx}`] ||
-      currentPagePron.wordScores[key];
-    if (!entry) return null;
-
-    if (entry.accuracy >= 80 && entry.errorType !== "Omission") {
-      return "bg-emerald-500/35 text-emerald-200 ring-1 ring-emerald-400/70";
-    }
-    if (entry.accuracy >= 60 && entry.errorType !== "Omission") {
-      return "bg-amber-400/35 text-amber-100 ring-1 ring-amber-300/80";
-    }
-    return "bg-rose-500/40 text-rose-100 underline decoration-rose-400 decoration-wavy underline-offset-4 ring-1 ring-rose-400/80";
-  };
+    enterImmersiveMode,
+    openCheckpointDrawer,
+    handleNextPage,
+    handlePrevPage,
+    handleExitBook,
+    handleReadPageAloud,
+    handlePlayAllSentences,
+    handleTapSentence,
+    handleTapVocab,
+    playSentenceSfx,
+    setSfxUrlOverride,
+    getWordPronClass,
+  } = useBook();
 
   // =========================================================================
   // IMMERSIVE FULL-VIEWPORT CINEMA RENDERER
   // =========================================================================
   if (isImmersiveCinema) {
     return (
-      <div
-        ref={wrapperRef}
-        className="fixed inset-0 z-[60] flex h-dvh w-dvw flex-col overflow-hidden bg-slate-950 text-white select-none"
-      >
+      <div className="fixed inset-0 z-[60] flex h-dvh w-dvw flex-col overflow-hidden bg-slate-950 text-white select-none">
         <AnimatePresence mode="wait">
           {currentPage === 0 ? (
-            <BookCoverStage
-              isCinema
-              isLandscape={isLandscape}
-              isMobileLandscape={isMobileLandscape}
-              isNativeFullscreen={isNativeFullscreen}
-              supportsNativeFullscreen={supportsNativeFullscreen}
-              title={currentTranslation?.title}
-              synopsis={currentTranslation?.synopsis}
-              levelBand={book.levelBand}
-              genre={book.genre}
-              characterName={book.characterName}
-              characterAvatarUrl={book.characterAvatarUrl}
-              coverImageUrl={book.mediaUrls?.coverImageUrl}
-              introVideoUrl={book.mediaUrls?.introVideoUrl}
-              readingMode={readingMode}
-              setReadingMode={setReadingMode}
-              onStartBook={handleNextPage}
-              onExitBook={handleExitBook}
-              onExitImmersive={() => void exitImmersiveMode()}
-              onRequestNativeFullscreen={() =>
-                void requestTrueBrowserFullscreen()
-              }
-            />
+            <BookCoverStage isCinema />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
-            <BookCinemaPageStage
-              currentPage={currentPage}
-              totalPages={totalPages}
-              activePageImageUrl={activePageImageUrl}
-              cameraMotion={cameraMotion}
-              showHudInCinema={showHudInCinema}
-              onToggleHud={() => setShowHudInCinema((prev) => !prev)}
-              completedCheckpoints={completedCheckpoints}
-              currentPagePron={currentPagePron}
-              activePageContent={activePageContent}
-              showVocabPopover={showVocabPopover}
-              onToggleVocabPopover={() => {
-                playSfx("tap");
-                setShowVocabPopover((v) => !v);
-              }}
-              activeVocab={activeVocab}
-              onCloseVocabPopover={() => {
-                setShowVocabPopover(false);
-                setActiveVocab(null);
-              }}
-              isCurrentPageSolved={isCurrentPageSolved}
-              isCurrentPageGated={isCurrentPageGated}
-              showTranslations={showTranslations}
-              onToggleTranslations={() => setShowTranslations((prev) => !prev)}
-              isMusicEnabled={isMusicEnabled}
-              onToggleMusic={() => setIsMusicEnabled((p) => !p)}
-              isAudioMuted={isAudioMuted}
-              onToggleMute={() => setIsAudioMuted((p) => !p)}
-              isNativeFullscreen={isNativeFullscreen}
-              supportsNativeFullscreen={supportsNativeFullscreen}
-              onRequestNativeFullscreen={() =>
-                void requestTrueBrowserFullscreen()
-              }
-              onExitImmersive={() => void exitImmersiveMode()}
-              readingMode={readingMode}
-              recordingTarget={recordingTarget}
-              pronStatus={pronStatus}
-              hasReadCurrentPageAloud={hasReadCurrentPageAloud}
-              isPlayDisabled={isPlayDisabled}
-              isPlayingPage={isPlayingPage}
-              activeSentenceIdx={activeSentenceIdx}
-              activeWordIdx={activeWordIdx}
-              activeSfxSentenceIdx={activeSfxSentenceIdx}
-              pageVocabSet={pageVocabSet}
-              pageSfxCues={pageSfxCues}
-              getWordPronClass={getWordPronClass}
-              onExitBook={handleExitBook}
-              onOpenCheckpointDrawer={openCheckpointDrawer}
-              onPrevPage={handlePrevPage}
-              onNextPage={handleNextPage}
-              onReadPageAloud={handleReadPageAloud}
-              onPlayAllSentences={handlePlayAllSentences}
-              onTapSentence={handleTapSentence}
-              onTapVocab={handleTapVocab}
-              onPlaySentenceSfx={playSentenceSfx}
-              onSfxUrlUpdated={(s3Key, newUrl) =>
-                setSfxUrlOverrides((prev) => ({ ...prev, [s3Key]: newUrl }))
-              }
-            />
+            <BookCinemaPageStage />
           ) : (
-            <BookNetflixOutroStage
-              title={currentTranslation?.title || book.slug}
-              fallbackCoverUrl={book.mediaUrls?.coverImageUrl}
-              relatedBooks={relatedBooks}
-              onReplay={() => {
-                playSfx("tap");
-                setCurrentPage(1);
-                setCompletedCheckpoints(new Set());
-              }}
-              onExitImmersive={() => void exitImmersiveMode()}
-              onBackToBookshelf={handleExitBook}
-              onSelectBook={handleJumpToBookInImmersive}
-            />
+            <BookNetflixOutroStage />
           )}
         </AnimatePresence>
 
-        <BookCheckpointDrawer
-          isOpen={isCheckpointDrawerOpen}
-          isCinema
-          currentPage={currentPage}
-          totalPages={totalPages}
-          activePageContent={activePageContent}
-          checkpointTargetPhrase={checkpointTargetPhrase}
-          shuffledOptions={shuffledOptions}
-          selectedOption={selectedOption}
-          setSelectedOption={setSelectedOption}
-          emojiBurstKey={emojiBurstKey}
-          setEmojiBurstKey={setEmojiBurstKey}
-          wrongShakeKey={wrongShakeKey}
-          setWrongShakeKey={setWrongShakeKey}
-          checkpointPronResult={checkpointPronResult}
-          recordingTarget={recordingTarget}
-          pronStatus={pronStatus}
-          isCurrentPageSolved={isCurrentPageSolved}
-          onClose={() => setIsCheckpointDrawerOpen(false)}
-          onCompleteCheckpoint={handleCompleteCurrentCheckpoint}
-          onCheckpointSpeak={handleCheckpointSpeak}
-          onNextPage={handleNextPage}
-        />
+        <BookCheckpointDrawer isCinema />
       </div>
     );
   }
@@ -947,10 +135,7 @@ export function BookWrapper({
   // STANDARD PORTRAIT & DESKTOP VIEW
   // =========================================================================
   return (
-    <div
-      ref={wrapperRef}
-      className="relative flex min-h-[calc(100dvh-3rem)] w-full flex-col overflow-x-hidden text-slate-900 animate-bg md:min-h-dvh"
-    >
+    <div className="relative flex min-h-[calc(100dvh-3rem)] w-full flex-col overflow-x-hidden text-slate-900 animate-bg md:min-h-dvh">
       {ambientBackdropUrl && (
         <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
           <img
@@ -967,7 +152,7 @@ export function BookWrapper({
       <header className="relative z-20 flex h-12 w-full shrink-0 items-center justify-between gap-2 border-b border-slate-200/70 bg-white/90 px-2.5 backdrop-blur-md sm:h-14 sm:px-8">
         <button
           type="button"
-          onClick={handleExitBook}
+          onClick={() => void handleExitBook()}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 transition hover:border-sky-300 active:translate-y-0.5 active:border-b-0 sm:px-3.5"
           title="Back to Bookshelf"
         >
@@ -1022,10 +207,7 @@ export function BookWrapper({
           {isMultiLangUnlocked ? (
             <select
               value={selectedLang}
-              onChange={(e) => {
-                setSelectedLang(e.target.value);
-                setCurrentPage(0);
-              }}
+              onChange={(e) => handleChangeLanguage(e.target.value)}
               className="rounded-xl bg-slate-100 px-2 py-1.5 text-[11px] font-black text-blue-700 uppercase focus:outline-none sm:px-3 sm:text-xs"
             >
               {availableLanguages.map((lang) => (
@@ -1084,21 +266,7 @@ export function BookWrapper({
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-3 py-3 sm:px-6">
         <AnimatePresence mode="wait">
           {currentPage === 0 ? (
-            <BookCoverStage
-              title={currentTranslation?.title}
-              synopsis={currentTranslation?.synopsis}
-              levelBand={book.levelBand}
-              genre={book.genre}
-              characterName={book.characterName}
-              characterAvatarUrl={book.characterAvatarUrl}
-              coverImageUrl={book.mediaUrls?.coverImageUrl}
-              introVideoUrl={book.mediaUrls?.introVideoUrl}
-              readingMode={readingMode}
-              setReadingMode={setReadingMode}
-              onStartBook={handleNextPage}
-              onExitBook={handleExitBook}
-              onEnterImmersive={() => void enterImmersiveMode()}
-            />
+            <BookCoverStage />
           ) : currentPage >= 1 && currentPage <= totalPages ? (
             <motion.div
               key={`page-${currentPage}`}
@@ -1181,7 +349,7 @@ export function BookWrapper({
                         {readingMode === "read" && (
                           <button
                             type="button"
-                            onClick={handleReadPageAloud}
+                            onClick={() => void handleReadPageAloud()}
                             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-b-4 shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 sm:h-12 sm:w-12 ${
                               recordingTarget === "page" &&
                               pronStatus === "listening"
@@ -1203,7 +371,7 @@ export function BookWrapper({
 
                         <button
                           type="button"
-                          onClick={handlePlayAllSentences}
+                          onClick={() => void handlePlayAllSentences()}
                           disabled={isPlayDisabled}
                           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-b-4 shadow-xl transition-all sm:h-12 sm:w-12 ${
                             isPlayDisabled
@@ -1350,12 +518,7 @@ export function BookWrapper({
                       onPlaySfx={(sfx, overrideUrl) =>
                         playSentenceSfx(sfx, undefined, overrideUrl)
                       }
-                      onSfxUrlUpdated={(s3Key, newUrl) =>
-                        setSfxUrlOverrides((prev) => ({
-                          ...prev,
-                          [s3Key]: newUrl,
-                        }))
-                      }
+                      onSfxUrlUpdated={setSfxUrlOverride}
                     />
                   </div>
                 </div>
@@ -1368,12 +531,7 @@ export function BookWrapper({
                       onPlaySfx={(sfx, overrideUrl) =>
                         playSentenceSfx(sfx, undefined, overrideUrl)
                       }
-                      onSfxUrlUpdated={(s3Key, newUrl) =>
-                        setSfxUrlOverrides((prev) => ({
-                          ...prev,
-                          [s3Key]: newUrl,
-                        }))
-                      }
+                      onSfxUrlUpdated={setSfxUrlOverride}
                     />
                   </div>
 
@@ -1390,7 +548,7 @@ export function BookWrapper({
                     readingMode === "read" ? (
                       <button
                         type="button"
-                        onClick={handleReadPageAloud}
+                        onClick={() => void handleReadPageAloud()}
                         className={`inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border-b-4 px-3 py-2.5 text-xs font-black shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:px-5 ${
                           recordingTarget === "page" &&
                           pronStatus === "listening"
@@ -1434,42 +592,12 @@ export function BookWrapper({
               </div>
             </motion.div>
           ) : (
-            <BookOutroStage
-              totalPages={totalPages}
-              title={currentTranslation?.title}
-              onRestart={() => {
-                playSfx("tap");
-                setCurrentPage(1);
-                setCompletedCheckpoints(new Set());
-              }}
-              onExitBook={handleExitBook}
-            />
+            <BookOutroStage />
           )}
         </AnimatePresence>
       </main>
 
-      <BookCheckpointDrawer
-        isOpen={isCheckpointDrawerOpen}
-        currentPage={currentPage}
-        totalPages={totalPages}
-        activePageContent={activePageContent}
-        checkpointTargetPhrase={checkpointTargetPhrase}
-        shuffledOptions={shuffledOptions}
-        selectedOption={selectedOption}
-        setSelectedOption={setSelectedOption}
-        emojiBurstKey={emojiBurstKey}
-        setEmojiBurstKey={setEmojiBurstKey}
-        wrongShakeKey={wrongShakeKey}
-        setWrongShakeKey={setWrongShakeKey}
-        checkpointPronResult={checkpointPronResult}
-        recordingTarget={recordingTarget}
-        pronStatus={pronStatus}
-        isCurrentPageSolved={isCurrentPageSolved}
-        onClose={() => setIsCheckpointDrawerOpen(false)}
-        onCompleteCheckpoint={handleCompleteCurrentCheckpoint}
-        onCheckpointSpeak={handleCheckpointSpeak}
-        onNextPage={handleNextPage}
-      />
+      <BookCheckpointDrawer />
     </div>
   );
 }

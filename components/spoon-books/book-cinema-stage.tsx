@@ -21,119 +21,62 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import type {
-  BookSentence,
-  LocalizedPage,
-  PageDefinition,
-  SentenceSfxCue,
-} from "@/lib/schema/book-schema";
+import { playSfx } from "@/lib/sfx";
+import { useBook } from "@/context/book-context";
 import { SfxPillBar } from "./sfx-pill";
 import { BookSentenceLine } from "./book-sentence-line";
-import type { PagePronResult, ReadingMode } from "./book-types";
 
-interface BookCinemaStageProps {
-  currentPage: number;
-  totalPages: number;
-  activePageImageUrl: string;
-  cameraMotion: any;
-  showHudInCinema: boolean;
-  onToggleHud: () => void;
-  completedCheckpoints: Set<number>;
-  currentPagePron: PagePronResult | null;
-  activePageContent?: LocalizedPage;
-  showVocabPopover: boolean;
-  onToggleVocabPopover: () => void;
-  activeVocab: PageDefinition | null;
-  onCloseVocabPopover: () => void;
-  isCurrentPageSolved: boolean;
-  isCurrentPageGated: boolean;
-  showTranslations: boolean;
-  onToggleTranslations: () => void;
-  isMusicEnabled: boolean;
-  onToggleMusic: () => void;
-  isAudioMuted: boolean;
-  onToggleMute: () => void;
-  isNativeFullscreen: boolean;
-  supportsNativeFullscreen: boolean;
-  onRequestNativeFullscreen: () => void;
-  onExitImmersive: () => void;
-  readingMode: ReadingMode;
-  recordingTarget: "page" | "checkpoint" | null;
-  pronStatus: string;
-  hasReadCurrentPageAloud: boolean;
-  isPlayDisabled: boolean;
-  isPlayingPage: boolean;
-  activeSentenceIdx: number | null;
-  activeWordIdx: number | null;
-  activeSfxSentenceIdx: number | null;
-  pageVocabSet: Map<string, PageDefinition>;
-  pageSfxCues: Array<{ sentenceIdx: number; sfx: SentenceSfxCue }>;
-  getWordPronClass: (wordToken: string, flatWordIdx: number) => string | null;
-  onExitBook: () => void;
-  onOpenCheckpointDrawer: () => void;
-  onPrevPage: () => void;
-  onNextPage: () => void;
-  onReadPageAloud: () => void;
-  onPlayAllSentences: () => void;
-  onTapSentence: (index: number, sentence: BookSentence) => void;
-  onTapVocab: (defn: PageDefinition) => void;
-  onPlaySentenceSfx: (
-    sfx?: SentenceSfxCue | null,
-    idx?: number,
-    overrideUrl?: string,
-  ) => Promise<void>;
-  onSfxUrlUpdated: (s3Key: string, newUrl: string) => void;
-}
+export function BookCinemaPageStage() {
+  const {
+    currentPage,
+    totalPages,
+    activePageImageUrl,
+    cameraMotion,
+    showHudInCinema,
+    setShowHudInCinema,
+    completedCheckpoints,
+    currentPagePron,
+    activePageContent,
+    showVocabPopover,
+    setShowVocabPopover,
+    activeVocab,
+    setActiveVocab,
+    isCurrentPageSolved,
+    isCurrentPageGated,
+    showTranslations,
+    setShowTranslations,
+    isMusicEnabled,
+    setIsMusicEnabled,
+    isAudioMuted,
+    setIsAudioMuted,
+    isNativeFullscreen,
+    supportsNativeFullscreen,
+    requestTrueBrowserFullscreen,
+    exitImmersiveMode,
+    readingMode,
+    recordingTarget,
+    pronStatus,
+    hasReadCurrentPageAloud,
+    isPlayDisabled,
+    isPlayingPage,
+    activeSentenceIdx,
+    activeWordIdx,
+    activeSfxSentenceIdx,
+    pageVocabSet,
+    pageSfxCues,
+    getWordPronClass,
+    handleExitBook,
+    openCheckpointDrawer,
+    handlePrevPage,
+    handleNextPage,
+    handleReadPageAloud,
+    handlePlayAllSentences,
+    handleTapSentence,
+    handleTapVocab,
+    playSentenceSfx,
+    setSfxUrlOverride,
+  } = useBook();
 
-export function BookCinemaPageStage({
-  currentPage,
-  totalPages,
-  activePageImageUrl,
-  cameraMotion,
-  showHudInCinema,
-  onToggleHud,
-  completedCheckpoints,
-  currentPagePron,
-  activePageContent,
-  showVocabPopover,
-  onToggleVocabPopover,
-  activeVocab,
-  onCloseVocabPopover,
-  isCurrentPageSolved,
-  isCurrentPageGated,
-  showTranslations,
-  onToggleTranslations,
-  isMusicEnabled,
-  onToggleMusic,
-  isAudioMuted,
-  onToggleMute,
-  isNativeFullscreen,
-  supportsNativeFullscreen,
-  onRequestNativeFullscreen,
-  onExitImmersive,
-  readingMode,
-  recordingTarget,
-  pronStatus,
-  hasReadCurrentPageAloud,
-  isPlayDisabled,
-  isPlayingPage,
-  activeSentenceIdx,
-  activeWordIdx,
-  activeSfxSentenceIdx,
-  pageVocabSet,
-  pageSfxCues,
-  getWordPronClass,
-  onExitBook,
-  onOpenCheckpointDrawer,
-  onPrevPage,
-  onNextPage,
-  onReadPageAloud,
-  onPlayAllSentences,
-  onTapSentence,
-  onTapVocab,
-  onPlaySentenceSfx,
-  onSfxUrlUpdated,
-}: BookCinemaStageProps) {
   return (
     <motion.div
       key={`cinema-page-${currentPage}`}
@@ -143,7 +86,10 @@ export function BookCinemaPageStage({
       transition={{ duration: 0.25 }}
       className="relative h-full w-full overflow-hidden"
     >
-      <div onClick={onToggleHud} className="absolute inset-0 cursor-pointer">
+      <div
+        onClick={() => setShowHudInCinema((prev) => !prev)}
+        className="absolute inset-0 cursor-pointer"
+      >
         <motion.img
           key={`cinema-art-${currentPage}-${activePageImageUrl}`}
           src={activePageImageUrl}
@@ -177,7 +123,7 @@ export function BookCinemaPageStage({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onExitBook}
+            onClick={() => void handleExitBook()}
             className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-black/55 px-2.5 py-1.5 text-[11px] font-black text-white backdrop-blur-md hover:bg-black/80"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -221,15 +167,18 @@ export function BookCinemaPageStage({
             cues={pageSfxCues}
             activeSfxSentenceIdx={activeSfxSentenceIdx}
             onPlaySfx={(sfx, overrideUrl) =>
-              onPlaySentenceSfx(sfx, undefined, overrideUrl)
+              playSentenceSfx(sfx, undefined, overrideUrl)
             }
-            onSfxUrlUpdated={onSfxUrlUpdated}
+            onSfxUrlUpdated={setSfxUrlOverride}
           />
 
           {(activePageContent?.definitions?.length ?? 0) > 0 && (
             <button
               type="button"
-              onClick={onToggleVocabPopover}
+              onClick={() => {
+                playSfx("tap");
+                setShowVocabPopover((v) => !v);
+              }}
               className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-black backdrop-blur-md transition ${
                 showVocabPopover
                   ? "border-emerald-400 bg-emerald-500 text-slate-950"
@@ -243,7 +192,7 @@ export function BookCinemaPageStage({
 
           <button
             type="button"
-            onClick={onOpenCheckpointDrawer}
+            onClick={openCheckpointDrawer}
             className={`inline-flex items-center gap-1 rounded-xl border-b-2 px-2.5 py-1.5 text-[11px] font-black shadow-md ${
               isCurrentPageSolved
                 ? "border-emerald-700 bg-emerald-500 text-white"
@@ -260,7 +209,7 @@ export function BookCinemaPageStage({
 
           <button
             type="button"
-            onClick={onToggleTranslations}
+            onClick={() => setShowTranslations((prev) => !prev)}
             className="rounded-xl border border-white/20 bg-black/55 px-2 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-md"
           >
             {showTranslations ? "EN" : "EN off"}
@@ -268,7 +217,7 @@ export function BookCinemaPageStage({
 
           <button
             type="button"
-            onClick={onToggleMusic}
+            onClick={() => setIsMusicEnabled((p) => !p)}
             className={`rounded-xl border border-white/15 p-1.5 backdrop-blur-md ${
               isMusicEnabled
                 ? "bg-indigo-500/70 text-white"
@@ -280,7 +229,7 @@ export function BookCinemaPageStage({
 
           <button
             type="button"
-            onClick={onToggleMute}
+            onClick={() => setIsAudioMuted((p) => !p)}
             className="rounded-xl border border-white/15 bg-black/55 p-1.5 text-white backdrop-blur-md"
           >
             {isAudioMuted ? (
@@ -293,7 +242,7 @@ export function BookCinemaPageStage({
           {supportsNativeFullscreen && !isNativeFullscreen && (
             <button
               type="button"
-              onClick={onRequestNativeFullscreen}
+              onClick={() => void requestTrueBrowserFullscreen()}
               className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/60 bg-emerald-500/80 p-1.5 text-[11px] font-black text-white backdrop-blur-md hover:bg-emerald-500 sm:px-2.5"
               title="Enter True Fullscreen (Hide Browser Bar)"
             >
@@ -304,7 +253,7 @@ export function BookCinemaPageStage({
 
           <button
             type="button"
-            onClick={onExitImmersive}
+            onClick={() => void exitImmersiveMode()}
             className="rounded-xl border border-white/20 bg-black/55 p-1.5 text-white backdrop-blur-md hover:bg-black/80"
             title="Exit Immersive Mode"
           >
@@ -330,7 +279,7 @@ export function BookCinemaPageStage({
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => onTapVocab(defn)}
+                      onClick={() => handleTapVocab(defn)}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-black transition ${
                         isSelected
                           ? "bg-sky-500 text-white"
@@ -347,7 +296,10 @@ export function BookCinemaPageStage({
                 })}
                 <button
                   type="button"
-                  onClick={onCloseVocabPopover}
+                  onClick={() => {
+                    setShowVocabPopover(false);
+                    setActiveVocab(null);
+                  }}
                   className="ml-1 rounded-full bg-white/10 p-1 text-white/70 hover:bg-white/20"
                 >
                   <X className="h-3 w-3" />
@@ -362,7 +314,7 @@ export function BookCinemaPageStage({
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={onPrevPage}
+            onClick={handlePrevPage}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-black/55 text-white backdrop-blur-md transition active:scale-95"
             title="Previous Page"
           >
@@ -372,7 +324,7 @@ export function BookCinemaPageStage({
           {readingMode === "read" && (
             <button
               type="button"
-              onClick={onReadPageAloud}
+              onClick={() => void handleReadPageAloud()}
               className={`flex h-9 w-9 items-center justify-center rounded-xl border-b-[3px] shadow-lg transition active:translate-y-0.5 active:border-b-0 ${
                 recordingTarget === "page" && pronStatus === "listening"
                   ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
@@ -392,7 +344,7 @@ export function BookCinemaPageStage({
 
           <button
             type="button"
-            onClick={onPlayAllSentences}
+            onClick={() => void handlePlayAllSentences()}
             disabled={isPlayDisabled}
             className={`flex h-9 w-9 items-center justify-center rounded-xl border-b-[3px] shadow-lg transition ${
               isPlayDisabled
@@ -443,9 +395,9 @@ export function BookCinemaPageStage({
               activeSfxSentenceIdx={activeSfxSentenceIdx}
               pageVocabSet={pageVocabSet}
               getWordPronClass={getWordPronClass}
-              onTapSentence={onTapSentence}
-              onTapVocab={onTapVocab}
-              onTapInlineSfx={(sfx, idx) => void onPlaySentenceSfx(sfx, idx)}
+              onTapSentence={handleTapSentence}
+              onTapVocab={handleTapVocab}
+              onTapInlineSfx={(sfx, idx) => void playSentenceSfx(sfx, idx)}
             />
           </div>
 
@@ -456,7 +408,7 @@ export function BookCinemaPageStage({
                 return (
                   <span
                     key={s.sentenceIndex ?? idx}
-                    onClick={() => onTapSentence(idx, s)}
+                    onClick={() => void handleTapSentence(idx, s)}
                     className={`mr-1.5 inline transition-colors ${
                       isPlayDisabled ? "" : "cursor-pointer"
                     } ${
@@ -475,13 +427,13 @@ export function BookCinemaPageStage({
           )}
         </div>
 
-        {/* Right Action: Single Next Page / Gate Button */}
+        {/* Right Action */}
         <div className="flex shrink-0 items-center">
           {isCurrentPageGated ? (
             readingMode === "read" ? (
               <button
                 type="button"
-                onClick={onReadPageAloud}
+                onClick={() => void handleReadPageAloud()}
                 className={`inline-flex h-9 items-center gap-1.5 rounded-xl border-b-[3px] px-3 text-xs font-black shadow-lg active:translate-y-0.5 active:border-b-0 ${
                   recordingTarget === "page" && pronStatus === "listening"
                     ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
@@ -498,7 +450,7 @@ export function BookCinemaPageStage({
             ) : (
               <button
                 type="button"
-                onClick={onOpenCheckpointDrawer}
+                onClick={openCheckpointDrawer}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border-b-[3px] border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-3 text-xs font-black text-slate-950 shadow-lg active:translate-y-0.5 active:border-b-0"
               >
                 <HelpCircle className="h-3.5 w-3.5 shrink-0" />
@@ -508,7 +460,7 @@ export function BookCinemaPageStage({
           ) : (
             <button
               type="button"
-              onClick={onNextPage}
+              onClick={handleNextPage}
               className="inline-flex h-9 items-center gap-1 rounded-xl border-b-[3px] border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-3 text-xs font-black text-white shadow-lg active:translate-y-0.5 active:border-b-0"
             >
               <span>{currentPage === totalPages ? "Finish" : "Next"}</span>

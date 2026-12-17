@@ -5,74 +5,51 @@ import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles, X, Mic, Loader2, ChevronRight } from "lucide-react";
 import { playSfx } from "@/lib/sfx";
-import type { LocalizedPage, CheckpointOption } from "@/lib/schema/book-schema";
-import {
-  CELEBRATION_EMOJIS,
-  cleanTokenKey,
-  type PagePronResult,
-} from "./book-types";
-
-interface BookCheckpointDrawerProps {
-  isOpen: boolean;
-  isCinema?: boolean;
-  currentPage: number;
-  totalPages: number;
-  activePageContent?: LocalizedPage;
-  checkpointTargetPhrase: string;
-  shuffledOptions: CheckpointOption[];
-  selectedOption: CheckpointOption | null;
-  setSelectedOption: (opt: CheckpointOption) => void;
-  emojiBurstKey: number;
-  setEmojiBurstKey: React.Dispatch<React.SetStateAction<number>>;
-  wrongShakeKey: number;
-  setWrongShakeKey: React.Dispatch<React.SetStateAction<number>>;
-  checkpointPronResult: PagePronResult | null;
-  recordingTarget: "page" | "checkpoint" | null;
-  pronStatus: "idle" | "listening" | "analyzing";
-  isCurrentPageSolved: boolean;
-  onClose: () => void;
-  onCompleteCheckpoint: () => void;
-  onCheckpointSpeak: () => void;
-  onNextPage: () => void;
-}
+import { useBook } from "@/context/book-context";
+import { CELEBRATION_EMOJIS, cleanTokenKey } from "./book-types";
 
 export function BookCheckpointDrawer({
-  isOpen,
   isCinema = false,
-  currentPage,
-  totalPages,
-  activePageContent,
-  checkpointTargetPhrase,
-  shuffledOptions,
-  selectedOption,
-  setSelectedOption,
-  emojiBurstKey,
-  setEmojiBurstKey,
-  wrongShakeKey,
-  setWrongShakeKey,
-  checkpointPronResult,
-  recordingTarget,
-  pronStatus,
-  isCurrentPageSolved,
-  onClose,
-  onCompleteCheckpoint,
-  onCheckpointSpeak,
-  onNextPage,
-}: BookCheckpointDrawerProps) {
+}: {
+  isCinema?: boolean;
+}) {
+  const {
+    isCheckpointDrawerOpen,
+    setIsCheckpointDrawerOpen,
+    currentPage,
+    totalPages,
+    activePageContent,
+    checkpointTargetPhrase,
+    shuffledOptions,
+    selectedOption,
+    setSelectedOption,
+    emojiBurstKey,
+    setEmojiBurstKey,
+    wrongShakeKey,
+    setWrongShakeKey,
+    checkpointPronResult,
+    recordingTarget,
+    pronStatus,
+    isCurrentPageSolved,
+    handleCompleteCurrentCheckpoint,
+    handleCheckpointSpeak,
+    handleNextPage,
+  } = useBook();
+
   const checkpoint = activePageContent?.checkpoint;
   const isMultipleChoice =
     checkpoint?.type === "multiple_choice" && shuffledOptions.length > 0;
 
   return (
     <AnimatePresence>
-      {isOpen && checkpoint && (
+      {isCheckpointDrawerOpen && checkpoint && (
         <>
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            onClick={onClose}
+            onClick={() => setIsCheckpointDrawerOpen(false)}
             className={`fixed inset-0 bg-slate-950/50 backdrop-blur-xs ${
               isCinema ? "z-[70]" : "z-40"
             }`}
@@ -142,7 +119,7 @@ export function BookCheckpointDrawer({
 
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => setIsCheckpointDrawerOpen(false)}
                 className="rounded-full bg-slate-100 p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"
               >
                 <X className="h-4 w-4" />
@@ -180,7 +157,7 @@ export function BookCheckpointDrawer({
                         if (opt.isCorrect) {
                           playSfx("correct");
                           setEmojiBurstKey((prev) => prev + 1);
-                          onCompleteCheckpoint();
+                          handleCompleteCurrentCheckpoint();
                         } else {
                           playSfx("wrong");
                           setWrongShakeKey((prev) => prev + 1);
@@ -248,7 +225,7 @@ export function BookCheckpointDrawer({
 
                 <button
                   type="button"
-                  onClick={onCheckpointSpeak}
+                  onClick={() => void handleCheckpointSpeak()}
                   className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 py-3.5 text-sm font-black transition ${
                     recordingTarget === "checkpoint" &&
                     pronStatus === "listening"
@@ -314,7 +291,7 @@ export function BookCheckpointDrawer({
               <button
                 type="button"
                 disabled={!isCurrentPageSolved}
-                onClick={onNextPage}
+                onClick={handleNextPage}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-5 py-2.5 text-xs font-black transition-all ${
                   isCurrentPageSolved
                     ? "border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-500/20 hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0"

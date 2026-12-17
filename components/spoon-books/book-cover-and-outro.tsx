@@ -14,51 +14,29 @@ import {
   RotateCcw,
   Smartphone,
 } from "lucide-react";
-import type { ReadingMode } from "./book-types";
+import { useBook } from "@/context/book-context";
 
-interface BookCoverStageProps {
-  isCinema?: boolean;
-  isLandscape?: boolean;
-  isMobileLandscape?: boolean;
-  isNativeFullscreen?: boolean;
-  supportsNativeFullscreen?: boolean;
-  title?: string;
-  synopsis?: string;
-  levelBand: string;
-  genre: string;
-  characterName: string;
-  characterAvatarUrl: string;
-  coverImageUrl?: string;
-  introVideoUrl?: string;
-  readingMode: ReadingMode;
-  setReadingMode: (mode: ReadingMode) => void;
-  onStartBook: () => void;
-  onExitBook: () => void;
-  onEnterImmersive?: () => void;
-  onExitImmersive?: () => void;
-  onRequestNativeFullscreen?: () => void;
-}
+export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
+  const {
+    book,
+    currentTranslation,
+    isLandscape,
+    isNativeFullscreen,
+    supportsNativeFullscreen,
+    readingMode,
+    setReadingMode,
+    handleNextPage,
+    handleStartInCinema,
+    handleExitBook,
+    exitImmersiveMode,
+    requestTrueBrowserFullscreen,
+  } = useBook();
 
-export function BookCoverStage({
-  isCinema = false,
-  isLandscape = true,
-  isNativeFullscreen = false,
-  supportsNativeFullscreen = false,
-  title,
-  synopsis,
-  levelBand,
-  genre,
-  characterName,
-  characterAvatarUrl,
-  coverImageUrl,
-  introVideoUrl,
-  readingMode,
-  setReadingMode,
-  onStartBook,
-  onExitBook,
-  onExitImmersive,
-  onRequestNativeFullscreen,
-}: BookCoverStageProps) {
+  const title = currentTranslation?.title;
+  const synopsis = currentTranslation?.synopsis;
+  const coverImageUrl = book.mediaUrls?.coverImageUrl;
+  const introVideoUrl = book.mediaUrls?.introVideoUrl;
+
   if (isCinema) {
     const isPortraitCinema = !isLandscape;
 
@@ -82,7 +60,7 @@ export function BookCoverStage({
             />
           ) : (
             <motion.img
-              src={coverImageUrl || characterAvatarUrl}
+              src={coverImageUrl || book.characterAvatarUrl}
               alt={title}
               animate={{ scale: [1.0, 1.06] }}
               transition={{
@@ -100,7 +78,7 @@ export function BookCoverStage({
         <div className="absolute inset-x-4 top-3 z-20 flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onExitBook}
+            onClick={() => void handleExitBook()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -115,29 +93,25 @@ export function BookCoverStage({
               </span>
             )}
 
-            {supportsNativeFullscreen &&
-              !isNativeFullscreen &&
-              onRequestNativeFullscreen && (
-                <button
-                  type="button"
-                  onClick={onRequestNativeFullscreen}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/80 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-emerald-500"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Fullscreen</span>
-                </button>
-              )}
-
-            {onExitImmersive && (
+            {supportsNativeFullscreen && !isNativeFullscreen && (
               <button
                 type="button"
-                onClick={onExitImmersive}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
+                onClick={() => void requestTrueBrowserFullscreen()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/80 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-emerald-500"
               >
-                <Minimize2 className="h-3.5 w-3.5" />
-                <span>Exit</span>
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Fullscreen</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => void exitImmersiveMode()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-black text-white backdrop-blur-md hover:bg-black/75"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              <span>Exit</span>
+            </button>
           </div>
         </div>
 
@@ -145,10 +119,10 @@ export function BookCoverStage({
           <div className="min-w-0 max-w-lg">
             <div className="mb-1.5 flex items-center gap-1.5">
               <span className="rounded-md bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
-                {levelBand}
+                {book.levelBand}
               </span>
               <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white capitalize backdrop-blur-md">
-                {genre}
+                {book.genre}
               </span>
             </div>
             <h1 className="text-2xl font-black tracking-tight sm:truncate sm:text-3xl">
@@ -189,7 +163,7 @@ export function BookCoverStage({
 
             <button
               type="button"
-              onClick={onStartBook}
+              onClick={handleNextPage}
               className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3 text-xs font-black text-white shadow-xl sm:w-auto sm:py-2.5 sm:text-sm"
             >
               {readingMode === "read" ? (
@@ -215,7 +189,7 @@ export function BookCoverStage({
       className="relative w-full overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-900 bg-slate-950 shadow-2xl sm:rounded-[2.25rem]"
     >
       <div className="relative flex w-full flex-col bg-slate-950 sm:block sm:aspect-[16/9] sm:min-h-[440px]">
-        {/* CLEAN UNOBSTRUCTED 5s VIDEO CLIP ON MOBILE (No badges or buttons over the video!) */}
+        {/* CLEAN UNOBSTRUCTED 5s VIDEO CLIP ON MOBILE */}
         <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-900 sm:absolute sm:inset-0 sm:aspect-auto">
           {introVideoUrl ? (
             <video
@@ -228,7 +202,7 @@ export function BookCoverStage({
             />
           ) : (
             <motion.img
-              src={coverImageUrl || characterAvatarUrl}
+              src={coverImageUrl || book.characterAvatarUrl}
               alt={title}
               animate={{ scale: [1.0, 1.06] }}
               transition={{
@@ -240,31 +214,29 @@ export function BookCoverStage({
               className="h-full w-full object-cover"
             />
           )}
-          {/* Subtle edge blend on mobile; full readable scrim on desktop overlay */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-950 to-transparent sm:inset-0 sm:h-auto sm:from-black/95 sm:via-black/45 sm:to-transparent" />
         </div>
 
-        {/* STORY INFO & CONTROLS (Cleanly below video on mobile, overlaid on sm+) */}
+        {/* STORY INFO & CONTROLS */}
         <div className="relative flex flex-col items-start justify-end px-4 pt-3 pb-4 text-white sm:absolute sm:inset-x-0 sm:bottom-0 sm:p-10">
-          {/* Row 1: Level + Genre + Character on one tidy line */}
           <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <span className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-slate-950 uppercase sm:px-3 sm:py-1 sm:text-[11px]">
-                {levelBand}
+                {book.levelBand}
               </span>
               <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-white/90 capitalize backdrop-blur-md sm:px-3 sm:py-1 sm:text-[11px]">
-                {genre}
+                {book.genre}
               </span>
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-0.5 pr-2.5 pl-1 backdrop-blur-md sm:hidden">
               <img
-                src={characterAvatarUrl}
-                alt={characterName}
+                src={book.characterAvatarUrl}
+                alt={book.characterName}
                 className="h-5 w-5 rounded-full object-cover ring-1 ring-emerald-400"
               />
               <span className="text-[11px] font-extrabold text-white/95">
-                {characterName}
+                {book.characterName}
               </span>
             </div>
           </div>
@@ -276,7 +248,7 @@ export function BookCoverStage({
             {synopsis}
           </p>
 
-          {/* Compact 2-Col Mode Picker on BOTH mobile & desktop */}
+          {/* Compact 2-Col Mode Picker */}
           <div className="mt-3.5 grid w-full max-w-xl grid-cols-2 gap-2 sm:mt-5 sm:gap-2.5">
             <button
               type="button"
@@ -351,36 +323,47 @@ export function BookCoverStage({
             </button>
           </div>
 
-          {/* Bottom Row: Desktop Character Chip + Start CTA */}
-          <div className="mt-3.5 flex w-full items-center justify-between gap-4 sm:mt-5">
+          {/* Bottom Row: Desktop Character Chip + Start & Cinema Mode CTAs */}
+          <div className="mt-3.5 flex w-full flex-col gap-2 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="hidden w-fit items-center gap-2.5 rounded-full border border-white/15 bg-white/15 py-1 pr-3.5 pl-1.5 backdrop-blur-md sm:flex">
               <img
-                src={characterAvatarUrl}
-                alt={characterName}
+                src={book.characterAvatarUrl}
+                alt={book.characterName}
                 className="h-8 w-8 rounded-full object-cover ring-2 ring-emerald-400"
               />
               <span className="text-xs font-extrabold text-white">
-                Starring {characterName}
+                Starring {book.characterName}
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={onStartBook}
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-8 py-3.5 text-sm font-black text-white shadow-xl shadow-emerald-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:py-4 sm:text-base"
-            >
-              {readingMode === "read" ? (
-                <Mic className="h-4 w-4" />
-              ) : (
-                <Play className="h-4 w-4 fill-current" />
-              )}
-              <span>
-                {readingMode === "read"
-                  ? "Start Read-Along"
-                  : "Start Listen-Along"}
-              </span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
+              <button
+                type="button"
+                onClick={handleNextPage}
+                className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-7 py-3.5 text-sm font-black text-white shadow-xl shadow-emerald-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:text-base"
+              >
+                {readingMode === "read" ? (
+                  <Mic className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4 fill-current" />
+                )}
+                <span>
+                  {readingMode === "read"
+                    ? "Start Read-Along"
+                    : "Start Listen-Along"}
+                </span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleStartInCinema()}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-sky-400/40 border-b-sky-700/80 bg-white/10 px-5 py-3 text-xs font-black text-white shadow-lg backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white/20 active:translate-y-0.5 active:border-b-2 sm:w-auto sm:py-3.5 sm:text-sm"
+              >
+                <Maximize2 className="h-4 w-4 text-sky-300" />
+                <span>Start in Cinema Mode</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -388,19 +371,11 @@ export function BookCoverStage({
   );
 }
 
-export function BookOutroStage({
-  isCinema = false,
-  totalPages,
-  title,
-  onRestart,
-  onExitBook,
-}: {
-  isCinema?: boolean;
-  totalPages: number;
-  title?: string;
-  onRestart: () => void;
-  onExitBook: () => void;
-}) {
+export function BookOutroStage({ isCinema = false }: { isCinema?: boolean }) {
+  const { totalPages, currentTranslation, handleRestartBook, handleExitBook } =
+    useBook();
+  const title = currentTranslation?.title;
+
   if (isCinema) {
     return (
       <motion.div
@@ -425,7 +400,7 @@ export function BookOutroStage({
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
-                onClick={onRestart}
+                onClick={handleRestartBook}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-black text-white hover:bg-white/20"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -433,7 +408,7 @@ export function BookOutroStage({
               </button>
               <button
                 type="button"
-                onClick={onExitBook}
+                onClick={() => void handleExitBook()}
                 className="inline-flex items-center gap-1.5 rounded-xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-4 py-2 text-xs font-black text-white"
               >
                 <span>Bookshelf</span>
@@ -471,7 +446,7 @@ export function BookOutroStage({
       <div className="flex w-full flex-col gap-3 pt-2">
         <button
           type="button"
-          onClick={onRestart}
+          onClick={handleRestartBook}
           className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white py-3.5 text-xs font-black text-slate-700 transition hover:bg-slate-50 active:translate-y-0.5 active:border-b-2"
         >
           <RotateCcw className="h-4 w-4" />
@@ -480,7 +455,7 @@ export function BookOutroStage({
 
         <button
           type="button"
-          onClick={onExitBook}
+          onClick={() => void handleExitBook()}
           className="w-full rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 py-3.5 text-xs font-black text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-105 active:translate-y-0.5 active:border-b-0"
         >
           Back to Bookshelf
