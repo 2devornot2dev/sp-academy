@@ -517,6 +517,7 @@ export default function FoundationHubPage({
               >
                 <LearningPathMiniCards
                   data={path}
+                  roadmap={roadmap}
                   displayTitles={displayTitles}
                   activeTrack={activeTrack}
                   setActiveTrack={setActiveTrack}

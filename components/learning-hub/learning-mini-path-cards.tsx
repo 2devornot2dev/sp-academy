@@ -18,6 +18,7 @@ import {
   Scroll,
 } from "lucide-react";
 import type { LearningPathData } from "@/app/actions/get-learning-path";
+import type { CurriculumRoadmapData } from "@/lib/curriculum/get-curriculum-roadmap";
 import { activateHardModeTrack } from "@/lib/foundation/advance-build-chain";
 import { useSprite } from "@/context/sprite-context";
 import { DailyConvoTiles } from "./daily-convo-tiles";
@@ -26,7 +27,6 @@ import {
   HARD_NODE_3D_STYLES,
   STANDARD_NODE_3D_STYLES,
 } from "./learning-hub-config";
-import { UpNextWideBanner } from "./up-next-wide-banner";
 
 const SHEET_NODE_3D_STYLE = {
   active:
@@ -56,17 +56,19 @@ const HARD_SHEET_NODE_3D_STYLE = {
 
 export function LearningPathMiniCards({
   data,
-  displayTitles,
+  roadmap = null,
   activeTrack,
   setActiveTrack,
 }: {
   data: LearningPathData;
+  roadmap?: CurriculumRoadmapData | null;
   displayTitles?: Map<string, string>;
   activeTrack: "STANDARD" | "HARD";
   setActiveTrack: (track: "STANDARD" | "HARD") => void;
 }) {
   const router = useRouter();
   const { openChat, spriteName, setLiveTask } = useSprite();
+  const [isActivatingHardMode, setIsActivatingHardMode] = useState(false);
 
   const standardTrack = data.standardTrack;
   const hardTrack = data.hardTrack;
@@ -80,8 +82,6 @@ export function LearningPathMiniCards({
   const hardModeUnlocked =
     completedStandardSpoonsCount >= HARD_MODE_UNLOCK_SPOON;
 
-  const [isActivatingHardMode, setIsActivatingHardMode] = useState(false);
-
   const isHardView = activeTrack === "HARD" && hardModeUnlocked;
 
   const currentTrackData = isHardView && hardTrack ? hardTrack : standardTrack;
@@ -91,12 +91,15 @@ export function LearningPathMiniCards({
   };
 
   const currentFocus = currentTrackData.currentFocus;
-  const nextLocked = currentTrackData.nextLocked;
   const lessons = currentTrackData.lessons;
   const courseId = currentTrackData.courseId;
 
   const activeOrderIndex = currentFocus?.data.orderIndex ?? 1;
   const milestoneNum = Math.ceil(activeOrderIndex / 3);
+  const milestoneTopic =
+    roadmap?.items?.find((i) => (i as any).milestoneIndex === milestoneNum)
+      ?.topic ?? roadmap?.items?.[milestoneNum - 1]?.topic;
+
   const unitStartOrder = (milestoneNum - 1) * 3 + 1;
   const unitSpoonNumbers = [
     unitStartOrder,
@@ -266,15 +269,15 @@ export function LearningPathMiniCards({
             )}
           </span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h3
                 className={`text-xs font-black tracking-wider uppercase ${
                   isHardView ? "text-rose-200" : "text-slate-900"
                 }`}
               >
                 {isHardView
-                  ? `🔥 Hard Mode · Unit ${milestoneNum} (Parts IV–VI)`
-                  : `Unit ${milestoneNum} Adventure Map`}
+                  ? `🔥 Hard Mode · Milestone ${milestoneNum}${milestoneTopic ? ` · ${milestoneTopic}` : ""} (Parts IV–VI)`
+                  : `Milestone ${milestoneNum}${milestoneTopic ? ` · ${milestoneTopic}` : ""}`}
               </h3>
 
               {/* 4-Color Legend: Blue Spoon · Amber Vocab · Emerald Sheet · Purple Boss */}
@@ -600,41 +603,6 @@ export function LearningPathMiniCards({
         dailyMax={5}
         isHardView={isHardView}
       />
-
-      {isHardView && !hardTrack ? null : nextLocked ? (
-        nextLocked.type === "SHEET" && nextLocked.data.sheetTouch ? (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 px-4 py-3 text-emerald-950">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-2xs">
-                <Scroll className="h-4 w-4" />
-              </div>
-              <div>
-                <span className="block text-[10px] font-black tracking-wider text-emerald-700 uppercase">
-                  Up Next • Verb Sheet Touch {nextLocked.data.sheetTouch.touch} of 3
-                </span>
-                <p className="text-xs font-black text-slate-900">
-                  {nextLocked.data.sheetTouch.verb} (
-                  {nextLocked.data.sheetTouch.touch === 1
-                    ? "Singulars"
-                    : nextLocked.data.sheetTouch.touch === 2
-                      ? "Plurals"
-                      : "Full Sheet & AI Review"}
-                  )
-                </p>
-              </div>
-            </div>
-            <Lock className="h-4 w-4 shrink-0 text-emerald-600/60" />
-          </div>
-        ) : (
-          <UpNextWideBanner
-            type={nextLocked.type as "SPOON" | "BRIDGE" | "BOSS"}
-            lesson={nextLocked.data}
-            milestoneNum={milestoneNum}
-            isHardView={isHardView}
-            displayTitles={displayTitles}
-          />
-        )
-      ) : null}
     </div>
   );
 }
