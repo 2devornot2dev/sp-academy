@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { Play, Sparkles } from "lucide-react";
 import { normalizeBookLevel, type BookshelfItem } from "./bookshelf-utils";
+import { ScrollingBookTitle } from "./scrolling-book-title";
 
 interface BookshelfHeroPreviewProps {
   heroBook: BookshelfItem;
@@ -45,19 +46,19 @@ export function BookshelfHeroPreview({
       </div>
 
       {/* Top Overlay Pills (Translucent non-invasive Last Read + Character chip) */}
-      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center justify-between gap-2 lg:static lg:inset-auto">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/45 px-3 py-1 text-[10px] font-black tracking-wide text-white/90 uppercase shadow-sm backdrop-blur-md sm:text-[11px]">
-          <Sparkles className="h-3 w-3 text-amber-300 sm:h-3.5 sm:w-3.5" />
+      <div className="absolute inset-x-3 top-3 z-10 flex flex-nowrap items-center justify-between gap-2 lg:static lg:inset-auto lg:flex-wrap">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/45 px-3 py-1 text-[10px] font-black tracking-wide text-white/90 uppercase whitespace-nowrap shadow-sm backdrop-blur-md sm:text-[11px]">
+          <Sparkles className="h-3 w-3 shrink-0 text-amber-300 sm:h-3.5 sm:w-3.5" />
           <span>{heroStatusLabel}</span>
         </span>
 
-        <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/70 py-0.5 pr-2.5 pl-1 text-white backdrop-blur-md sm:gap-2 sm:py-1 sm:pr-3">
+        <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/70 py-0.5 pr-2.5 pl-1 text-white backdrop-blur-md sm:gap-2 sm:py-1 sm:pr-3">
           <img
             src={heroBook.characterAvatarUrl}
             alt={heroBook.characterName}
-            className="h-5 w-5 rounded-full bg-slate-800 object-cover ring-1 ring-emerald-400 sm:h-6 sm:w-6 sm:ring-2"
+            className="h-5 w-5 shrink-0 rounded-full bg-slate-800 object-cover ring-1 ring-emerald-400 sm:h-6 sm:w-6 sm:ring-2"
           />
-          <span className="text-[11px] font-extrabold sm:text-xs">
+          <span className="truncate text-[11px] font-extrabold sm:text-xs">
             <span className="hidden sm:inline">Starring </span>
             {heroBook.characterName}
           </span>
@@ -67,26 +68,35 @@ export function BookshelfHeroPreview({
       {/* Story Details Panel */}
       <div className="relative z-10 space-y-3 px-4 pt-3 pb-4 text-white sm:px-6 sm:pb-6 lg:space-y-4 lg:p-0 lg:pt-16">
         <div className="space-y-1.5 sm:space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="rounded-lg bg-sky-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase sm:px-2.5">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-2 lg:flex-wrap lg:overflow-visible">
+            <span className="shrink-0 rounded-lg bg-sky-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase whitespace-nowrap sm:px-2.5">
               Ep. {heroEpisodeNum}
             </span>
-            <span className="rounded-lg bg-emerald-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase sm:px-2.5">
+            <span className="shrink-0 rounded-lg bg-emerald-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950 uppercase whitespace-nowrap sm:px-2.5">
               {normalizeBookLevel(heroBook.levelBand)}
             </span>
-            <span className="rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90 capitalize sm:px-2.5">
+            <span className="shrink-0 rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90 capitalize whitespace-nowrap sm:px-2.5">
               {heroBook.genre}
             </span>
-            <span className="rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90 sm:px-2.5">
+            <span className="shrink-0 rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90 whitespace-nowrap sm:px-2.5">
               {heroBook.totalPages} Pages
             </span>
           </div>
 
-          <h2 className="text-xl font-black tracking-tight drop-shadow-md sm:text-3xl lg:text-4xl">
+          {/* Mobile: 1-line scrolling title (fixed card height) */}
+          <h2 className="w-full lg:hidden">
+            <ScrollingBookTitle
+              title={heroBook.title}
+              className="text-xl leading-tight font-black tracking-tight drop-shadow-md sm:text-3xl"
+            />
+          </h2>
+
+          {/* Desktop: standard wrapping title */}
+          <h2 className="hidden text-4xl font-black tracking-tight drop-shadow-md lg:block">
             {heroBook.title}
           </h2>
 
-          <p className="line-clamp-2 max-w-xl text-xs leading-relaxed text-slate-300 drop-shadow-xs sm:text-sm">
+          <p className="line-clamp-2 min-h-[2.45rem] max-w-xl text-xs leading-relaxed text-slate-300 drop-shadow-xs sm:min-h-[2.85rem] sm:text-sm lg:min-h-0">
             {heroBook.synopsis}
           </p>
         </div>

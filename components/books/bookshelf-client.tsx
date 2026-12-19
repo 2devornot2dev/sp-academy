@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, BookOpen, Check } from "lucide-react";
 import type { DbBookCharacter } from "@/lib/actions/get-books";
 import {
   LEVEL_ORDER,
@@ -95,7 +95,10 @@ export function BookshelfClient({
     return map;
   }, [books, activeCharacters]);
 
-  // Mobile state: always anchored to ONE character (never "all")
+  // Mobile state: bottom bar switches between "characters" and "episodes"
+  const [mobileBarMode, setMobileBarMode] = useState<"characters" | "episodes">(
+    "characters",
+  );
   const [mobileCharSlug, setMobileCharSlug] = useState<string>(() => {
     const defaultBook = pickDefaultBook(books);
     if (defaultBook) {
@@ -139,14 +142,6 @@ export function BookshelfClient({
     const idx = mobileSeriesBooks.findIndex((b) => b.id === mobileBook.id);
     return idx >= 0 ? idx : 0;
   }, [mobileSeriesBooks, mobileBook]);
-
-  const stepMobileBook = (delta: number) => {
-    if (mobileSeriesBooks.length <= 1) return;
-    const nextIdx =
-      (mobileBookIdx + delta + mobileSeriesBooks.length) %
-      mobileSeriesBooks.length;
-    setMobileBookId(mobileSeriesBooks[nextIdx].id);
-  };
 
   // Desktop memos (untouched)
   const seriesBooks = useMemo(() => {
@@ -261,11 +256,13 @@ export function BookshelfClient({
     mobileBook?.episodeNumber ?? (mobileBook ? mobileBookIdx + 1 : 1);
 
   const mobileStatusLabel =
-    mobileBook && !mobileBook.isCompleted && mobileBook.currentPage > 0
-      ? `Continue • Page ${mobileBook.currentPage}`
-      : mobileBook?.lastReadAt
-        ? "Last Read Story"
-        : `Ep. ${mobileEpisodeNum} of ${mobileSeriesBooks.length}`;
+    mobileBook && mobileBookId === mobileBook.id
+      ? `Selected • Ep. ${mobileEpisodeNum}`
+      : mobileBook && !mobileBook.isCompleted && mobileBook.currentPage > 0
+        ? `Continue • Page ${mobileBook.currentPage}`
+        : mobileBook?.lastReadAt
+          ? "Last Read Story"
+          : `Ep. ${mobileEpisodeNum} of ${mobileSeriesBooks.length}`;
 
   // Desktop derived values (untouched)
   const heroPct =
@@ -293,9 +290,9 @@ export function BookshelfClient({
           ? "Last Read Story"
           : `Featured • Ep. ${heroEpisodeNum}`;
 
-  return (
-    <div className="relative z-20 mx-auto -mt-6 max-w-7xl px-3.5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:space-y-8 lg:px-8 lg:pb-0">
-      {/* MOBILE: One full card + episode pagination + fixed bottom character bar */}
+return (
+    <div className="relative z-20 mx-auto -mt-6 max-w-7xl px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:space-y-8 lg:px-8 lg:pb-0">
+      {/* MOBILE: Clean single Hero card + light-mode stateful bottom bar */}
       {mobileBook && (
         <div className="lg:hidden">
           <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
@@ -305,97 +302,121 @@ export function BookshelfClient({
               heroStatusLabel={mobileStatusLabel}
               heroPct={mobilePct}
             />
+          </div>
 
-            {/* Episode pagination for the active character series */}
-            {mobileSeriesBooks.length > 1 && (
-              <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-950 px-3 py-2.5">
+          <nav
+            aria-label={
+              mobileBarMode === "characters"
+                ? "Select character series"
+                : `${activeMobileChar?.name ?? "Series"} episodes`
+            }
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden"
+          >
+            {mobileBarMode === "characters" ? (
+              /* State 1: Character avatars — tap one to switch into its episodes */
+              <div className="flex min-h-[58px] items-center gap-3 overflow-x-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {activeCharacters.map((char) => {
+                  const isSelected = activeMobileChar?.slug === char.slug;
+                  return (
+                    <button
+                      key={char.slug}
+                      type="button"
+                      onClick={() => {
+                        setMobileCharSlug(char.slug);
+                        setMobileBookId(null);
+                        setMobileBarMode("episodes");
+                      }}
+                      className="flex w-13 shrink-0 flex-col items-center gap-0.5 transition active:scale-95"
+                    >
+                      <span
+                        className={`relative h-10 w-10 rounded-full p-0.5 transition ${
+                          isSelected
+                            ? "bg-gradient-to-tr from-emerald-400 to-teal-400 shadow-[0_2px_10px_rgba(16,185,129,0.35)]"
+                            : "bg-slate-200"
+                        }`}
+                      >
+                        <img
+                          src={char.avatarUrl}
+                          alt={char.name}
+                          className="h-full w-full rounded-full object-cover ring-2 ring-white"
+                        />
+                        <span
+                          className={`absolute -right-1 -bottom-0.5 rounded-full px-1 py-px text-[8px] leading-none font-black text-white ring-2 ring-white ${
+                            isSelected ? "bg-emerald-500" : "bg-slate-800"
+                          }`}
+                        >
+                          {seriesCounts[char.slug] ?? 0}
+                        </span>
+                      </span>
+                      <span
+                        className={`w-full truncate text-center text-[10px] leading-tight font-extrabold ${
+                          isSelected ? "text-emerald-700" : "text-slate-600"
+                        }`}
+                      >
+                        {char.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              /* State 2: Back arrow + character avatar + scrollable episode buttons */
+              <div className="flex min-h-[58px] items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => stepMobileBook(-1)}
-                  aria-label="Previous episode"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
+                  onClick={() => setMobileBarMode("characters")}
+                  aria-label="Back to characters"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 border-b-[3px] border-b-slate-300 bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:translate-y-0.5 active:border-b"
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4" />
                 </button>
 
-                <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {activeMobileChar && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileBarMode("characters")}
+                    aria-label={`Change series from ${activeMobileChar.name}`}
+                    className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-white p-0.5 ring-2 ring-emerald-500/80 transition active:scale-95"
+                  >
+                    <img
+                      src={activeMobileChar.avatarUrl}
+                      alt={activeMobileChar.name}
+                      className="h-full w-full rounded-full object-cover"
+                    />
+                  </button>
+                )}
+
+                <span className="h-7 w-px shrink-0 bg-slate-200" />
+
+                <div className="flex flex-1 items-center gap-2 overflow-x-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {mobileSeriesBooks.map((book, idx) => {
-                    const isActive = idx === mobileBookIdx;
-                    const epLabel = book.episodeNumber ?? idx + 1;
+                    const isActive = book.id === mobileBook.id;
+                    const epNum = book.episodeNumber ?? idx + 1;
                     return (
                       <button
                         key={book.id}
                         type="button"
                         onClick={() => setMobileBookId(book.id)}
-                        className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-black transition ${
+                        className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl px-4 text-xs font-black whitespace-nowrap transition active:translate-y-0.5 active:border-b-0 ${
                           isActive
-                            ? "bg-emerald-400 text-slate-950 shadow-sm"
-                            : "bg-white/10 text-slate-300 hover:bg-white/20"
+                            ? "border-b-[3px] border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
+                            : "border border-slate-200 border-b-[3px] border-b-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
                         }`}
                       >
-                        Ep. {epLabel}
+                        <span>Ep. {epNum}</span>
+                        {book.isCompleted && (
+                          <Check
+                            className={`h-3.5 w-3.5 stroke-[3] ${
+                              isActive ? "text-white" : "text-emerald-600"
+                            }`}
+                          />
+                        )}
                       </button>
                     );
                   })}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => stepMobileBook(1)}
-                  aria-label="Next episode"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
               </div>
             )}
-          </div>
-
-          {/* Mobile-only bottom character switcher (no "All") */}
-          <nav
-            aria-label="Character series"
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden"
-          >
-            <div className="flex items-center gap-3 overflow-x-auto px-3.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {activeCharacters.map((char) => {
-                const isSelected = activeMobileChar?.slug === char.slug;
-                return (
-                  <button
-                    key={char.slug}
-                    type="button"
-                    onClick={() => {
-                      setMobileCharSlug(char.slug);
-                      setMobileBookId(null);
-                    }}
-                    className="flex w-14 shrink-0 flex-col items-center gap-1"
-                  >
-                    <span
-                      className={`relative h-11 w-11 rounded-full p-0.5 transition ${
-                        isSelected
-                          ? "bg-gradient-to-tr from-sky-500 to-emerald-400 shadow-sm"
-                          : "bg-slate-200"
-                      }`}
-                    >
-                      <img
-                        src={char.avatarUrl}
-                        alt={char.name}
-                        className="h-full w-full rounded-full object-cover ring-2 ring-white"
-                      />
-                      <span className="absolute -right-1 -bottom-0.5 rounded-full bg-slate-900 px-1 py-px text-[8px] leading-none font-black text-white ring-2 ring-white">
-                        {seriesCounts[char.slug] ?? 0}
-                      </span>
-                    </span>
-                    <span
-                      className={`w-full truncate text-center text-[10px] font-extrabold ${
-                        isSelected ? "text-sky-700" : "text-slate-500"
-                      }`}
-                    >
-                      {char.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </nav>
         </div>
       )}

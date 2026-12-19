@@ -48,7 +48,7 @@ export default async function BooksPage() {
             </h1>
             <p className="mt-1 text-sm leading-snug font-medium text-white/90 drop-shadow-[0_1px_4px_rgba(15,23,42,0.18)] sm:mt-2 sm:text-base sm:leading-relaxed lg:text-lg">
               <span className="sm:hidden">
-                Original bilingual stories with native audio &amp; speaking
+                Bilingual stories with native audio &amp; speaking
                 drills.
               </span>
               <span className="hidden sm:inline">
