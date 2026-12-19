@@ -20,6 +20,11 @@ import type {
   BookSentence,
   SentenceSfxCue,
 } from "@/lib/schema/book-schema";
+import {
+  buildBookReaderHref,
+  shortLangCode,
+  type BookPairMode,
+} from "@/lib/books/reading-pair";
 import { useBookImmersive } from "@/components/spoon-books/use-book-immersive";
 import {
   CAMERA_MOTIONS,
@@ -56,7 +61,11 @@ export interface BookContextValue {
   enterImmersiveMode: () => Promise<void>;
   exitImmersiveMode: () => Promise<void>;
 
-  // Language & Edition
+  // Language, Pair Mode & Edition
+  pairMode: BookPairMode;
+  isStoryOnly: boolean;
+  pairBadgeLabel: string;
+  helperLangCode: string;
   selectedLang: string;
   availableLanguages: string[];
   isMultiLangUnlocked: boolean;
@@ -152,6 +161,9 @@ export function BookProvider({
   book,
   relatedBooks = [],
   userPlan = "founder",
+  initialPairMode = "target-native",
+  nativeLang: nativeLangProp,
+  targetLang: targetLangProp,
   initialPage = 0,
   initialCompletedCheckpoints = [],
   initialPronunciationScores = {},
@@ -198,16 +210,33 @@ export function BookProvider({
     prepareJumpToNextBook,
   } = useBookImmersive();
 
-  // 1. LANGUAGE & EDITION
-  const defaultLang = profile?.targetLanguage || "fr-FR";
+  // 1. LANGUAGE, PAIR MODE & EDITION (locked for the whole book run)
+  const targetLang = targetLangProp || profile?.targetLanguage || "fr-FR";
+  const nativeLang = nativeLangProp || profile?.nativeLanguage || "en-US";
+  const pairMode: BookPairMode = initialPairMode;
+  const isStoryOnly = pairMode === "native-native";
+
+  const targetCode = shortLangCode(targetLang);
+  const nativeCode = shortLangCode(nativeLang);
+  const helperLangCode = pairMode === "native-target" ? targetCode : nativeCode;
+  const pairBadgeLabel =
+    pairMode === "target-native"
+      ? `${targetCode}→${nativeCode}`
+      : pairMode === "native-target"
+        ? `${nativeCode}→${targetCode}`
+        : `${nativeCode} • Story`;
+
   const availableLanguages = useMemo(
     () => Object.keys(book.translations || {}),
     [book.translations],
   );
+  const initialEditionLang =
+    pairMode === "target-native" ? targetLang : nativeLang;
+
   const [selectedLang, setSelectedLang] = useState<string>(
-    book.translations[defaultLang]
-      ? defaultLang
-      : availableLanguages[0] || "fr-FR",
+    book.translations[initialEditionLang]
+      ? initialEditionLang
+      : availableLanguages[0] || targetLang,
   );
   const isMultiLangUnlocked =
     userPlan === "unlimited" || userPlan === "enterprise";
@@ -215,20 +244,22 @@ export function BookProvider({
   const currentTranslation = useMemo(() => {
     return (
       book.translations[selectedLang] ||
-      book.translations[defaultLang] ||
+      book.translations[targetLang] ||
       book.translations[availableLanguages[0]]
     );
-  }, [book.translations, selectedLang, defaultLang, availableLanguages]);
+  }, [book.translations, selectedLang, targetLang, availableLanguages]);
 
   const totalPages =
     currentTranslation?.pages?.length || book.pageImageS3Keys?.length || 5;
   const outroPage = totalPages + 1;
 
   // 2. MODE & PROGRESS STATE
-  const [readingMode, setReadingMode] = useState<ReadingMode>("read");
+  const [readingMode, setReadingMode] = useState<ReadingMode>(
+    isStoryOnly ? "listen" : "read",
+  );
   const [currentPage, setCurrentPage] = useState<number>(initialPage);
   const [completedCheckpoints, setCompletedCheckpoints] = useState<Set<number>>(
-    new Set(initialCompletedCheckpoints),
+    new Set(isStoryOnly ? [] : initialCompletedCheckpoints),
   );
   const [pagePronScores, setPagePronScores] = useState<
     Record<string, PagePronResult>
@@ -254,7 +285,9 @@ export function BookProvider({
   const [activeWordIdx, setActiveWordIdx] = useState<number | null>(null);
   const [isPlayingPage, setIsPlayingPage] = useState<boolean>(false);
   const [activeVocab, setActiveVocab] = useState<PageDefinition | null>(null);
-  const [showTranslations, setShowTranslations] = useState<boolean>(true);
+  const [showTranslations, setShowTranslations] = useState<boolean>(
+    !isStoryOnly,
+  );
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isMusicEnabled, setIsMusicEnabled] = useState(true);
 
@@ -262,12 +295,33 @@ export function BookProvider({
   const currentPagePron = pagePronScores[pageScoreKey] || null;
   const hasReadCurrentPageAloud = Boolean(currentPagePron);
   const isPlayDisabled =
-    isRecording || (readingMode === "read" && !hasReadCurrentPageAloud);
+    isRecording ||
+    (!isStoryOnly && readingMode === "read" && !hasReadCurrentPageAloud);
 
-  const activePageContent: LocalizedPage | undefined =
-    currentPage >= 1 && currentPage <= totalPages
-      ? currentTranslation?.pages?.[currentPage - 1]
-      : undefined;
+  // Zip target helper line when in native-target mode ($0 extra generation)
+  const activePageContent: LocalizedPage | undefined = useMemo(() => {
+    if (currentPage < 1 || currentPage > totalPages) return undefined;
+    const basePage = currentTranslation?.pages?.[currentPage - 1];
+    if (!basePage || pairMode !== "native-target") return basePage;
+
+    const targetPage = book.translations[targetLang]?.pages?.[currentPage - 1];
+    if (!targetPage) return basePage;
+
+    return {
+      ...basePage,
+      sentences: basePage.sentences.map((sent, idx) => ({
+        ...sent,
+        textNative: targetPage.sentences[idx]?.textTarget || sent.textNative,
+      })),
+    };
+  }, [
+    currentPage,
+    totalPages,
+    currentTranslation,
+    pairMode,
+    book.translations,
+    targetLang,
+  ]);
 
   const checkpointTargetPhrase = useMemo(
     () => resolveCheckpointTargetPhrase(activePageContent),
@@ -631,7 +685,7 @@ export function BookProvider({
       checkpoints: Set<number>,
       scores: Record<string, PagePronResult> = pagePronScores,
     ) => {
-      if (!onSaveProgress) return;
+      if (!onSaveProgress || isStoryOnly) return;
       void onSaveProgress({
         bookId: book.id,
         targetLanguage: selectedLang,
@@ -641,11 +695,18 @@ export function BookProvider({
         pronunciationScores: scores,
       });
     },
-    [book.id, selectedLang, onSaveProgress, outroPage, pagePronScores],
+    [
+      book.id,
+      selectedLang,
+      onSaveProgress,
+      outroPage,
+      pagePronScores,
+      isStoryOnly,
+    ],
   );
 
   const handleReadPageAloud = useCallback(async () => {
-    if (!activePageContent?.sentences?.length) return;
+    if (isStoryOnly || !activePageContent?.sentences?.length) return;
     stopAudio();
 
     if (isRecording && recordingTarget === "page") {
@@ -676,6 +737,7 @@ export function BookProvider({
     setCompletedCheckpoints(nextSet);
     syncProgress(currentPage, nextSet, nextScores);
   }, [
+    isStoryOnly,
     activePageContent,
     stopAudio,
     isRecording,
@@ -691,6 +753,7 @@ export function BookProvider({
   ]);
 
   const handleCheckpointSpeak = useCallback(async () => {
+    if (isStoryOnly) return;
     if (!checkpointTargetPhrase) {
       const nextSet = new Set(completedCheckpoints);
       nextSet.add(currentPage);
@@ -724,6 +787,7 @@ export function BookProvider({
     setCompletedCheckpoints(nextSet);
     syncProgress(currentPage, nextSet);
   }, [
+    isStoryOnly,
     checkpointTargetPhrase,
     stopAudio,
     isRecording,
@@ -779,10 +843,11 @@ export function BookProvider({
   }, []);
 
   const openCheckpointDrawer = useCallback(() => {
+    if (isStoryOnly) return;
     playSfx("tap");
     stopAudio();
     setIsCheckpointDrawerOpen(true);
-  }, [stopAudio]);
+  }, [isStoryOnly, stopAudio]);
 
   const handleTapSentence = useCallback(
     async (index: number, sentence: BookSentence) => {
@@ -880,12 +945,12 @@ export function BookProvider({
   }, []);
 
   const handleCompleteCurrentCheckpoint = useCallback(() => {
-    if (currentPage < 1 || currentPage > totalPages) return;
+    if (isStoryOnly || currentPage < 1 || currentPage > totalPages) return;
     const nextSet = new Set(completedCheckpoints);
     nextSet.add(currentPage);
     setCompletedCheckpoints(nextSet);
     syncProgress(currentPage, nextSet);
-  }, [currentPage, totalPages, completedCheckpoints, syncProgress]);
+  }, [isStoryOnly, currentPage, totalPages, completedCheckpoints, syncProgress]);
 
   const handleExitBook = useCallback(async () => {
     ambientAudioRef.current?.pause();
@@ -901,29 +966,31 @@ export function BookProvider({
       if (onSelectBook) {
         onSelectBook(slug);
       } else {
-        window.location.href = `/books/${slug}`;
+        window.location.href = buildBookReaderHref(slug, pairMode);
       }
     },
-    [prepareJumpToNextBook, onSelectBook],
+    [prepareJumpToNextBook, onSelectBook, pairMode],
   );
 
   const isCurrentPageSolved = completedCheckpoints.has(currentPage);
   const isCurrentPageGated =
+    !isStoryOnly &&
     currentPage >= 1 &&
     currentPage <= totalPages &&
     (readingMode === "read" ? !hasReadCurrentPageAloud : !isCurrentPageSolved);
 
   const pageVocabSet = useMemo(() => {
     const map = new Map<string, PageDefinition>();
+    if (isStoryOnly) return map;
     for (const d of activePageContent?.definitions || []) {
       map.set(d.word.toLowerCase().replace(/[.,!?'"«»]/g, ""), d);
     }
     return map;
-  }, [activePageContent?.definitions]);
+  }, [activePageContent?.definitions, isStoryOnly]);
 
   const getWordPronClass = useCallback(
     (wordToken: string, flatWordIdx: number) => {
-      if (!currentPagePron) return null;
+      if (!currentPagePron || isStoryOnly) return null;
       const key = cleanTokenKey(wordToken);
       const entry =
         currentPagePron.wordScores[`idx:${flatWordIdx}`] ||
@@ -938,7 +1005,7 @@ export function BookProvider({
       }
       return "bg-rose-500/40 text-rose-100 underline decoration-rose-400 decoration-wavy underline-offset-4 ring-1 ring-rose-400/80";
     },
-    [currentPagePron],
+    [currentPagePron, isStoryOnly],
   );
 
   const value = useMemo<BookContextValue>(
@@ -955,6 +1022,10 @@ export function BookProvider({
       requestTrueBrowserFullscreen,
       enterImmersiveMode,
       exitImmersiveMode,
+      pairMode,
+      isStoryOnly,
+      pairBadgeLabel,
+      helperLangCode,
       selectedLang,
       availableLanguages,
       isMultiLangUnlocked,
@@ -1038,6 +1109,10 @@ export function BookProvider({
       requestTrueBrowserFullscreen,
       enterImmersiveMode,
       exitImmersiveMode,
+      pairMode,
+      isStoryOnly,
+      pairBadgeLabel,
+      helperLangCode,
       selectedLang,
       availableLanguages,
       isMultiLangUnlocked,

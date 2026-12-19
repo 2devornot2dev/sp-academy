@@ -6,6 +6,7 @@ import type {
   SpoonBookWebhookPayload,
   LocalizedPage,
 } from "@/lib/schema/book-schema";
+import type { BookPairMode } from "@/lib/books/reading-pair";
 
 export const CELEBRATION_EMOJIS = [
   { emoji: "🎉", left: "12%", delay: 0, xDrift: -18 },
@@ -53,6 +54,9 @@ export interface BookWrapperProps {
     };
   };
   userPlan?: string;
+  initialPairMode?: BookPairMode;
+  nativeLang?: string;
+  targetLang?: string;
   initialPage?: number;
   initialCompletedCheckpoints?: number[];
   initialPronunciationScores?: Record<string, PagePronResult>;

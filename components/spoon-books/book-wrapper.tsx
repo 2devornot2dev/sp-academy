@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe2,
-  Lock,
   Volume2,
   VolumeX,
   Sparkles,
@@ -59,10 +58,9 @@ function BookStageShell() {
   const {
     book,
     isImmersiveCinema,
-    selectedLang,
-    availableLanguages,
-    isMultiLangUnlocked,
-    handleChangeLanguage,
+    isStoryOnly,
+    pairBadgeLabel,
+    helperLangCode,
     currentTranslation,
     totalPages,
     readingMode,
@@ -126,7 +124,7 @@ function BookStageShell() {
           )}
         </AnimatePresence>
 
-        <BookCheckpointDrawer isCinema />
+        {!isStoryOnly && <BookCheckpointDrawer isCinema />}
       </div>
     );
   }
@@ -168,7 +166,7 @@ function BookStageShell() {
             {Array.from({ length: totalPages }).map((_, idx) => {
               const pNum = idx + 1;
               const isCurrent = currentPage === pNum;
-              const isDone = completedCheckpoints.has(pNum);
+              const isDone = !isStoryOnly && completedCheckpoints.has(pNum);
               return (
                 <div
                   key={pNum}
@@ -204,28 +202,22 @@ function BookStageShell() {
             ))}
           </div>
 
-          {isMultiLangUnlocked ? (
-            <select
-              value={selectedLang}
-              onChange={(e) => handleChangeLanguage(e.target.value)}
-              className="rounded-xl bg-slate-100 px-2 py-1.5 text-[11px] font-black text-blue-700 uppercase focus:outline-none sm:px-3 sm:text-xs"
-            >
-              {availableLanguages.map((lang) => (
-                <option key={lang} value={lang}>
-                  {lang.split("-")[0].toUpperCase()}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div
-              className="hidden items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-600 sm:inline-flex"
-              title="Multi-language editions unlocked on Unlimited+"
-            >
-              <Globe2 className="h-3.5 w-3.5 text-sky-500" />
-              <span>{selectedLang.split("-")[0].toUpperCase()}</span>
-              <Lock className="h-3 w-3 text-amber-500" />
-            </div>
-          )}
+          {/* Locked language pair badge (chosen on Bookshelf before starting) */}
+          <div
+            className={`hidden items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black sm:inline-flex ${
+              isStoryOnly
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-slate-100 text-slate-700"
+            }`}
+            title="Pick a different language mode from the Bookshelf before starting"
+          >
+            <Globe2
+              className={`h-3.5 w-3.5 ${
+                isStoryOnly ? "text-emerald-500" : "text-sky-500"
+              }`}
+            />
+            <span>{pairBadgeLabel}</span>
+          </div>
 
           <button
             type="button"
@@ -307,7 +299,7 @@ function BookStageShell() {
                         Page {currentPage} of {totalPages}
                       </span>
 
-                      {currentPagePron && (
+                      {!isStoryOnly && currentPagePron && (
                         <span className="hidden items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-950/80 px-3 py-1 text-xs font-black text-emerald-300 shadow-sm backdrop-blur-md sm:inline-flex">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>
@@ -318,27 +310,29 @@ function BookStageShell() {
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={openCheckpointDrawer}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-[3px] px-3 py-1.5 text-[11px] font-black shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 sm:px-4 sm:text-xs ${
-                        isCurrentPageSolved
-                          ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
-                          : "border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
-                      }`}
-                    >
-                      {isCurrentPageSolved ? (
-                        <>
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Solved</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>Checkpoint</span>
-                        </>
-                      )}
-                    </button>
+                    {!isStoryOnly && (
+                      <button
+                        type="button"
+                        onClick={openCheckpointDrawer}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-[3px] px-3 py-1.5 text-[11px] font-black shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 sm:px-4 sm:text-xs ${
+                          isCurrentPageSolved
+                            ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
+                            : "border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950"
+                        }`}
+                      >
+                        {isCurrentPageSolved ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Solved</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>Checkpoint</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -346,7 +340,7 @@ function BookStageShell() {
                   <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
                     <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-start">
                       <div className="flex items-center gap-2">
-                        {readingMode === "read" && (
+                        {!isStoryOnly && readingMode === "read" && (
                           <button
                             type="button"
                             onClick={() => void handleReadPageAloud()}
@@ -388,7 +382,7 @@ function BookStageShell() {
                           )}
                         </button>
 
-                        {currentPagePron && (
+                        {!isStoryOnly && currentPagePron && (
                           <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/40 bg-emerald-950/80 px-2.5 py-1 text-[11px] font-black text-emerald-300 sm:hidden">
                             <CheckCircle2 className="h-3 w-3" />
                             {currentPagePron.overallScore}%
@@ -396,17 +390,22 @@ function BookStageShell() {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setShowTranslations((prev) => !prev)}
-                        className="shrink-0 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-black text-white/90 sm:hidden"
-                      >
-                        {showTranslations ? "Hide EN" : "Show EN"}
-                      </button>
+                      {!isStoryOnly && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTranslations((prev) => !prev)}
+                          className="shrink-0 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-black text-white/90 sm:hidden"
+                        >
+                          {showTranslations
+                            ? `Hide ${helperLangCode}`
+                            : `Show ${helperLangCode}`}
+                        </button>
+                      )}
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      {readingMode === "read" &&
+                      {!isStoryOnly &&
+                        readingMode === "read" &&
                         !hasReadCurrentPageAloud &&
                         pronStatus === "idle" && (
                           <p className="text-[11px] font-black tracking-wide text-emerald-300 uppercase sm:text-xs">
@@ -414,13 +413,15 @@ function BookStageShell() {
                           </p>
                         )}
 
-                      {recordingTarget === "page" && pronStatus !== "idle" && (
-                        <p className="text-[11px] font-black tracking-wide text-amber-300 uppercase sm:text-xs">
-                          {pronStatus === "listening"
-                            ? "🎙️ Listening... Tap mic when finished"
-                            : "✨ Highlighting your pronunciation..."}
-                        </p>
-                      )}
+                      {!isStoryOnly &&
+                        recordingTarget === "page" &&
+                        pronStatus !== "idle" && (
+                          <p className="text-[11px] font-black tracking-wide text-amber-300 uppercase sm:text-xs">
+                            {pronStatus === "listening"
+                              ? "🎙️ Listening... Tap mic when finished"
+                              : "✨ Highlighting your pronunciation..."}
+                          </p>
+                        )}
 
                       <div className="text-sm leading-snug font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-lg md:text-xl">
                         <BookSentenceLine
@@ -440,7 +441,7 @@ function BookStageShell() {
                         />
                       </div>
 
-                      {showTranslations && (
+                      {!isStoryOnly && showTranslations && (
                         <p className="text-xs leading-relaxed font-semibold text-slate-300/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] sm:text-sm">
                           {activePageContent?.sentences
                             .map((s) => s.textNative)
@@ -450,78 +451,100 @@ function BookStageShell() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowTranslations((prev) => !prev)}
-                    className="hidden shrink-0 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-md transition hover:bg-black/75 sm:inline-flex"
-                  >
-                    {showTranslations ? "Hide EN" : "Show EN"}
-                  </button>
+                  {!isStoryOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTranslations((prev) => !prev)}
+                      className="hidden shrink-0 rounded-xl border border-white/20 bg-black/50 px-3 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-md transition hover:bg-black/75 sm:inline-flex"
+                    >
+                      {showTranslations
+                        ? `Hide ${helperLangCode}`
+                        : `Show ${helperLangCode}`}
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* BOTTOM BAR: WORD SPOTLIGHT + SFX + PAGE NAVIGATION */}
               <div className="flex flex-col gap-3 rounded-2xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white/95 px-3.5 py-3 shadow-md backdrop-blur-md sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:rounded-3xl sm:px-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-2.5 py-1 text-[10px] font-black tracking-wide text-emerald-800 uppercase sm:px-3 sm:py-1.5 sm:text-[11px]">
-                      <BookOpenCheck className="h-3.5 w-3.5" />
-                      Word Spotlight
-                    </span>
+                {!isStoryOnly ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-2.5 py-1 text-[10px] font-black tracking-wide text-emerald-800 uppercase sm:px-3 sm:py-1.5 sm:text-[11px]">
+                        <BookOpenCheck className="h-3.5 w-3.5" />
+                        Word Spotlight
+                      </span>
 
-                    {activePageContent?.definitions?.map((defn, idx) => {
-                      const isSelected = activeVocab?.word === defn.word;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleTapVocab(defn)}
-                          className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border-2 border-b-4 px-3 py-1.5 text-xs transition-all active:translate-y-0.5 active:border-b-2 sm:gap-2 sm:px-3.5 sm:text-sm ${
-                            isSelected
-                              ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
-                              : "border-slate-200 border-b-slate-300 bg-slate-50/90 text-slate-900 hover:-translate-y-0.5 hover:border-sky-300 hover:bg-white"
-                          }`}
-                        >
-                          <Volume2
-                            className={`h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
-                              isSelected ? "text-white" : "text-blue-600"
-                            }`}
-                          />
-                          <span className="font-black">{defn.word}</span>
-                          {defn.phonetic && (
-                            <span
-                              className={`text-[11px] font-semibold sm:text-xs ${
-                                isSelected ? "text-sky-100" : "text-slate-400"
-                              }`}
-                            >
-                              /{defn.phonetic}/
-                            </span>
-                          )}
-                          <span
-                            className={`rounded-lg px-2 py-0.5 text-[11px] font-black sm:text-xs ${
+                      {activePageContent?.definitions?.map((defn, idx) => {
+                        const isSelected = activeVocab?.word === defn.word;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => handleTapVocab(defn)}
+                            className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border-2 border-b-4 px-3 py-1.5 text-xs transition-all active:translate-y-0.5 active:border-b-2 sm:gap-2 sm:px-3.5 sm:text-sm ${
                               isSelected
-                                ? "bg-white/20 text-white"
-                                : "bg-emerald-100 text-emerald-800"
+                                ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
+                                : "border-slate-200 border-b-slate-300 bg-slate-50/90 text-slate-900 hover:-translate-y-0.5 hover:border-sky-300 hover:bg-white"
                             }`}
                           >
-                            {defn.translation}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                            <Volume2
+                              className={`h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
+                                isSelected ? "text-white" : "text-blue-600"
+                              }`}
+                            />
+                            <span className="font-black">{defn.word}</span>
+                            {defn.phonetic && (
+                              <span
+                                className={`text-[11px] font-semibold sm:text-xs ${
+                                  isSelected ? "text-sky-100" : "text-slate-400"
+                                }`}
+                              >
+                                /{defn.phonetic}/
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[11px] font-black sm:text-xs ${
+                                isSelected
+                                  ? "bg-white/20 text-white"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {defn.translation}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  <div className="sm:hidden">
-                    <SfxPillBar
-                      cues={pageSfxCues}
-                      activeSfxSentenceIdx={activeSfxSentenceIdx}
-                      onPlaySfx={(sfx, overrideUrl) =>
-                        playSentenceSfx(sfx, undefined, overrideUrl)
-                      }
-                      onSfxUrlUpdated={setSfxUrlOverride}
-                    />
+                    <div className="sm:hidden">
+                      <SfxPillBar
+                        cues={pageSfxCues}
+                        activeSfxSentenceIdx={activeSfxSentenceIdx}
+                        onPlaySfx={(sfx, overrideUrl) =>
+                          playSentenceSfx(sfx, undefined, overrideUrl)
+                        }
+                        onSfxUrlUpdated={setSfxUrlOverride}
+                      />
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-[11px] font-black tracking-wide text-emerald-700 uppercase">
+                      Story Mode • {pairBadgeLabel}
+                    </span>
+                    <div className="sm:hidden">
+                      <SfxPillBar
+                        cues={pageSfxCues}
+                        activeSfxSentenceIdx={activeSfxSentenceIdx}
+                        onPlaySfx={(sfx, overrideUrl) =>
+                          playSentenceSfx(sfx, undefined, overrideUrl)
+                        }
+                        onSfxUrlUpdated={setSfxUrlOverride}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid w-full grid-cols-2 items-center gap-2 sm:ml-auto sm:flex sm:w-auto">
                   <div className="hidden sm:block">
@@ -597,7 +620,7 @@ function BookStageShell() {
         </AnimatePresence>
       </main>
 
-      <BookCheckpointDrawer />
+      {!isStoryOnly && <BookCheckpointDrawer />}
     </div>
   );
 }
