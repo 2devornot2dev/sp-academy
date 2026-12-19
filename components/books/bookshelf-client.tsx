@@ -2,7 +2,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { BookOpen } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, ChevronRight, Compass } from "lucide-react";
 import type { DbBookCharacter } from "@/lib/actions/get-books";
 import {
   LEVEL_ORDER,
@@ -29,7 +30,6 @@ export function BookshelfClient({
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // If `characters` table is empty, derive character list dynamically from existing books
   const activeCharacters: DbBookCharacter[] = useMemo(() => {
     if (characters.length > 0) return characters;
     const map = new Map<string, DbBookCharacter>();
@@ -211,7 +211,7 @@ export function BookshelfClient({
           : `Featured • Ep. ${heroEpisodeNum}`;
 
   return (
-    <div className="relative z-20 mx-auto -mt-6 max-w-7xl space-y-6 px-3.5 sm:space-y-8 sm:px-6 lg:px-8">
+    <div className="relative z-20 mx-auto -mt-6 max-w-7xl space-y-4 px-3.5 pb-10 sm:space-y-8 sm:px-6 lg:px-8">
       {heroBook && (
         <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl sm:rounded-[2.25rem]">
           <div className="grid grid-cols-1 lg:grid-cols-12">
@@ -222,44 +222,93 @@ export function BookshelfClient({
               heroPct={heroPct}
             />
 
-            <BookshelfSeriesPanel
-              totalBooksCount={books.length}
-              activeCharacters={activeCharacters}
-              selectedCharSlug={selectedCharSlug}
-              effectiveCarouselIdx={effectiveCarouselIdx}
-              seriesCounts={seriesCounts}
-              seriesLevelLabels={seriesLevelLabels}
-              seriesBooks={seriesBooks}
-              heroBook={heroBook}
-              onSelectAllStories={() => {
-                setSelectedCharSlug("all");
-                setSelectedBookId(null);
-              }}
-              onSelectCarouselIndex={selectCarouselIndex}
-              onSelectBook={setSelectedBookId}
-            />
+            {/* Desktop keeps the side-by-side series panel */}
+            <div className="hidden lg:contents">
+              <BookshelfSeriesPanel
+                totalBooksCount={books.length}
+                activeCharacters={activeCharacters}
+                selectedCharSlug={selectedCharSlug}
+                effectiveCarouselIdx={effectiveCarouselIdx}
+                seriesCounts={seriesCounts}
+                seriesLevelLabels={seriesLevelLabels}
+                seriesBooks={seriesBooks}
+                heroBook={heroBook}
+                onSelectAllStories={() => {
+                  setSelectedCharSlug("all");
+                  setSelectedBookId(null);
+                }}
+                onSelectCarouselIndex={selectCarouselIndex}
+                onSelectBook={setSelectedBookId}
+              />
+            </div>
           </div>
         </div>
       )}
 
-      <BookshelfCatalog
-        filteredBooks={filteredBooks}
-        heroBookId={heroBook?.id ?? null}
-        searchQuery={searchQuery}
-        selectedLevel={selectedLevel}
-        selectedStatus={selectedStatus}
-        onSearchChange={setSearchQuery}
-        onLevelChange={setSelectedLevel}
-        onStatusChange={setSelectedStatus}
-        onSelectBook={setSelectedBookId}
-        onResetFilters={() => {
-          setSelectedCharSlug("all");
-          setSelectedBookId(null);
-          setSelectedLevel("all");
-          setSelectedStatus("all");
-          setSearchQuery("");
-        }}
-      />
+      {/* Mobile-only CTA to dedicated /books/browse page */}
+      <Link
+        href="/books/browse"
+        className="group flex items-center justify-between gap-3 rounded-3xl border-2 border-b-[5px] border-slate-200 border-b-slate-300 bg-white p-3.5 shadow-md transition active:translate-y-0.5 active:border-b-2 lg:hidden"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          {activeCharacters.length > 0 ? (
+            <div className="flex shrink-0 -space-x-2.5">
+              {activeCharacters.slice(0, 4).map((char) => (
+                <img
+                  key={char.slug}
+                  src={char.avatarUrl}
+                  alt={char.name}
+                  className="h-10 w-10 rounded-full object-cover ring-2 ring-white"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-600">
+              <Compass className="h-5 w-5" />
+            </div>
+          )}
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-slate-900">
+                Browse All Books
+              </span>
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-700">
+                {books.length}
+              </span>
+            </div>
+            <p className="truncate text-xs font-medium text-slate-500">
+              {activeCharacters.length} character series • Filter by level
+            </p>
+          </div>
+        </div>
+
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white transition group-hover:bg-emerald-500">
+          <ChevronRight className="h-5 w-5" />
+        </span>
+      </Link>
+
+      {/* Desktop keeps the full catalog below */}
+      <div className="hidden lg:block">
+        <BookshelfCatalog
+          filteredBooks={filteredBooks}
+          heroBookId={heroBook?.id ?? null}
+          searchQuery={searchQuery}
+          selectedLevel={selectedLevel}
+          selectedStatus={selectedStatus}
+          onSearchChange={setSearchQuery}
+          onLevelChange={setSelectedLevel}
+          onStatusChange={setSelectedStatus}
+          onSelectBook={setSelectedBookId}
+          onResetFilters={() => {
+            setSelectedCharSlug("all");
+            setSelectedBookId(null);
+            setSelectedLevel("all");
+            setSelectedStatus("all");
+            setSearchQuery("");
+          }}
+        />
+      </div>
     </div>
   );
 }
