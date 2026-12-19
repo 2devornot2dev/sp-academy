@@ -1,6 +1,7 @@
 // app/books/page.tsx
 import { BookOpen } from "lucide-react";
 import { requireUser } from "@/lib/auth-guard";
+import { prisma } from "@/lib/prisma";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { LockedFeaturePage } from "@/components/billing/locked-feature-page";
 import { BookshelfClient } from "@/components/books/bookshelf-client";
@@ -22,10 +23,19 @@ export default async function BooksPage() {
     );
   }
 
-  const { books, characters } = await getBookshelfData();
+  const [{ books, characters }, spriteProfile] = await Promise.all([
+    getBookshelfData(),
+    prisma.spriteProfile.findUnique({
+      where: { userId: user.id },
+      select: { nativeLanguage: true, targetLanguage: true },
+    }),
+  ]);
+
+  const nativeLang = spriteProfile?.nativeLanguage || "en-US";
+  const targetLang = spriteProfile?.targetLanguage || "fr-FR";
 
   return (
-    <div className="min-h-screen bg-slate-50/60 pb-20">
+    <div className="min-h-screen bg-slate-50/60 pb-0 lg:pb-8">
       <header className="relative shrink-0 overflow-hidden animate-bg pt-3.5 pb-10 text-white shadow-lg sm:pt-6 sm:pb-14">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/25 via-slate-950/15 to-slate-950/35 backdrop-blur-[2px]" />
         <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[850px] -translate-x-1/2 rounded-full bg-white/10 blur-3xl" />
@@ -48,8 +58,7 @@ export default async function BooksPage() {
             </h1>
             <p className="mt-1 text-sm leading-snug font-medium text-white/90 drop-shadow-[0_1px_4px_rgba(15,23,42,0.18)] sm:mt-2 sm:text-base sm:leading-relaxed lg:text-lg">
               <span className="sm:hidden">
-                Bilingual stories with native audio &amp; speaking
-                drills.
+                Bilingual stories with native audio &amp; speaking drills.
               </span>
               <span className="hidden sm:inline">
                 Explore Spoon Original series, pick up right where you left off,
@@ -60,7 +69,12 @@ export default async function BooksPage() {
         </div>
       </header>
 
-      <BookshelfClient books={books} characters={characters} />
+      <BookshelfClient
+        books={books}
+        characters={characters}
+        nativeLang={nativeLang}
+        targetLang={targetLang}
+      />
     </div>
   );
 }

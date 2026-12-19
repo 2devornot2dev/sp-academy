@@ -2,7 +2,15 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { ArrowLeft, BookOpen, Check, Heart, Sparkles, Trophy, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Heart,
+  Sparkles,
+  Trophy,
+  X,
+} from "lucide-react";
 import type { DbBookCharacter } from "@/lib/actions/get-books";
 import {
   LEVEL_ORDER,
@@ -12,10 +20,15 @@ import {
 } from "./shelf/bookshelf-utils";
 import { BookshelfHeroPreview } from "./shelf/bookshelf-hero-preview";
 import { BookshelfSeriesPanel } from "./shelf/bookshelf-series-panel";
+import {
+  getBookPairOptions,
+  type BookPairMode,
+} from "@/lib/books/reading-pair";
 
 export type { BookshelfItem } from "./shelf/bookshelf-utils";
 
 const FAVORITES_STORAGE_KEY = "spoon:book-favorites:v1";
+const PAIR_MODE_STORAGE_KEY = "spoon:book-pair-mode:v1";
 
 function pickDefaultBook(pool: BookshelfItem[]): BookshelfItem | null {
   if (!pool.length) return null;
@@ -36,10 +49,15 @@ function pickDefaultBook(pool: BookshelfItem[]): BookshelfItem | null {
 export function BookshelfClient({
   books,
   characters = [],
+  nativeLang = "en-US",
+  targetLang = "fr-FR",
 }: {
   books: BookshelfItem[];
   characters?: DbBookCharacter[];
+  nativeLang?: string;
+  targetLang?: string;
 }) {
+  const [pairMode, setPairMode] = useState<BookPairMode>("target-native");
   // Favorites (hydrated client-side from localStorage to avoid SSR mismatch)
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [showDesktopFavorites, setShowDesktopFavorites] =
@@ -51,12 +69,38 @@ export function BookshelfClient({
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        setFavoriteIds(parsed.filter((id): id is string => typeof id === "string"));
+        setFavoriteIds(
+          parsed.filter((id): id is string => typeof id === "string"),
+        );
       }
     } catch {
       // Ignore storage errors (private mode / quota)
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(PAIR_MODE_STORAGE_KEY);
+      if (
+        saved === "target-native" ||
+        saved === "native-target" ||
+        saved === "native-native"
+      ) {
+        setPairMode(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleChangePairMode = (next: BookPairMode) => {
+    setPairMode(next);
+    try {
+      window.localStorage.setItem(PAIR_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
@@ -185,10 +229,11 @@ export function BookshelfClient({
         // Ignore storage errors
       }
 
-      // If user un-hearted the last remaining favorite, exit favorites mode cleanly
       if (exists && !books.some((b) => next.includes(b.id))) {
         setShowDesktopFavorites(false);
-        setMobileBarMode((mode) => (mode === "favorites" ? "characters" : mode));
+        setMobileBarMode((mode) =>
+          mode === "favorites" ? "characters" : mode,
+        );
       }
 
       return next;
@@ -373,6 +418,14 @@ export function BookshelfClient({
   const effectiveShowDesktopFavorites =
     showDesktopFavorites && favoriteBooks.length > 0;
 
+  const canSwitchPair =
+    nativeLang !== targetLang &&
+    books.some((b) => b.availableLanguages.includes(nativeLang));
+
+  const pairOptions = canSwitchPair
+    ? getBookPairOptions(targetLang, nativeLang)
+    : [];
+
   return (
     <div className="relative z-20 mx-auto -mt-6 max-w-7xl px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:space-y-5 lg:px-8 lg:pb-6">
       {/* MOBILE: Clean single Hero card + light-mode stateful bottom bar */}
@@ -386,6 +439,10 @@ export function BookshelfClient({
               heroPct={mobilePct}
               isFavorite={favoriteIdSet.has(mobileBook.id)}
               onToggleFavorite={() => toggleFavorite(mobileBook.id)}
+              nativeLang={nativeLang}
+              targetLang={targetLang}
+              pairMode={pairMode}
+              onChangePairMode={handleChangePairMode}
             />
           </div>
 
@@ -503,7 +560,9 @@ export function BookshelfClient({
                           className="h-7 w-7 rounded-full object-cover ring-1 ring-white/70"
                         />
                         <span>
-                          {book.episodeNumber ? `Ep. ${book.episodeNumber}` : book.characterName}
+                          {book.episodeNumber
+                            ? `Ep. ${book.episodeNumber}`
+                            : book.characterName}
                         </span>
                       </button>
                     );
@@ -571,7 +630,7 @@ export function BookshelfClient({
         </div>
       )}
 
-      {/* DESKTOP: No-scroll 2-column Hero + Series panel + slim Stats & Favorites/Avatar strip */}
+      {/* DESKTOP: No-scroll 2-column Hero + Series panel + slim Stats, Favorites/Avatars & Pair mode */}
       <div className="hidden lg:block lg:space-y-5">
         {heroBook && (
           <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
@@ -583,6 +642,10 @@ export function BookshelfClient({
                 heroPct={heroPct}
                 isFavorite={favoriteIdSet.has(heroBook.id)}
                 onToggleFavorite={() => toggleFavorite(heroBook.id)}
+                nativeLang={nativeLang}
+                targetLang={targetLang}
+                pairMode={pairMode}
+                onChangePairMode={handleChangePairMode}
               />
 
               <BookshelfSeriesPanel
@@ -606,11 +669,11 @@ export function BookshelfClient({
           </div>
         )}
 
-        {/* Slim horizontal Stats + Favorites Toggle / Quick Character Switcher */}
-        <div className="flex items-center justify-between gap-6 rounded-3xl border-2 border-b-[4px] border-slate-200/90 border-b-slate-300 bg-white px-5 py-3 shadow-md">
+        {/* Slim horizontal Stats + Favorites Toggle / Quick Character Switcher + Language Pair */}
+        <div className="flex items-center justify-between gap-4 rounded-3xl border-2 border-b-[4px] border-slate-200/90 border-b-slate-300 bg-white px-5 py-3 shadow-md xl:gap-6">
           {/* Stats cluster */}
-          <div className="flex shrink-0 items-center gap-6">
-            <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-4 xl:gap-6">
+            <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                 <BookOpen className="h-4 w-4" />
               </span>
@@ -623,7 +686,7 @@ export function BookshelfClient({
                     {desktopStats.completionPct}%
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
+                <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 xl:w-24">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-500 transition-all duration-500"
                     style={{ width: `${desktopStats.completionPct}%` }}
@@ -632,7 +695,7 @@ export function BookshelfClient({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
                 <Sparkles className="h-4 w-4" />
               </span>
@@ -647,7 +710,7 @@ export function BookshelfClient({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
                 <Trophy className="h-4 w-4" />
               </span>
@@ -664,8 +727,8 @@ export function BookshelfClient({
 
           <span className="h-9 w-px shrink-0 bg-slate-200" />
 
-          {/* Favorites toggle + Avatar Strip (or saved book covers when toggled) */}
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+          {/* Favorites toggle + Avatar Strip (or saved book covers when toggled) + Pair mode */}
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-2.5">
             <button
               type="button"
               disabled={favoriteBooks.length === 0}
@@ -699,7 +762,7 @@ export function BookshelfClient({
               <span>{favoriteBooks.length}</span>
             </button>
 
-            <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto py-0.5 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {effectiveShowDesktopFavorites
                 ? favoriteBooks.map((book) => {
                     const isActive = heroBook?.id === book.id;
@@ -761,6 +824,26 @@ export function BookshelfClient({
                     );
                   })}
             </div>
+
+            {canSwitchPair && (
+              <div className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1">
+                {pairOptions.map((opt) => (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    title={opt.title}
+                    onClick={() => handleChangePairMode(opt.mode)}
+                    className={`h-8 rounded-full px-2.5 text-[10px] font-black whitespace-nowrap transition ${
+                      pairMode === opt.mode
+                        ? "bg-slate-900 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {effectiveShowDesktopFavorites ? (
               <button

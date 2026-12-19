@@ -6,9 +6,14 @@ import { BookReaderClient } from "@/components/books/book-reader-client";
 import type { SpoonBookWebhookPayload } from "@/lib/schema/book-schema";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
 import type { RelatedBookItem } from "@/components/spoon-books/book-wrapper";
+import {
+  parseBookPairMode,
+  type BookPairMode,
+} from "@/lib/books/reading-pair";
 
 interface BookReaderPageProps {
   params: Promise<{ slug?: string; bookId?: string }>;
+  searchParams: Promise<{ mode?: string }>;
 }
 
 async function resolveS3Key(key?: string | null): Promise<string | undefined> {
@@ -23,8 +28,14 @@ async function resolveS3Key(key?: string | null): Promise<string | undefined> {
   }
 }
 
-export default async function BookReaderPage({ params }: BookReaderPageProps) {
-  const resolvedParams = await params;
+export default async function BookReaderPage({
+  params,
+  searchParams,
+}: BookReaderPageProps) {
+  const [resolvedParams, resolvedSearch] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const identifier = resolvedParams.slug || resolvedParams.bookId;
   if (!identifier) notFound();
 
@@ -56,7 +67,9 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
       where: { id: user.id },
       select: {
         BillingInformation: { select: { currentPlan: true } },
-        spriteProfile: { select: { targetLanguage: true } },
+        spriteProfile: {
+          select: { targetLanguage: true, nativeLanguage: true },
+        },
       },
     }),
   ]);
@@ -66,17 +79,32 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
   }
 
   const targetLang = dbUser?.spriteProfile?.targetLanguage || "fr-FR";
+  const nativeLang = dbUser?.spriteProfile?.nativeLanguage || "en-US";
+
+  // 1. Collect all unique S3 audio keys across all translations
+  const translations =
+    (book.translations as SpoonBookWebhookPayload["translations"]) || {};
+
+  const requestedMode = parseBookPairMode(resolvedSearch.mode);
+  const canUseNative =
+    nativeLang !== targetLang && Boolean(translations[nativeLang]);
+  const initialPairMode: BookPairMode = canUseNative
+    ? requestedMode
+    : "target-native";
+
+  const activeLang =
+    initialPairMode === "target-native" ? targetLang : nativeLang;
+
+  // Never leak FR progress into EN runs; native-native is pure story mode (no checkpoints)
   const progress =
-    book.progress.find((p) => p.targetLanguage === targetLang) ||
-    book.progress[0];
+    initialPairMode === "native-native"
+      ? undefined
+      : book.progress.find((p) => p.targetLanguage === activeLang);
 
   const completedCheckpoints = Array.isArray(progress?.completedCheckpoints)
     ? (progress.completedCheckpoints as number[])
     : [];
 
-  // 1. Collect all unique S3 audio keys across all translations
-  const translations =
-    (book.translations as SpoonBookWebhookPayload["translations"]) || {};
   const audioKeysToSign = new Set<string>();
 
   for (const trans of Object.values(translations)) {
@@ -118,14 +146,16 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
       otherRawBooks.map(async (other): Promise<RelatedBookItem> => {
         const otherTrans = (other.translations || {}) as Record<string, any>;
         const edition =
+          otherTrans[activeLang] ||
           otherTrans[targetLang] ||
           otherTrans["fr-FR"] ||
           otherTrans[Object.keys(otherTrans)[0]];
         const totalPages =
           edition?.pages?.length || other.pageImageS3Keys?.length || 8;
         const otherProg =
-          other.progress.find((p) => p.targetLanguage === targetLang) ||
-          other.progress[0];
+          initialPairMode === "native-native"
+            ? undefined
+            : other.progress.find((p) => p.targetLanguage === activeLang);
         const otherDoneCount = Array.isArray(otherProg?.completedCheckpoints)
           ? (otherProg.completedCheckpoints as number[]).length
           : 0;
@@ -215,7 +245,16 @@ export default async function BookReaderPage({ params }: BookReaderPageProps) {
       userPlan={
         dbUser?.BillingInformation?.currentPlan?.toLowerCase() || "founder"
       }
-      initialPage={progress?.completedAt ? 0 : (progress?.currentPage ?? 0)}
+      initialPairMode={initialPairMode}
+      nativeLang={nativeLang}
+      targetLang={targetLang}
+      initialPage={
+        initialPairMode === "native-native"
+          ? 0
+          : progress?.completedAt
+            ? 0
+            : (progress?.currentPage ?? 0)
+      }
       initialCompletedCheckpoints={completedCheckpoints}
     />
   );

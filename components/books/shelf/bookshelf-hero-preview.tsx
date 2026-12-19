@@ -5,6 +5,11 @@ import Link from "next/link";
 import { Heart, Play, Sparkles } from "lucide-react";
 import { normalizeBookLevel, type BookshelfItem } from "./bookshelf-utils";
 import { ScrollingBookTitle } from "./scrolling-book-title";
+import {
+  buildBookReaderHref,
+  getBookPairOptions,
+  type BookPairMode,
+} from "@/lib/books/reading-pair";
 
 interface BookshelfHeroPreviewProps {
   heroBook: BookshelfItem;
@@ -13,6 +18,10 @@ interface BookshelfHeroPreviewProps {
   heroPct: number;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  nativeLang?: string;
+  targetLang?: string;
+  pairMode?: BookPairMode;
+  onChangePairMode?: (mode: BookPairMode) => void;
 }
 
 export function BookshelfHeroPreview({
@@ -22,7 +31,24 @@ export function BookshelfHeroPreview({
   heroPct,
   isFavorite = false,
   onToggleFavorite,
+  nativeLang,
+  targetLang,
+  pairMode,
+  onChangePairMode,
 }: BookshelfHeroPreviewProps) {
+  const hasNativeEdition =
+    Boolean(nativeLang) &&
+    nativeLang !== targetLang &&
+    heroBook.availableLanguages.includes(nativeLang as string);
+
+  const effectiveMode: BookPairMode = hasNativeEdition
+    ? (pairMode ?? "target-native")
+    : "target-native";
+
+  const pairOptions = hasNativeEdition
+    ? getBookPairOptions(targetLang || "fr-FR", nativeLang || "en-US")
+    : [];
+
   return (
     <div className="relative flex flex-col overflow-hidden bg-slate-950 lg:col-span-7 lg:min-h-[460px] lg:justify-between lg:p-8">
       <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-900 lg:pointer-events-none lg:absolute lg:inset-0 lg:aspect-auto">
@@ -152,29 +178,54 @@ export function BookshelfHeroPreview({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-1.5">
-            {heroBook.availableLanguages.map((lang) => (
-              <span
-                key={lang}
-                className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-black tracking-wider uppercase"
-              >
-                {lang.split("-")[0]}
-              </span>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+          {hasNativeEdition && onChangePairMode ? (
+            <div className="inline-flex items-center gap-0.5 rounded-xl border border-white/15 bg-slate-950/60 p-0.5 backdrop-blur-md">
+              {pairOptions.map((opt) => {
+                const isActive = effectiveMode === opt.mode;
+                return (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    title={opt.title}
+                    onClick={() => onChangePairMode(opt.mode)}
+                    className={`rounded-lg px-2.5 py-1 text-[10px] font-black tracking-wide whitespace-nowrap transition ${
+                      isActive
+                        ? "bg-white text-slate-950 shadow-sm"
+                        : "text-white/75 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              {heroBook.availableLanguages.map((lang) => (
+                <span
+                  key={lang}
+                  className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-black tracking-wider uppercase"
+                >
+                  {lang.split("-")[0]}
+                </span>
+              ))}
+            </div>
+          )}
 
           <Link
-            href={`/books/${heroBook.slug}`}
+            href={buildBookReaderHref(heroBook.slug, effectiveMode)}
             className="inline-flex items-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3 text-xs font-black text-white shadow-lg shadow-emerald-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:px-7 sm:py-3.5 sm:text-sm"
           >
             <Play className="h-4 w-4 fill-current" />
             <span>
-              {!heroBook.isCompleted && heroBook.currentPage > 0
-                ? `Resume Page ${heroBook.currentPage}`
-                : heroBook.isCompleted
-                  ? "Read Again"
-                  : "Start Reading"}
+              {effectiveMode === "native-native"
+                ? "Listen / Story"
+                : !heroBook.isCompleted && heroBook.currentPage > 0
+                  ? `Resume Page ${heroBook.currentPage}`
+                  : heroBook.isCompleted
+                    ? "Read Again"
+                    : "Start Reading"}
             </span>
           </Link>
         </div>
