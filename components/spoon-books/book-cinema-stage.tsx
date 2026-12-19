@@ -28,6 +28,9 @@ import { BookSentenceLine } from "./book-sentence-line";
 
 export function BookCinemaPageStage() {
   const {
+    isStoryOnly,
+    helperLangCode,
+    pairBadgeLabel,
     currentPage,
     totalPages,
     activePageImageUrl,
@@ -134,7 +137,17 @@ export function BookCinemaPageStage() {
             {currentPage}/{totalPages}
           </span>
 
-          {currentPagePron && (
+          <span
+            className={`hidden items-center rounded-xl border px-2.5 py-1.5 text-[10px] font-black backdrop-blur-md sm:inline-flex ${
+              isStoryOnly
+                ? "border-emerald-400/40 bg-emerald-950/70 text-emerald-300"
+                : "border-white/15 bg-black/55 text-white/80"
+            }`}
+          >
+            {pairBadgeLabel}
+          </span>
+
+          {!isStoryOnly && currentPagePron && (
             <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/40 bg-emerald-950/80 px-2.5 py-1.5 text-[11px] font-black text-emerald-300 backdrop-blur-md">
               <CheckCircle2 className="h-3 w-3" />
               {currentPagePron.overallScore}%
@@ -146,7 +159,7 @@ export function BookCinemaPageStage() {
           {Array.from({ length: totalPages }).map((_, idx) => {
             const pNum = idx + 1;
             const isCurrent = currentPage === pNum;
-            const isDone = completedCheckpoints.has(pNum);
+            const isDone = !isStoryOnly && completedCheckpoints.has(pNum);
             return (
               <div
                 key={pNum}
@@ -172,7 +185,7 @@ export function BookCinemaPageStage() {
             onSfxUrlUpdated={setSfxUrlOverride}
           />
 
-          {(activePageContent?.definitions?.length ?? 0) > 0 && (
+          {!isStoryOnly && (activePageContent?.definitions?.length ?? 0) > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -190,30 +203,34 @@ export function BookCinemaPageStage() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={openCheckpointDrawer}
-            className={`inline-flex items-center gap-1 rounded-xl border-b-2 px-2.5 py-1.5 text-[11px] font-black shadow-md ${
-              isCurrentPageSolved
-                ? "border-emerald-700 bg-emerald-500 text-white"
-                : "border-orange-700 bg-amber-400 text-slate-950"
-            }`}
-          >
-            {isCurrentPageSolved ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            <span>{isCurrentPageSolved ? "Solved" : "Quiz"}</span>
-          </button>
+          {!isStoryOnly && (
+            <button
+              type="button"
+              onClick={openCheckpointDrawer}
+              className={`inline-flex items-center gap-1 rounded-xl border-b-2 px-2.5 py-1.5 text-[11px] font-black shadow-md ${
+                isCurrentPageSolved
+                  ? "border-emerald-700 bg-emerald-500 text-white"
+                  : "border-orange-700 bg-amber-400 text-slate-950"
+              }`}
+            >
+              {isCurrentPageSolved ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              <span>{isCurrentPageSolved ? "Solved" : "Quiz"}</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setShowTranslations((prev) => !prev)}
-            className="rounded-xl border border-white/20 bg-black/55 px-2 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-md"
-          >
-            {showTranslations ? "EN" : "EN off"}
-          </button>
+          {!isStoryOnly && (
+            <button
+              type="button"
+              onClick={() => setShowTranslations((prev) => !prev)}
+              className="rounded-xl border border-white/20 bg-black/55 px-2 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-md"
+            >
+              {showTranslations ? helperLangCode : `${helperLangCode} off`}
+            </button>
+          )}
 
           <button
             type="button"
@@ -264,7 +281,8 @@ export function BookCinemaPageStage() {
 
       {/* OPTIONAL FLOATING VOCAB STRIP */}
       <AnimatePresence>
-        {(showVocabPopover || activeVocab) &&
+        {!isStoryOnly &&
+          (showVocabPopover || activeVocab) &&
           (activePageContent?.definitions?.length ?? 0) > 0 && (
             <motion.div
               initial={{ opacity: 0, y: -8 }}
@@ -321,7 +339,7 @@ export function BookCinemaPageStage() {
             <ChevronLeft className="h-4 w-4" />
           </button>
 
-          {readingMode === "read" && (
+          {!isStoryOnly && readingMode === "read" && (
             <button
               type="button"
               onClick={() => void handleReadPageAloud()}
@@ -369,7 +387,8 @@ export function BookCinemaPageStage() {
 
         {/* Wide Subtitle Strip */}
         <div className="min-w-0 flex-1 rounded-xl bg-black/60 px-3 py-1.5 text-left backdrop-blur-[2px]">
-          {readingMode === "read" &&
+          {!isStoryOnly &&
+            readingMode === "read" &&
             !hasReadCurrentPageAloud &&
             pronStatus === "idle" && (
               <p className="mb-0.5 text-[9px] font-black tracking-wider text-emerald-300 uppercase">
@@ -377,13 +396,15 @@ export function BookCinemaPageStage() {
               </p>
             )}
 
-          {recordingTarget === "page" && pronStatus !== "idle" && (
-            <p className="mb-0.5 text-[9px] font-black tracking-wider text-amber-300 uppercase">
-              {pronStatus === "listening"
-                ? "🎙️ Listening... Tap mic when finished"
-                : "✨ Highlighting pronunciation..."}
-            </p>
-          )}
+          {!isStoryOnly &&
+            recordingTarget === "page" &&
+            pronStatus !== "idle" && (
+              <p className="mb-0.5 text-[9px] font-black tracking-wider text-amber-300 uppercase">
+                {pronStatus === "listening"
+                  ? "🎙️ Listening... Tap mic when finished"
+                  : "✨ Highlighting pronunciation..."}
+              </p>
+            )}
 
           <div className="text-xs leading-snug font-bold tracking-tight text-white sm:text-sm [&_*]:!text-xs sm:[&_*]:!text-sm">
             <BookSentenceLine
@@ -401,7 +422,7 @@ export function BookCinemaPageStage() {
             />
           </div>
 
-          {showTranslations && (
+          {!isStoryOnly && showTranslations && (
             <p className="mt-0.5 leading-snug text-[11px] sm:text-xs">
               {activePageContent?.sentences.map((s, idx) => {
                 const isSentActive = activeSentenceIdx === idx;

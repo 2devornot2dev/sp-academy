@@ -19,6 +19,8 @@ import { useBook } from "@/context/book-context";
 export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
   const {
     book,
+    isStoryOnly,
+    pairBadgeLabel,
     currentTranslation,
     isLandscape,
     isNativeFullscreen,
@@ -124,6 +126,11 @@ export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
               <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white capitalize backdrop-blur-md">
                 {book.genre}
               </span>
+              {isStoryOnly && (
+                <span className="rounded-md bg-sky-400/90 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
+                  {pairBadgeLabel}
+                </span>
+              )}
             </div>
             <h1 className="text-2xl font-black tracking-tight sm:truncate sm:text-3xl">
               {title}
@@ -134,39 +141,41 @@ export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
           </div>
 
           <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-            <div className="flex w-fit items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => setReadingMode("read")}
-                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-black transition ${
-                  readingMode === "read"
-                    ? "bg-emerald-400 text-slate-950"
-                    : "text-white/75"
-                }`}
-              >
-                <Mic className="h-3 w-3" />
-                <span>Read</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setReadingMode("listen")}
-                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-black transition ${
-                  readingMode === "listen"
-                    ? "bg-sky-400 text-slate-950"
-                    : "text-white/75"
-                }`}
-              >
-                <Headphones className="h-3 w-3" />
-                <span>Listen</span>
-              </button>
-            </div>
+            {!isStoryOnly && (
+              <div className="flex w-fit items-center rounded-xl border border-white/20 bg-black/50 p-1 backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => setReadingMode("read")}
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-black transition ${
+                    readingMode === "read"
+                      ? "bg-emerald-400 text-slate-950"
+                      : "text-white/75"
+                  }`}
+                >
+                  <Mic className="h-3 w-3" />
+                  <span>Read</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReadingMode("listen")}
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-black transition ${
+                    readingMode === "listen"
+                      ? "bg-sky-400 text-slate-950"
+                      : "text-white/75"
+                  }`}
+                >
+                  <Headphones className="h-3 w-3" />
+                  <span>Listen</span>
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
               onClick={handleNextPage}
               className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3 text-xs font-black text-white shadow-xl sm:w-auto sm:py-2.5 sm:text-sm"
             >
-              {readingMode === "read" ? (
+              {!isStoryOnly && readingMode === "read" ? (
                 <Mic className="h-4 w-4" />
               ) : (
                 <Play className="h-4 w-4 fill-current" />
@@ -227,6 +236,11 @@ export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
               <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-white/90 capitalize backdrop-blur-md sm:px-3 sm:py-1 sm:text-[11px]">
                 {book.genre}
               </span>
+              {isStoryOnly && (
+                <span className="rounded-lg bg-sky-400/90 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-slate-950 uppercase sm:px-3 sm:py-1 sm:text-[11px]">
+                  {pairBadgeLabel}
+                </span>
+              )}
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 py-0.5 pr-2.5 pl-1 backdrop-blur-md sm:hidden">
@@ -248,80 +262,82 @@ export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
             {synopsis}
           </p>
 
-          {/* Compact 2-Col Mode Picker */}
-          <div className="mt-3.5 grid w-full max-w-xl grid-cols-2 gap-2 sm:mt-5 sm:gap-2.5">
-            <button
-              type="button"
-              onClick={() => setReadingMode("read")}
-              className={`flex flex-col gap-1.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:flex-row sm:items-center sm:gap-3 sm:p-3 ${
-                readingMode === "read"
-                  ? "border-emerald-400 bg-emerald-950/85 text-white shadow-lg"
-                  : "border-white/15 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
-              }`}
-            >
-              <div className="flex items-center gap-2 sm:contents">
-                <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${
-                    readingMode === "read"
-                      ? "bg-emerald-400 text-slate-950"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  <Mic className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+          {/* Compact 2-Col Mode Picker (hidden in pure native story mode) */}
+          {!isStoryOnly && (
+            <div className="mt-3.5 grid w-full max-w-xl grid-cols-2 gap-2 sm:mt-5 sm:gap-2.5">
+              <button
+                type="button"
+                onClick={() => setReadingMode("read")}
+                className={`flex flex-col gap-1.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:flex-row sm:items-center sm:gap-3 sm:p-3 ${
+                  readingMode === "read"
+                    ? "border-emerald-400 bg-emerald-950/85 text-white shadow-lg"
+                    : "border-white/15 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
+                }`}
+              >
+                <div className="flex items-center gap-2 sm:contents">
+                  <div
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${
+                      readingMode === "read"
+                        ? "bg-emerald-400 text-slate-950"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <Mic className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+                  </div>
+                  <p className="text-[11px] font-black tracking-wide uppercase sm:hidden">
+                    Read Along
+                  </p>
                 </div>
-                <p className="text-[11px] font-black tracking-wide uppercase sm:hidden">
-                  Read Along
-                </p>
-              </div>
-              <div className="min-w-0">
-                <p className="hidden text-xs font-black tracking-wide uppercase sm:block">
-                  Read Along (You Speak)
-                </p>
-                <p className="text-[10px] leading-snug text-white/75 sm:text-[11px]">
-                  <span className="sm:hidden">You speak • live scores</span>
-                  <span className="hidden sm:inline">
-                    Read each page out loud with live word highlights
-                  </span>
-                </p>
-              </div>
-            </button>
+                <div className="min-w-0">
+                  <p className="hidden text-xs font-black tracking-wide uppercase sm:block">
+                    Read Along (You Speak)
+                  </p>
+                  <p className="text-[10px] leading-snug text-white/75 sm:text-[11px]">
+                    <span className="sm:hidden">You speak • live scores</span>
+                    <span className="hidden sm:inline">
+                      Read each page out loud with live word highlights
+                    </span>
+                  </p>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setReadingMode("listen")}
-              className={`flex flex-col gap-1.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:flex-row sm:items-center sm:gap-3 sm:p-3 ${
-                readingMode === "listen"
-                  ? "border-sky-400 bg-sky-950/85 text-white shadow-lg"
-                  : "border-white/15 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
-              }`}
-            >
-              <div className="flex items-center gap-2 sm:contents">
-                <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${
-                    readingMode === "listen"
-                      ? "bg-sky-400 text-slate-950"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  <Headphones className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+              <button
+                type="button"
+                onClick={() => setReadingMode("listen")}
+                className={`flex flex-col gap-1.5 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all sm:flex-row sm:items-center sm:gap-3 sm:p-3 ${
+                  readingMode === "listen"
+                    ? "border-sky-400 bg-sky-950/85 text-white shadow-lg"
+                    : "border-white/15 bg-white/10 text-white/75 backdrop-blur-md hover:bg-white/15"
+                }`}
+              >
+                <div className="flex items-center gap-2 sm:contents">
+                  <div
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl ${
+                      readingMode === "listen"
+                        ? "bg-sky-400 text-slate-950"
+                        : "bg-white/15 text-white"
+                    }`}
+                  >
+                    <Headphones className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
+                  </div>
+                  <p className="text-[11px] font-black tracking-wide uppercase sm:hidden">
+                    Listen Along
+                  </p>
                 </div>
-                <p className="text-[11px] font-black tracking-wide uppercase sm:hidden">
-                  Listen Along
-                </p>
-              </div>
-              <div className="min-w-0">
-                <p className="hidden text-xs font-black tracking-wide uppercase sm:block">
-                  Listen Along (AI Narrator)
-                </p>
-                <p className="text-[10px] leading-snug text-white/75 sm:text-[11px]">
-                  <span className="sm:hidden">AI narrator • quizzes</span>
-                  <span className="hidden sm:inline">
-                    Narrator reads to you • Answer checkpoints
-                  </span>
-                </p>
-              </div>
-            </button>
-          </div>
+                <div className="min-w-0">
+                  <p className="hidden text-xs font-black tracking-wide uppercase sm:block">
+                    Listen Along (AI Narrator)
+                  </p>
+                  <p className="text-[10px] leading-snug text-white/75 sm:text-[11px]">
+                    <span className="sm:hidden">AI narrator • quizzes</span>
+                    <span className="hidden sm:inline">
+                      Narrator reads to you • Answer checkpoints
+                    </span>
+                  </p>
+                </div>
+              </button>
+            </div>
+          )}
 
           {/* Bottom Row: Desktop Character Chip + Start & Cinema Mode CTAs */}
           <div className="mt-3.5 flex w-full flex-col gap-2 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -342,15 +358,17 @@ export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
                 onClick={handleNextPage}
                 className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 px-7 py-3.5 text-sm font-black text-white shadow-xl shadow-emerald-500/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:text-base"
               >
-                {readingMode === "read" ? (
+                {!isStoryOnly && readingMode === "read" ? (
                   <Mic className="h-4 w-4" />
                 ) : (
                   <Play className="h-4 w-4 fill-current" />
                 )}
                 <span>
-                  {readingMode === "read"
-                    ? "Start Read-Along"
-                    : "Start Listen-Along"}
+                  {isStoryOnly
+                    ? "Start Story"
+                    : readingMode === "read"
+                      ? "Start Read-Along"
+                      : "Start Listen-Along"}
                 </span>
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -372,8 +390,14 @@ export function BookCoverStage({ isCinema = false }: { isCinema?: boolean }) {
 }
 
 export function BookOutroStage({ isCinema = false }: { isCinema?: boolean }) {
-  const { totalPages, currentTranslation, handleRestartBook, handleExitBook } =
-    useBook();
+  const {
+    isStoryOnly,
+    pairBadgeLabel,
+    totalPages,
+    currentTranslation,
+    handleRestartBook,
+    handleExitBook,
+  } = useBook();
   const title = currentTranslation?.title;
 
   if (isCinema) {
@@ -395,7 +419,8 @@ export function BookOutroStage({ isCinema = false }: { isCinema?: boolean }) {
             </h2>
             <p className="mt-0.5 text-xs text-slate-300">
               You finished{" "}
-              <span className="font-bold text-sky-400">{title}</span>.
+              <span className="font-bold text-sky-400">{title}</span>
+              {isStoryOnly ? ` (${pairBadgeLabel}).` : "."}
             </p>
             <div className="mt-3 flex items-center gap-2">
               <button
@@ -438,8 +463,17 @@ export function BookOutroStage({ isCinema = false }: { isCinema?: boolean }) {
         </h2>
         <p className="text-sm leading-relaxed text-slate-600">
           You finished all {totalPages} pages of{" "}
-          <span className="font-bold text-blue-600">{title}</span>. Marked as{" "}
-          <strong>Read</strong> on your bookshelf!
+          <span className="font-bold text-blue-600">{title}</span>.{" "}
+          {isStoryOnly ? (
+            <>
+              Watched in <strong>{pairBadgeLabel}</strong> — switch to your
+              target language on the bookshelf to earn checkpoints!
+            </>
+          ) : (
+            <>
+              Marked as <strong>Read</strong> on your bookshelf!
+            </>
+          )}
         </p>
       </div>
 
