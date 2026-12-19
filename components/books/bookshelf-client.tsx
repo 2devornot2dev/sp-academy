@@ -1,8 +1,8 @@
 // components/books/bookshelf-client.tsx
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { ArrowLeft, BookOpen, Check } from "lucide-react";
+import React, { useEffect, useState, useMemo } from "react";
+import { ArrowLeft, BookOpen, Check, Heart, Sparkles, Trophy, X } from "lucide-react";
 import type { DbBookCharacter } from "@/lib/actions/get-books";
 import {
   LEVEL_ORDER,
@@ -12,9 +12,10 @@ import {
 } from "./shelf/bookshelf-utils";
 import { BookshelfHeroPreview } from "./shelf/bookshelf-hero-preview";
 import { BookshelfSeriesPanel } from "./shelf/bookshelf-series-panel";
-import { BookshelfCatalog } from "./shelf/bookshelf-catalog";
 
 export type { BookshelfItem } from "./shelf/bookshelf-utils";
+
+const FAVORITES_STORAGE_KEY = "spoon:book-favorites:v1";
 
 function pickDefaultBook(pool: BookshelfItem[]): BookshelfItem | null {
   if (!pool.length) return null;
@@ -39,12 +40,34 @@ export function BookshelfClient({
   books: BookshelfItem[];
   characters?: DbBookCharacter[];
 }) {
-  // Desktop state (untouched)
+  // Favorites (hydrated client-side from localStorage to avoid SSR mismatch)
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [showDesktopFavorites, setShowDesktopFavorites] =
+    useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        setFavoriteIds(parsed.filter((id): id is string => typeof id === "string"));
+      }
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }, []);
+
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const favoriteBooks = useMemo(
+    () => books.filter((b) => favoriteIdSet.has(b.id)),
+    [books, favoriteIdSet],
+  );
+
+  // Desktop state
   const [selectedCharSlug, setSelectedCharSlug] = useState<string>("all");
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-  const [selectedLevel, setSelectedLevel] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
 
   const activeCharacters: DbBookCharacter[] = useMemo(() => {
     if (characters.length > 0) return characters;
@@ -95,10 +118,48 @@ export function BookshelfClient({
     return map;
   }, [books, activeCharacters]);
 
-  // Mobile state: bottom bar switches between "characters" and "episodes"
-  const [mobileBarMode, setMobileBarMode] = useState<"characters" | "episodes">(
-    "characters",
-  );
+  const desktopStats = useMemo(() => {
+    const totalBooks = books.length;
+    const completedBooks = books.filter((b) => b.isCompleted).length;
+    const totalCheckpoints = books.reduce((sum, b) => sum + b.totalPages, 0);
+    const solvedCheckpoints = books.reduce(
+      (sum, b) => sum + b.completedCheckpointsCount,
+      0,
+    );
+    const completedSeriesSlugs = new Set<string>();
+    for (const char of activeCharacters) {
+      const charBooks = books.filter((b) => matchesCharacter(b, char));
+      if (charBooks.length > 0 && charBooks.every((b) => b.isCompleted)) {
+        completedSeriesSlugs.add(char.slug);
+      }
+    }
+    const completionPct =
+      totalBooks > 0 ? Math.round((completedBooks / totalBooks) * 100) : 0;
+
+    return {
+      totalBooks,
+      completedBooks,
+      totalCheckpoints,
+      solvedCheckpoints,
+      completedSeriesCount: completedSeriesSlugs.size,
+      completedSeriesSlugs,
+      totalSeries: activeCharacters.length,
+      completionPct,
+    };
+  }, [books, activeCharacters]);
+
+  const nextUnreadBook = useMemo(() => {
+    const inProgress = books
+      .filter((b) => !b.isCompleted && b.currentPage > 0)
+      .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
+    if (inProgress.length > 0) return inProgress[0];
+    return books.find((b) => !b.isCompleted) ?? null;
+  }, [books]);
+
+  // Mobile state: bottom bar switches between "characters" | "episodes" | "favorites"
+  const [mobileBarMode, setMobileBarMode] = useState<
+    "characters" | "episodes" | "favorites"
+  >("characters");
   const [mobileCharSlug, setMobileCharSlug] = useState<string>(() => {
     const defaultBook = pickDefaultBook(books);
     if (defaultBook) {
@@ -110,6 +171,29 @@ export function BookshelfClient({
     return activeCharacters[0]?.slug ?? "";
   });
   const [mobileBookId, setMobileBookId] = useState<string | null>(null);
+
+  const toggleFavorite = (bookId: string) => {
+    setFavoriteIds((prev) => {
+      const exists = prev.includes(bookId);
+      const next = exists
+        ? prev.filter((id) => id !== bookId)
+        : [bookId, ...prev];
+
+      try {
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+
+      // If user un-hearted the last remaining favorite, exit favorites mode cleanly
+      if (exists && !books.some((b) => next.includes(b.id))) {
+        setShowDesktopFavorites(false);
+        setMobileBarMode((mode) => (mode === "favorites" ? "characters" : mode));
+      }
+
+      return next;
+    });
+  };
 
   const activeMobileChar = useMemo(
     () =>
@@ -129,21 +213,31 @@ export function BookshelfClient({
   }, [books, activeMobileChar]);
 
   const mobileBook = useMemo(() => {
-    const pool = mobileSeriesBooks.length > 0 ? mobileSeriesBooks : books;
+    const pool =
+      mobileBarMode === "favorites" && favoriteBooks.length > 0
+        ? favoriteBooks
+        : mobileSeriesBooks.length > 0
+          ? mobileSeriesBooks
+          : books;
+
     if (mobileBookId) {
       const explicit = pool.find((b) => b.id === mobileBookId);
       if (explicit) return explicit;
     }
     return pickDefaultBook(pool);
-  }, [books, mobileSeriesBooks, mobileBookId]);
+  }, [books, mobileBarMode, favoriteBooks, mobileSeriesBooks, mobileBookId]);
 
   const mobileBookIdx = useMemo(() => {
     if (!mobileBook) return 0;
-    const idx = mobileSeriesBooks.findIndex((b) => b.id === mobileBook.id);
+    const pool =
+      mobileBarMode === "favorites" && favoriteBooks.length > 0
+        ? favoriteBooks
+        : mobileSeriesBooks;
+    const idx = pool.findIndex((b) => b.id === mobileBook.id);
     return idx >= 0 ? idx : 0;
-  }, [mobileSeriesBooks, mobileBook]);
+  }, [mobileBarMode, favoriteBooks, mobileSeriesBooks, mobileBook]);
 
-  // Desktop memos (untouched)
+  // Desktop memos
   const seriesBooks = useMemo(() => {
     const activeChar = activeCharacters.find(
       (c) => c.slug === selectedCharSlug,
@@ -193,35 +287,19 @@ export function BookshelfClient({
     setCarouselIdx(wrapped);
     setSelectedCharSlug(activeCharacters[wrapped].slug);
     setSelectedBookId(null);
+    setShowDesktopFavorites(false);
   };
 
-  const filteredBooks = useMemo(() => {
-    return seriesBooks.filter((book) => {
-      if (
-        selectedLevel !== "all" &&
-        normalizeBookLevel(book.levelBand) !== selectedLevel
-      ) {
-        return false;
-      }
-      if (selectedStatus === "completed" && !book.isCompleted) return false;
-      if (
-        selectedStatus === "in-progress" &&
-        (book.isCompleted || book.completedCheckpointsCount === 0)
-      ) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          book.title.toLowerCase().includes(q) ||
-          book.synopsis.toLowerCase().includes(q) ||
-          book.characterName.toLowerCase().includes(q) ||
-          book.genre.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [seriesBooks, selectedLevel, selectedStatus, searchQuery]);
+  const jumpToBookOnDesktop = (book: BookshelfItem) => {
+    const idx = activeCharacters.findIndex((c) => matchesCharacter(book, c));
+    if (idx >= 0) {
+      setCarouselIdx(idx);
+      setSelectedCharSlug(activeCharacters[idx].slug);
+    } else {
+      setSelectedCharSlug("all");
+    }
+    setSelectedBookId(book.id);
+  };
 
   if (!books.length) {
     return (
@@ -256,15 +334,17 @@ export function BookshelfClient({
     mobileBook?.episodeNumber ?? (mobileBook ? mobileBookIdx + 1 : 1);
 
   const mobileStatusLabel =
-    mobileBook && mobileBookId === mobileBook.id
-      ? `Selected • Ep. ${mobileEpisodeNum}`
-      : mobileBook && !mobileBook.isCompleted && mobileBook.currentPage > 0
-        ? `Continue • Page ${mobileBook.currentPage}`
-        : mobileBook?.lastReadAt
-          ? "Last Read Story"
-          : `Ep. ${mobileEpisodeNum} of ${mobileSeriesBooks.length}`;
+    mobileBook && mobileBarMode === "favorites"
+      ? `Favorite • Ep. ${mobileEpisodeNum}`
+      : mobileBook && mobileBookId === mobileBook.id
+        ? `Selected • Ep. ${mobileEpisodeNum}`
+        : mobileBook && !mobileBook.isCompleted && mobileBook.currentPage > 0
+          ? `Continue • Page ${mobileBook.currentPage}`
+          : mobileBook?.lastReadAt
+            ? "Last Read Story"
+            : `Ep. ${mobileEpisodeNum} of ${mobileSeriesBooks.length}`;
 
-  // Desktop derived values (untouched)
+  // Desktop derived values
   const heroPct =
     heroBook && heroBook.totalPages > 0
       ? Math.min(
@@ -290,8 +370,11 @@ export function BookshelfClient({
           ? "Last Read Story"
           : `Featured • Ep. ${heroEpisodeNum}`;
 
-return (
-    <div className="relative z-20 mx-auto -mt-6 max-w-7xl px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:space-y-8 lg:px-8 lg:pb-0">
+  const effectiveShowDesktopFavorites =
+    showDesktopFavorites && favoriteBooks.length > 0;
+
+  return (
+    <div className="relative z-20 mx-auto -mt-6 max-w-7xl px-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:space-y-5 lg:px-8 lg:pb-6">
       {/* MOBILE: Clean single Hero card + light-mode stateful bottom bar */}
       {mobileBook && (
         <div className="lg:hidden">
@@ -301,6 +384,8 @@ return (
               heroEpisodeNum={mobileEpisodeNum}
               heroStatusLabel={mobileStatusLabel}
               heroPct={mobilePct}
+              isFavorite={favoriteIdSet.has(mobileBook.id)}
+              onToggleFavorite={() => toggleFavorite(mobileBook.id)}
             />
           </div>
 
@@ -308,13 +393,35 @@ return (
             aria-label={
               mobileBarMode === "characters"
                 ? "Select character series"
-                : `${activeMobileChar?.name ?? "Series"} episodes`
+                : mobileBarMode === "favorites"
+                  ? "Favorite books"
+                  : `${activeMobileChar?.name ?? "Series"} episodes`
             }
             className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden"
           >
             {mobileBarMode === "characters" ? (
-              /* State 1: Character avatars — tap one to switch into its episodes */
               <div className="flex min-h-[58px] items-center gap-3 overflow-x-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {favoriteBooks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileBookId(favoriteBooks[0].id);
+                      setMobileBarMode("favorites");
+                    }}
+                    className="flex w-13 shrink-0 flex-col items-center gap-0.5 transition active:scale-95"
+                  >
+                    <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-rose-50 text-rose-500 ring-2 ring-rose-200">
+                      <Heart className="h-4.5 w-4.5 fill-rose-500" />
+                      <span className="absolute -right-1 -bottom-0.5 rounded-full bg-rose-500 px-1 py-px text-[8px] leading-none font-black text-white ring-2 ring-white">
+                        {favoriteBooks.length}
+                      </span>
+                    </span>
+                    <span className="w-full truncate text-center text-[10px] leading-tight font-extrabold text-rose-600">
+                      Saved
+                    </span>
+                  </button>
+                )}
+
                 {activeCharacters.map((char) => {
                   const isSelected = activeMobileChar?.slug === char.slug;
                   return (
@@ -359,8 +466,51 @@ return (
                   );
                 })}
               </div>
+            ) : mobileBarMode === "favorites" ? (
+              <div className="flex min-h-[58px] items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileBarMode("characters")}
+                  aria-label="Back to characters"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 border-b-[3px] border-b-slate-300 bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:translate-y-0.5 active:border-b"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 ring-2 ring-rose-300">
+                  <Heart className="h-5 w-5 fill-rose-500" />
+                </span>
+
+                <span className="h-7 w-px shrink-0 bg-slate-200" />
+
+                <div className="flex flex-1 items-center gap-2 overflow-x-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {favoriteBooks.map((book) => {
+                    const isActive = book.id === mobileBook.id;
+                    return (
+                      <button
+                        key={book.id}
+                        type="button"
+                        onClick={() => setMobileBookId(book.id)}
+                        className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-2xl px-2 pr-3.5 text-xs font-black whitespace-nowrap transition active:translate-y-0.5 active:border-b-0 ${
+                          isActive
+                            ? "border-b-[3px] border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
+                            : "border border-slate-200 border-b-[3px] border-b-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        }`}
+                      >
+                        <img
+                          src={book.characterAvatarUrl}
+                          alt={book.characterName}
+                          className="h-7 w-7 rounded-full object-cover ring-1 ring-white/70"
+                        />
+                        <span>
+                          {book.episodeNumber ? `Ep. ${book.episodeNumber}` : book.characterName}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
-              /* State 2: Back arrow + character avatar + scrollable episode buttons */
               <div className="flex min-h-[58px] items-center gap-2">
                 <button
                   type="button"
@@ -421,8 +571,8 @@ return (
         </div>
       )}
 
-      {/* DESKTOP: Completely untouched */}
-      <div className="hidden lg:block lg:space-y-8">
+      {/* DESKTOP: No-scroll 2-column Hero + Series panel + slim Stats & Favorites/Avatar strip */}
+      <div className="hidden lg:block lg:space-y-5">
         {heroBook && (
           <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
             <div className="grid grid-cols-12">
@@ -431,6 +581,8 @@ return (
                 heroEpisodeNum={heroEpisodeNum}
                 heroStatusLabel={heroStatusLabel}
                 heroPct={heroPct}
+                isFavorite={favoriteIdSet.has(heroBook.id)}
+                onToggleFavorite={() => toggleFavorite(heroBook.id)}
               />
 
               <BookshelfSeriesPanel
@@ -445,6 +597,7 @@ return (
                 onSelectAllStories={() => {
                   setSelectedCharSlug("all");
                   setSelectedBookId(null);
+                  setShowDesktopFavorites(false);
                 }}
                 onSelectCarouselIndex={selectCarouselIndex}
                 onSelectBook={setSelectedBookId}
@@ -453,24 +606,186 @@ return (
           </div>
         )}
 
-        <BookshelfCatalog
-          filteredBooks={filteredBooks}
-          heroBookId={heroBook?.id ?? null}
-          searchQuery={searchQuery}
-          selectedLevel={selectedLevel}
-          selectedStatus={selectedStatus}
-          onSearchChange={setSearchQuery}
-          onLevelChange={setSelectedLevel}
-          onStatusChange={setSelectedStatus}
-          onSelectBook={setSelectedBookId}
-          onResetFilters={() => {
-            setSelectedCharSlug("all");
-            setSelectedBookId(null);
-            setSelectedLevel("all");
-            setSelectedStatus("all");
-            setSearchQuery("");
-          }}
-        />
+        {/* Slim horizontal Stats + Favorites Toggle / Quick Character Switcher */}
+        <div className="flex items-center justify-between gap-6 rounded-3xl border-2 border-b-[4px] border-slate-200/90 border-b-slate-300 bg-white px-5 py-3 shadow-md">
+          {/* Stats cluster */}
+          <div className="flex shrink-0 items-center gap-6">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-sm font-black text-slate-900">
+                    {desktopStats.completedBooks}/{desktopStats.totalBooks}
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {desktopStats.completionPct}%
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-500 transition-all duration-500"
+                    style={{ width: `${desktopStats.completionPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm leading-tight font-black text-slate-900">
+                  {desktopStats.solvedCheckpoints}/
+                  {desktopStats.totalCheckpoints}
+                </p>
+                <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+                  Checkpoints
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                <Trophy className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm leading-tight font-black text-slate-900">
+                  {desktopStats.completedSeriesCount}/{desktopStats.totalSeries}
+                </p>
+                <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+                  Series Done
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <span className="h-9 w-px shrink-0 bg-slate-200" />
+
+          {/* Favorites toggle + Avatar Strip (or saved book covers when toggled) */}
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={favoriteBooks.length === 0}
+              title={
+                favoriteBooks.length === 0
+                  ? "Tap the heart on any book to save it"
+                  : effectiveShowDesktopFavorites
+                    ? "Show character series"
+                    : "Show favorite books"
+              }
+              onClick={() => {
+                const next = !showDesktopFavorites;
+                setShowDesktopFavorites(next);
+                if (next && favoriteBooks[0]) {
+                  jumpToBookOnDesktop(favoriteBooks[0]);
+                }
+              }}
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-black transition ${
+                effectiveShowDesktopFavorites
+                  ? "border-rose-300 bg-rose-500 text-white shadow-sm"
+                  : favoriteBooks.length > 0
+                    ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                    : "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+              }`}
+            >
+              <Heart
+                className={`h-3.5 w-3.5 ${
+                  favoriteBooks.length > 0 ? "fill-current" : ""
+                }`}
+              />
+              <span>{favoriteBooks.length}</span>
+            </button>
+
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto py-0.5 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {effectiveShowDesktopFavorites
+                ? favoriteBooks.map((book) => {
+                    const isActive = heroBook?.id === book.id;
+                    return (
+                      <button
+                        key={book.id}
+                        type="button"
+                        title={book.title}
+                        onClick={() => jumpToBookOnDesktop(book)}
+                        className={`group flex h-10 shrink-0 items-center gap-2 rounded-full border pr-3 pl-1 text-xs font-extrabold transition ${
+                          isActive
+                            ? "border-emerald-400 bg-emerald-50 text-emerald-800 shadow-sm"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white"
+                        }`}
+                      >
+                        <img
+                          src={book.coverUrl}
+                          alt={book.title}
+                          className="h-8 w-8 rounded-full object-cover ring-1 ring-white"
+                        />
+                        <span className="max-w-[120px] truncate">
+                          {book.title}
+                        </span>
+                      </button>
+                    );
+                  })
+                : activeCharacters.map((char, idx) => {
+                    const isSelected = selectedCharSlug === char.slug;
+                    const isSeriesDone = desktopStats.completedSeriesSlugs.has(
+                      char.slug,
+                    );
+                    return (
+                      <button
+                        key={char.slug}
+                        type="button"
+                        title={`${char.name} • ${seriesCounts[char.slug] ?? 0} eps`}
+                        onClick={() => selectCarouselIndex(idx)}
+                        className="group relative shrink-0 transition hover:-translate-y-0.5 active:scale-95"
+                      >
+                        <span
+                          className={`block h-10 w-10 rounded-full p-0.5 transition ${
+                            isSelected
+                              ? "bg-gradient-to-tr from-emerald-400 to-teal-400 shadow-[0_2px_10px_rgba(16,185,129,0.4)]"
+                              : "bg-slate-200 group-hover:bg-sky-300"
+                          }`}
+                        >
+                          <img
+                            src={char.avatarUrl}
+                            alt={char.name}
+                            className="h-full w-full rounded-full object-cover ring-2 ring-white"
+                          />
+                        </span>
+                        {isSeriesDone && (
+                          <span className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 ring-2 ring-white">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+            </div>
+
+            {effectiveShowDesktopFavorites ? (
+              <button
+                type="button"
+                onClick={() => setShowDesktopFavorites(false)}
+                aria-label="Close favorites"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : nextUnreadBook ? (
+              <button
+                type="button"
+                onClick={() => jumpToBookOnDesktop(nextUnreadBook)}
+                className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-black text-emerald-700 whitespace-nowrap transition hover:bg-emerald-100"
+              >
+                Next Unread
+              </button>
+            ) : (
+              <span className="shrink-0 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-black text-amber-700 whitespace-nowrap">
+                All Caught Up!
+              </span>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

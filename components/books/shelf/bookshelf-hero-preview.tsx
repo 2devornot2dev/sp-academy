@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { Play, Sparkles } from "lucide-react";
+import { Heart, Play, Sparkles } from "lucide-react";
 import { normalizeBookLevel, type BookshelfItem } from "./bookshelf-utils";
 import { ScrollingBookTitle } from "./scrolling-book-title";
 
@@ -11,6 +11,8 @@ interface BookshelfHeroPreviewProps {
   heroEpisodeNum: number;
   heroStatusLabel: string;
   heroPct: number;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 export function BookshelfHeroPreview({
@@ -18,6 +20,8 @@ export function BookshelfHeroPreview({
   heroEpisodeNum,
   heroStatusLabel,
   heroPct,
+  isFavorite = false,
+  onToggleFavorite,
 }: BookshelfHeroPreviewProps) {
   return (
     <div className="relative flex flex-col overflow-hidden bg-slate-950 lg:col-span-7 lg:min-h-[460px] lg:justify-between lg:p-8">
@@ -45,23 +49,50 @@ export function BookshelfHeroPreview({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-950 to-transparent lg:inset-0 lg:h-auto lg:from-black/95 lg:via-black/50 lg:to-black/25" />
       </div>
 
-      {/* Top Overlay Pills (Translucent non-invasive Last Read + Character chip) */}
+      {/* Top Overlay Pills */}
       <div className="absolute inset-x-3 top-3 z-10 flex flex-nowrap items-center justify-between gap-2 lg:static lg:inset-auto lg:flex-wrap">
         <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/45 px-3 py-1 text-[10px] font-black tracking-wide text-white/90 uppercase whitespace-nowrap shadow-sm backdrop-blur-md sm:text-[11px]">
           <Sparkles className="h-3 w-3 shrink-0 text-amber-300 sm:h-3.5 sm:w-3.5" />
           <span>{heroStatusLabel}</span>
         </span>
 
-        <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/70 py-0.5 pr-2.5 pl-1 text-white backdrop-blur-md sm:gap-2 sm:py-1 sm:pr-3">
-          <img
-            src={heroBook.characterAvatarUrl}
-            alt={heroBook.characterName}
-            className="h-5 w-5 shrink-0 rounded-full bg-slate-800 object-cover ring-1 ring-emerald-400 sm:h-6 sm:w-6 sm:ring-2"
-          />
-          <span className="truncate text-[11px] font-extrabold sm:text-xs">
-            <span className="hidden sm:inline">Starring </span>
-            {heroBook.characterName}
-          </span>
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/70 py-0.5 pr-2.5 pl-1 text-white backdrop-blur-md sm:gap-2 sm:py-1 sm:pr-3">
+            <img
+              src={heroBook.characterAvatarUrl}
+              alt={heroBook.characterName}
+              className="h-5 w-5 shrink-0 rounded-full bg-slate-800 object-cover ring-1 ring-emerald-400 sm:h-6 sm:w-6 sm:ring-2"
+            />
+            <span className="truncate text-[11px] font-extrabold sm:text-xs">
+              <span className="hidden sm:inline">Starring </span>
+              {heroBook.characterName}
+            </span>
+          </div>
+
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite();
+              }}
+              aria-label={
+                isFavorite ? "Remove from favorites" : "Add to favorites"
+              }
+              aria-pressed={isFavorite}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-90 sm:h-8 sm:w-8 ${
+                isFavorite
+                  ? "border-rose-400/60 bg-rose-500/25 text-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.35)]"
+                  : "border-white/15 bg-slate-950/70 text-white/85 hover:bg-slate-900 hover:text-rose-300"
+              }`}
+            >
+              <Heart
+                className={`h-3.5 w-3.5 transition sm:h-4 sm:w-4 ${
+                  isFavorite ? "scale-110 fill-rose-500 text-rose-500" : ""
+                }`}
+              />
+            </button>
+          )}
         </div>
       </div>
 
