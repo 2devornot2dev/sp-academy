@@ -2,8 +2,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import Link from "next/link";
-import { BookOpen, ChevronRight, Compass } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import type { DbBookCharacter } from "@/lib/actions/get-books";
 import {
   LEVEL_ORDER,
@@ -17,6 +16,22 @@ import { BookshelfCatalog } from "./shelf/bookshelf-catalog";
 
 export type { BookshelfItem } from "./shelf/bookshelf-utils";
 
+function pickDefaultBook(pool: BookshelfItem[]): BookshelfItem | null {
+  if (!pool.length) return null;
+
+  const inProgress = pool
+    .filter((b) => !b.isCompleted && b.currentPage > 0)
+    .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
+  if (inProgress.length > 0) return inProgress[0];
+
+  const recentlyRead = pool
+    .filter((b) => b.lastReadAt)
+    .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
+  if (recentlyRead.length > 0) return recentlyRead[0];
+
+  return pool[0];
+}
+
 export function BookshelfClient({
   books,
   characters = [],
@@ -24,6 +39,7 @@ export function BookshelfClient({
   books: BookshelfItem[];
   characters?: DbBookCharacter[];
 }) {
+  // Desktop state (untouched)
   const [selectedCharSlug, setSelectedCharSlug] = useState<string>("all");
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<string>("all");
@@ -79,6 +95,60 @@ export function BookshelfClient({
     return map;
   }, [books, activeCharacters]);
 
+  // Mobile state: always anchored to ONE character (never "all")
+  const [mobileCharSlug, setMobileCharSlug] = useState<string>(() => {
+    const defaultBook = pickDefaultBook(books);
+    if (defaultBook) {
+      const matched = activeCharacters.find((c) =>
+        matchesCharacter(defaultBook, c),
+      );
+      if (matched) return matched.slug;
+    }
+    return activeCharacters[0]?.slug ?? "";
+  });
+  const [mobileBookId, setMobileBookId] = useState<string | null>(null);
+
+  const activeMobileChar = useMemo(
+    () =>
+      activeCharacters.find((c) => c.slug === mobileCharSlug) ??
+      activeCharacters[0] ??
+      null,
+    [activeCharacters, mobileCharSlug],
+  );
+
+  const mobileSeriesBooks = useMemo(() => {
+    const list = activeMobileChar
+      ? books.filter((b) => matchesCharacter(b, activeMobileChar))
+      : books;
+    return [...list].sort(
+      (a, b) => (a.episodeNumber ?? 999) - (b.episodeNumber ?? 999),
+    );
+  }, [books, activeMobileChar]);
+
+  const mobileBook = useMemo(() => {
+    const pool = mobileSeriesBooks.length > 0 ? mobileSeriesBooks : books;
+    if (mobileBookId) {
+      const explicit = pool.find((b) => b.id === mobileBookId);
+      if (explicit) return explicit;
+    }
+    return pickDefaultBook(pool);
+  }, [books, mobileSeriesBooks, mobileBookId]);
+
+  const mobileBookIdx = useMemo(() => {
+    if (!mobileBook) return 0;
+    const idx = mobileSeriesBooks.findIndex((b) => b.id === mobileBook.id);
+    return idx >= 0 ? idx : 0;
+  }, [mobileSeriesBooks, mobileBook]);
+
+  const stepMobileBook = (delta: number) => {
+    if (mobileSeriesBooks.length <= 1) return;
+    const nextIdx =
+      (mobileBookIdx + delta + mobileSeriesBooks.length) %
+      mobileSeriesBooks.length;
+    setMobileBookId(mobileSeriesBooks[nextIdx].id);
+  };
+
+  // Desktop memos (untouched)
   const seriesBooks = useMemo(() => {
     const activeChar = activeCharacters.find(
       (c) => c.slug === selectedCharSlug,
@@ -101,17 +171,7 @@ export function BookshelfClient({
       if (explicit) return explicit;
     }
 
-    const inProgress = pool
-      .filter((b) => !b.isCompleted && b.currentPage > 0)
-      .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
-    if (inProgress.length > 0) return inProgress[0];
-
-    const recentlyRead = pool
-      .filter((b) => b.lastReadAt)
-      .sort((a, b) => (b.lastReadAt || "").localeCompare(a.lastReadAt || ""));
-    if (recentlyRead.length > 0) return recentlyRead[0];
-
-    return pool[0];
+    return pickDefaultBook(pool);
   }, [books, seriesBooks, selectedBookId]);
 
   const [carouselIdx, setCarouselIdx] = useState<number>(() => {
@@ -185,6 +245,29 @@ export function BookshelfClient({
     );
   }
 
+  // Mobile derived values
+  const mobilePct =
+    mobileBook && mobileBook.totalPages > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (mobileBook.completedCheckpointsCount / mobileBook.totalPages) *
+              100,
+          ),
+        )
+      : 0;
+
+  const mobileEpisodeNum =
+    mobileBook?.episodeNumber ?? (mobileBook ? mobileBookIdx + 1 : 1);
+
+  const mobileStatusLabel =
+    mobileBook && !mobileBook.isCompleted && mobileBook.currentPage > 0
+      ? `Continue • Page ${mobileBook.currentPage}`
+      : mobileBook?.lastReadAt
+        ? "Last Read Story"
+        : `Ep. ${mobileEpisodeNum} of ${mobileSeriesBooks.length}`;
+
+  // Desktop derived values (untouched)
   const heroPct =
     heroBook && heroBook.totalPages > 0
       ? Math.min(
@@ -211,19 +294,124 @@ export function BookshelfClient({
           : `Featured • Ep. ${heroEpisodeNum}`;
 
   return (
-    <div className="relative z-20 mx-auto -mt-6 max-w-7xl space-y-4 px-3.5 pb-10 sm:space-y-8 sm:px-6 lg:px-8">
-      {heroBook && (
-        <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl sm:rounded-[2.25rem]">
-          <div className="grid grid-cols-1 lg:grid-cols-12">
+    <div className="relative z-20 mx-auto -mt-6 max-w-7xl px-3.5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:space-y-8 lg:px-8 lg:pb-0">
+      {/* MOBILE: One full card + episode pagination + fixed bottom character bar */}
+      {mobileBook && (
+        <div className="lg:hidden">
+          <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
             <BookshelfHeroPreview
-              heroBook={heroBook}
-              heroEpisodeNum={heroEpisodeNum}
-              heroStatusLabel={heroStatusLabel}
-              heroPct={heroPct}
+              heroBook={mobileBook}
+              heroEpisodeNum={mobileEpisodeNum}
+              heroStatusLabel={mobileStatusLabel}
+              heroPct={mobilePct}
             />
 
-            {/* Desktop keeps the side-by-side series panel */}
-            <div className="hidden lg:contents">
+            {/* Episode pagination for the active character series */}
+            {mobileSeriesBooks.length > 1 && (
+              <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-950 px-3 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => stepMobileBook(-1)}
+                  aria-label="Previous episode"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+
+                <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {mobileSeriesBooks.map((book, idx) => {
+                    const isActive = idx === mobileBookIdx;
+                    const epLabel = book.episodeNumber ?? idx + 1;
+                    return (
+                      <button
+                        key={book.id}
+                        type="button"
+                        onClick={() => setMobileBookId(book.id)}
+                        className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-black transition ${
+                          isActive
+                            ? "bg-emerald-400 text-slate-950 shadow-sm"
+                            : "bg-white/10 text-slate-300 hover:bg-white/20"
+                        }`}
+                      >
+                        Ep. {epLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => stepMobileBook(1)}
+                  aria-label="Next episode"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Mobile-only bottom character switcher (no "All") */}
+          <nav
+            aria-label="Character series"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden"
+          >
+            <div className="flex items-center gap-3 overflow-x-auto px-3.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {activeCharacters.map((char) => {
+                const isSelected = activeMobileChar?.slug === char.slug;
+                return (
+                  <button
+                    key={char.slug}
+                    type="button"
+                    onClick={() => {
+                      setMobileCharSlug(char.slug);
+                      setMobileBookId(null);
+                    }}
+                    className="flex w-14 shrink-0 flex-col items-center gap-1"
+                  >
+                    <span
+                      className={`relative h-11 w-11 rounded-full p-0.5 transition ${
+                        isSelected
+                          ? "bg-gradient-to-tr from-sky-500 to-emerald-400 shadow-sm"
+                          : "bg-slate-200"
+                      }`}
+                    >
+                      <img
+                        src={char.avatarUrl}
+                        alt={char.name}
+                        className="h-full w-full rounded-full object-cover ring-2 ring-white"
+                      />
+                      <span className="absolute -right-1 -bottom-0.5 rounded-full bg-slate-900 px-1 py-px text-[8px] leading-none font-black text-white ring-2 ring-white">
+                        {seriesCounts[char.slug] ?? 0}
+                      </span>
+                    </span>
+                    <span
+                      className={`w-full truncate text-center text-[10px] font-extrabold ${
+                        isSelected ? "text-sky-700" : "text-slate-500"
+                      }`}
+                    >
+                      {char.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
+      )}
+
+      {/* DESKTOP: Completely untouched */}
+      <div className="hidden lg:block lg:space-y-8">
+        {heroBook && (
+          <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
+            <div className="grid grid-cols-12">
+              <BookshelfHeroPreview
+                heroBook={heroBook}
+                heroEpisodeNum={heroEpisodeNum}
+                heroStatusLabel={heroStatusLabel}
+                heroPct={heroPct}
+              />
+
               <BookshelfSeriesPanel
                 totalBooksCount={books.length}
                 activeCharacters={activeCharacters}
@@ -242,54 +430,8 @@ export function BookshelfClient({
               />
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Mobile-only CTA to dedicated /books/browse page */}
-      <Link
-        href="/books/browse"
-        className="group flex items-center justify-between gap-3 rounded-3xl border-2 border-b-[5px] border-slate-200 border-b-slate-300 bg-white p-3.5 shadow-md transition active:translate-y-0.5 active:border-b-2 lg:hidden"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          {activeCharacters.length > 0 ? (
-            <div className="flex shrink-0 -space-x-2.5">
-              {activeCharacters.slice(0, 4).map((char) => (
-                <img
-                  key={char.slug}
-                  src={char.avatarUrl}
-                  alt={char.name}
-                  className="h-10 w-10 rounded-full object-cover ring-2 ring-white"
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-600">
-              <Compass className="h-5 w-5" />
-            </div>
-          )}
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-slate-900">
-                Browse All Books
-              </span>
-              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-700">
-                {books.length}
-              </span>
-            </div>
-            <p className="truncate text-xs font-medium text-slate-500">
-              {activeCharacters.length} character series • Filter by level
-            </p>
-          </div>
-        </div>
-
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white transition group-hover:bg-emerald-500">
-          <ChevronRight className="h-5 w-5" />
-        </span>
-      </Link>
-
-      {/* Desktop keeps the full catalog below */}
-      <div className="hidden lg:block">
         <BookshelfCatalog
           filteredBooks={filteredBooks}
           heroBookId={heroBook?.id ?? null}
