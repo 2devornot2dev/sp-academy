@@ -20,6 +20,7 @@ import {
   Loader2,
   Trophy,
   Printer,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { playSfx } from "@/lib/sfx";
@@ -117,9 +118,7 @@ export function SheetAiWhiteboard() {
       speakText(displayedStep.fullSentence);
     } else {
       playSfx("wrong");
-      toast.info(
-        `Look at the highlighted row below—use "${displayedStep.correctAnswer}" for this subject!`,
-      );
+      toast.info("Not quite — try the other option for this subject!");
     }
   };
 
@@ -210,7 +209,7 @@ export function SheetAiWhiteboard() {
           </div>
         </Reveal>
 
-        {/* Center Main Stage: Optional Handwritten Paper Photo Upload + Print (Equal-size Column) */}
+        {/* Center Main Stage: Optional Handwritten Paper Photo Upload + Print */}
         <Reveal
           y={16}
           delay={0.12}
@@ -304,7 +303,7 @@ export function SheetAiWhiteboard() {
           </div>
         </Reveal>
 
-        {/* Bottom Navigation Bar — Single Primary Blue Hub CTA */}
+        {/* Bottom Navigation Bar */}
         <Reveal
           y={10}
           delay={0.18}
@@ -449,24 +448,20 @@ export function SheetAiWhiteboard() {
               )}
             </span>
 
-            <button
-              type="button"
-              onClick={() =>
-                speakText(
-                  revealAnswer
-                    ? displayedStep.fullSentence
-                    : displayedStep.correctAnswer,
-                )
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-3 py-1 text-xs font-black shadow-2xs transition ${
-                isSecondVerbStep
-                  ? "text-purple-600 hover:bg-purple-50"
-                  : "text-blue-600 hover:bg-sky-50"
-              }`}
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-              <span>Hear Audio</span>
-            </button>
+            {revealAnswer && (
+              <button
+                type="button"
+                onClick={() => speakText(displayedStep.fullSentence)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-3 py-1 text-xs font-black shadow-2xs transition ${
+                  isSecondVerbStep
+                    ? "text-purple-600 hover:bg-purple-50"
+                    : "text-blue-600 hover:bg-sky-50"
+                }`}
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>Hear Audio</span>
+              </button>
+            )}
           </div>
 
           {/* Forced 2-Line Sentence Break */}
@@ -514,11 +509,10 @@ export function SheetAiWhiteboard() {
               <span>
                 {revealAnswer
                   ? displayedStep.endingTip
-                  : "Match the subject pronoun above to the highlighted row in the verb table below!"}
+                  : "Pick the matching verb for the highlighted pronoun — the answer unlocks once you tap!"}
               </span>
             </div>
 
-            {/* When Vox is live, use the single synced speaking-locked dock on the right */}
             {isAiSessionLive ? (
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/90 px-3 py-1.5 text-[11px] font-black text-slate-500 ring-1 ring-slate-200/80">
                 <span>Answer in {coachName}&apos;s dock</span>
@@ -583,7 +577,9 @@ export function SheetAiWhiteboard() {
         <h3 className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-wider text-slate-400 uppercase">
           <BookOpen className="h-3.5 w-3.5 text-blue-600" />
           <span>
-            Full Verb Conjugation Reference (Active Subject Highlighted)
+            {revealAnswer
+              ? "Full Verb Conjugation Reference (Active Subject Highlighted)"
+              : "Full Verb Conjugation Reference (Active Answer Hidden Until Solved)"}
           </span>
         </h3>
 
@@ -628,23 +624,28 @@ export function SheetAiWhiteboard() {
                       ? displayedStep.rowId === row.id
                       : highlightedRowId === row.id;
 
+                    // Cover the active conjugation while quizzing so the table doesn't spoil the answer
+                    const hideRowAnswer = isRowHighlighted && !revealAnswer;
+
                     return (
                       <button
                         key={row.id}
                         type="button"
-                        onClick={() =>
+                        disabled={hideRowAnswer}
+                        onClick={() => {
+                          if (hideRowAnswer) return;
                           void playRowAudio(
                             row,
                             `${row.subject} ${row.conjugation}`,
-                          )
-                        }
+                          );
+                        }}
                         className={`flex w-full items-center justify-between px-4 py-1.5 text-left text-xs transition ${
                           isRowHighlighted
                             ? isSecondTable
                               ? "bg-purple-600 font-black text-white"
                               : "bg-blue-600 font-black text-white"
                             : "font-bold text-slate-700 hover:bg-white"
-                        }`}
+                        } ${hideRowAnswer ? "cursor-default" : ""}`}
                       >
                         <div className="flex items-center gap-2.5">
                           <span
@@ -656,19 +657,27 @@ export function SheetAiWhiteboard() {
                           >
                             {row.subject}
                           </span>
-                          <span
-                            className={`rounded-lg px-2.5 py-0.5 text-xs font-black ${
-                              isRowHighlighted
-                                ? isSecondTable
-                                  ? "bg-white text-purple-700 shadow-2xs"
-                                  : "bg-white text-blue-700 shadow-2xs"
-                                : isSecondTable
-                                  ? "bg-purple-50 text-purple-700"
-                                  : "bg-sky-50 text-blue-700"
-                            }`}
-                          >
-                            {row.conjugation}
-                          </span>
+
+                          {hideRowAnswer ? (
+                            <span className="inline-flex min-w-[52px] items-center justify-center gap-1 rounded-lg border border-dashed border-white/60 bg-white/15 px-2.5 py-0.5 text-xs font-black text-white">
+                              <Lock className="h-3 w-3" />
+                              <span>?</span>
+                            </span>
+                          ) : (
+                            <span
+                              className={`rounded-lg px-2.5 py-0.5 text-xs font-black ${
+                                isRowHighlighted
+                                  ? isSecondTable
+                                    ? "bg-white text-purple-700 shadow-2xs"
+                                    : "bg-white text-blue-700 shadow-2xs"
+                                  : isSecondTable
+                                    ? "bg-purple-50 text-purple-700"
+                                    : "bg-sky-50 text-blue-700"
+                              }`}
+                            >
+                              {row.conjugation}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -681,7 +690,11 @@ export function SheetAiWhiteboard() {
                           >
                             {row.translation}
                           </span>
-                          <Volume2 className="h-3.5 w-3.5 opacity-75" />
+                          {hideRowAnswer ? (
+                            <Lock className="h-3.5 w-3.5 opacity-60" />
+                          ) : (
+                            <Volume2 className="h-3.5 w-3.5 opacity-75" />
+                          )}
                         </div>
                       </button>
                     );

@@ -124,7 +124,7 @@ export function SidebarConnectedStage({
         : "#a78bfa";
 
   return (
-    <div className="flex h-full flex-col justify-between bg-slate-50">
+    <div className="flex h-full flex-col bg-slate-50">
       <RoomAudioRenderer />
 
       {/* 1. COMPACT TOP BAR: 4-Phase Stepper + Countdown Timer */}
@@ -173,9 +173,8 @@ export function SidebarConnectedStage({
         </div>
       </div>
 
-      {/* 2. CENTER STAGE: Top (Avatar + Vox Says) & Bottom (Learning Guide flush above dock) */}
-      <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto px-4 pt-5 pb-3">
-        {/* TOP GROUP: Avatar with orbital swirls + Vox Says */}
+      {/* 2. CENTER STAGE: Avatar + Vox Says at top, open breathing space below */}
+      <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto px-4 pt-5 pb-4">
         <div className="flex w-full flex-col items-center gap-4">
           <div className="relative flex flex-col items-center">
             {/* Soft ambient glow */}
@@ -271,7 +270,6 @@ export function SidebarConnectedStage({
                 strokeWidth="1.25"
                 transform="rotate(14 90 60)"
               />
-              {/* Tiny subtle sparkles */}
               <path
                 d="M150 32 L152 36 L156 38 L152 40 L150 44 L148 40 L144 38 L148 36 Z"
                 fill={swirlPrimary}
@@ -350,7 +348,7 @@ export function SidebarConnectedStage({
             </div>
           </div>
 
-          {/* BOX 1: VOX SAYS */}
+          {/* VOX SAYS */}
           <Reveal
             key={`${aiPhase}-${practiceSubStep}-${stepNum}-${coachTurn.kicker || ""}-${coachTurn.message}`}
             y={6}
@@ -373,50 +371,48 @@ export function SidebarConnectedStage({
           </Reveal>
         </div>
 
-        {/* BOTTOM GROUP: Flush at bottom right above the action dock */}
-        <div className="mt-auto w-full space-y-2.5">
-          {userLiveTranscript && (
-            <Reveal
-              key={userLiveTranscript}
-              y={6}
-              duration={0.2}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2 text-xs font-bold text-emerald-900"
-            >
-              <span className="truncate">
-                You: &ldquo;{userLiveTranscript}&rdquo;
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                {typeof lastSpokenScore === "number" && (
-                  <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-black text-white">
-                    <Mic className="h-2.5 w-2.5" />
-                    {lastSpokenScore}%
-                  </span>
-                )}
-                {isStepSolved && (
-                  <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white uppercase">
-                    Matrix +1
-                  </span>
-                )}
-              </div>
-            </Reveal>
-          )}
-
-          {/* BOX 2: LEARNING GUIDE / INSTRUCTIONS */}
-          <CoachInstructionsBox
-            aiPhase={aiPhase}
-            practiceSubStep={practiceSubStep}
-            stepType={activeReviewStep?.stepType}
-            optionA={practiceOptions[0]}
-            optionB={practiceOptions[1]}
-            correctAnswer={activeReviewStep?.correctAnswer}
-            fullSentence={activeReviewStep?.fullSentence}
-            practicePicked={practicePicked}
-            targets={targets}
-          />
-        </div>
+        {/* Live User Transcript Pill (only when user speaks/types) */}
+        {userLiveTranscript && (
+          <Reveal
+            key={userLiveTranscript}
+            y={6}
+            duration={0.2}
+            className="mt-auto flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2 text-xs font-bold text-emerald-900"
+          >
+            <span className="truncate">
+              You: &ldquo;{userLiveTranscript}&rdquo;
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {typeof lastSpokenScore === "number" && (
+                <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-black text-white">
+                  <Mic className="h-2.5 w-2.5" />
+                  {lastSpokenScore}%
+                </span>
+              )}
+              {isStepSolved && (
+                <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white uppercase">
+                  Matrix +1
+                </span>
+              )}
+            </div>
+          </Reveal>
+        )}
       </div>
 
-      {/* 3. BOTTOM ACTION & PUSH-TO-TALK DOCK (UNTOUCHED) */}
+      {/* 3. FLUSH INSTRUCTIONS BAND (Full-width, edge-to-edge right above dock) */}
+      <CoachInstructionsBox
+        aiPhase={aiPhase}
+        practiceSubStep={practiceSubStep}
+        stepType={activeReviewStep?.stepType}
+        optionA={practiceOptions[0]}
+        optionB={practiceOptions[1]}
+        correctAnswer={activeReviewStep?.correctAnswer}
+        fullSentence={activeReviewStep?.fullSentence}
+        practicePicked={practicePicked}
+        targets={targets}
+      />
+
+      {/* 4. BOTTOM ACTION & PUSH-TO-TALK DOCK (UNTOUCHED) */}
       <div className="shrink-0 space-y-2.5 border-t border-slate-200 bg-white p-3.5">
         {(aiPhase === "REVIEW" || aiPhase === "PRACTICE") &&
           activeReviewStep &&
