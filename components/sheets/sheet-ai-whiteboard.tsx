@@ -128,6 +128,12 @@ export function SheetAiWhiteboard() {
   if (isDoneWithAiHelper && !inspectBoardAfterDone) {
     const verb1 = tables[0]?.verb || sheet.targets?.[0] || "Verb 1";
     const verb2 = tables[1]?.verb || sheet.targets?.[1] || "Verb 2";
+    const base1 = verb1.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    const base2 = verb2.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    const matrixLabel =
+      base1 && base2 && base1.toLowerCase() === base2.toLowerCase()
+        ? `${base1} Synced`
+        : `${base1} & ${base2} Synced`;
 
     return (
       <div className="flex h-full flex-col justify-between gap-4 p-5 sm:p-6">
@@ -137,7 +143,7 @@ export function SheetAiWhiteboard() {
           className="flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border-b-2 border-emerald-700 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm">
               <Trophy className="h-5 w-5" />
             </div>
             <div>
@@ -172,38 +178,44 @@ export function SheetAiWhiteboard() {
           delay={0.06}
           className="grid grid-cols-1 gap-3 sm:grid-cols-3"
         >
-          <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-            <div>
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-b-[4px] border-emerald-200 border-b-emerald-300 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/40 px-3.5 py-3 shadow-2xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-b-2 border-emerald-700 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-2xs">
+              <Check className="h-4 w-4 stroke-[3]" />
+            </div>
+            <div className="min-w-0">
               <span className="block text-[10px] font-black tracking-wider text-emerald-700 uppercase">
-                Step 1 • Done
+                Step 1 &bull; Done
               </span>
-              <span className="text-xs font-black text-slate-900">
+              <span className="block truncate text-xs font-black text-slate-900 sm:text-[13px]">
                 {questions.length}/{questions.length} Digital Drills
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-blue-600" />
-            <div>
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-b-[4px] border-sky-200 border-b-sky-300 bg-gradient-to-br from-sky-50/90 via-white to-blue-50/40 px-3.5 py-3 shadow-2xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-b-2 border-blue-700 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs">
+              <Check className="h-4 w-4 stroke-[3]" />
+            </div>
+            <div className="min-w-0">
               <span className="block text-[10px] font-black tracking-wider text-blue-700 uppercase">
-                Step 2 • Done
+                Step 2 &bull; Done
               </span>
-              <span className="text-xs font-black text-slate-900">
+              <span className="block truncate text-xs font-black text-slate-900 sm:text-[13px]">
                 1-on-1 Review with {coachName}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-purple-200 bg-purple-50/70 px-4 py-3">
-            <Sparkles className="h-5 w-5 shrink-0 text-purple-600" />
-            <div>
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-b-[4px] border-purple-200 border-b-purple-300 bg-gradient-to-br from-purple-50/90 via-white to-indigo-50/40 px-3.5 py-3 shadow-2xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-b-2 border-purple-800 bg-gradient-to-b from-purple-500 to-indigo-600 text-white shadow-2xs">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
               <span className="block text-[10px] font-black tracking-wider text-purple-700 uppercase">
                 Word Matrix
               </span>
-              <span className="text-xs font-black text-slate-900">
-                {verb1} &amp; {verb2} Synced
+              <span className="block truncate text-xs font-black text-slate-900 sm:text-[13px]">
+                {matrixLabel}
               </span>
             </div>
           </div>
