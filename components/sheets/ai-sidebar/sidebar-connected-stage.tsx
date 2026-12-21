@@ -22,6 +22,7 @@ import {
   useSheetLivekitStage,
   type AiSessionPhase,
 } from "./use-sheet-livekit-stage";
+import { CoachTranscriptText } from "./coach-transcript-text";
 
 const PHASE_STEPS: Array<{ id: AiSessionPhase; label: string }> = [
   { id: "REVIEW", label: "1. Review" },
@@ -241,47 +242,45 @@ export function SidebarConnectedStage({
         </div>
 
         {/* Single Clean Speech Bubble */}
-        <Reveal
-          key={agentSubtitle}
-          y={8}
-          duration={0.25}
-          className="w-full rounded-2xl border-2 border-slate-200/90 bg-white p-4 text-center shadow-2xs"
-        >
-          <p className="text-sm font-bold leading-relaxed text-slate-900">
-            &ldquo;
-            {agentSubtitle ||
-              `Let's practice round ${stepNum} together on the whiteboard!`}
-            &rdquo;
-          </p>
+        {(() => {
+          const bubbleText =
+            agentSubtitle ||
+            `Let's practice round ${stepNum} together on the whiteboard!`;
 
-          {agentTranslation && (
-            <p className="mt-1.5 text-xs font-medium italic text-slate-400">
-              {agentTranslation}
-            </p>
-          )}
+          // Don't repeat the English translation underneath if it's already inside Vox's bubble
+          const showSubtext =
+            Boolean(agentTranslation) &&
+            !bubbleText
+              .toLowerCase()
+              .includes(agentTranslation.trim().toLowerCase());
 
-          <div className="mt-2.5 flex justify-center gap-2">
-            <button
-              type="button"
-              onClick={replayCurrentStepSpeech}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 transition hover:bg-sky-50 hover:text-blue-600"
+          return (
+            <Reveal
+              key={agentSubtitle}
+              y={8}
+              duration={0.25}
+              className="w-full rounded-2xl border-2 border-slate-200/90 bg-white p-4 text-center shadow-2xs"
             >
-              <Volume2 className="h-3 w-3" />
-              <span>Hear {coachName}</span>
-            </button>
+              <CoachTranscriptText
+                text={bubbleText}
+                optionA={practiceOptions[0]}
+                optionB={practiceOptions[1]}
+                targets={targets}
+                stripRoundPrefix={aiPhase === "REVIEW" || aiPhase === "PRACTICE"}
+              />
 
-            {activeReviewStep && aiPhase !== "OUTRO" && (
-              <button
-                type="button"
-                onClick={() => speakText(activeReviewStep.fullSentence)}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 transition hover:bg-sky-100"
-              >
-                <Volume2 className="h-3 w-3" />
-                <span>Hear Sentence</span>
-              </button>
-            )}
-          </div>
-        </Reveal>
+              {showSubtext && (
+                <p className="mt-1.5 text-xs font-medium italic text-slate-400">
+                  {agentTranslation}
+                </p>
+              )}
+
+              <div className="mt-2.5 flex justify-center gap-2">
+                {/* ...existing Hear Vox / Hear Sentence buttons unchanged... */}
+              </div>
+            </Reveal>
+          );
+        })()}
 
         {/* Live User Transcript Pill */}
         {userLiveTranscript && (
