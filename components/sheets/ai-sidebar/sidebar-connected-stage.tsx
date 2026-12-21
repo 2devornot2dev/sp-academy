@@ -22,7 +22,7 @@ import {
   useSheetLivekitStage,
   type AiSessionPhase,
 } from "./use-sheet-livekit-stage";
-import { CoachTranscriptText } from "./coach-transcript-text";
+import { CoachStepCard } from "./coach-step-card";
 
 const PHASE_STEPS: Array<{ id: AiSessionPhase; label: string }> = [
   { id: "REVIEW", label: "1. Review" },
@@ -241,46 +241,37 @@ export function SidebarConnectedStage({
           </div>
         </div>
 
-        {/* Single Clean Speech Bubble */}
-        {(() => {
-          const bubbleText =
-            agentSubtitle ||
-            `Let's practice round ${stepNum} together on the whiteboard!`;
-
-          // Don't repeat the English translation underneath if it's already inside Vox's bubble
-          const showSubtext =
-            Boolean(agentTranslation) &&
-            !bubbleText
-              .toLowerCase()
-              .includes(agentTranslation.trim().toLowerCase());
-
-          return (
-            <Reveal
-              key={agentSubtitle}
-              y={8}
-              duration={0.25}
-              className="w-full rounded-2xl border-2 border-slate-200/90 bg-white p-4 text-center shadow-2xs"
-            >
-              <CoachTranscriptText
-                text={bubbleText}
-                optionA={practiceOptions[0]}
-                optionB={practiceOptions[1]}
-                targets={targets}
-                stripRoundPrefix={aiPhase === "REVIEW" || aiPhase === "PRACTICE"}
-              />
-
-              {showSubtext && (
-                <p className="mt-1.5 text-xs font-medium italic text-slate-400">
-                  {agentTranslation}
-                </p>
-              )}
-
-              <div className="mt-2.5 flex justify-center gap-2">
-                {/* ...existing Hear Vox / Hear Sentence buttons unchanged... */}
-              </div>
-            </Reveal>
-          );
-        })()}
+        {/* Structured Teacher Board Card */}
+        <Reveal
+          key={`${aiPhase}-${practiceSubStep}-${stepNum}-${agentSubtitle}`}
+          y={8}
+          duration={0.25}
+          className="w-full"
+        >
+          <CoachStepCard
+            coachName={coachName}
+            aiPhase={aiPhase}
+            practiceSubStep={practiceSubStep}
+            agentSubtitle={
+              agentSubtitle ||
+              `Let's practice round ${stepNum} together on the whiteboard!`
+            }
+            agentTranslation={agentTranslation}
+            optionA={practiceOptions[0]}
+            optionB={practiceOptions[1]}
+            correctAnswer={activeReviewStep?.correctAnswer}
+            fullSentence={activeReviewStep?.fullSentence}
+            stepType={activeReviewStep?.stepType}
+            practicePicked={practicePicked}
+            targets={targets}
+            onReplayCoach={replayCurrentStepSpeech}
+            onHearSentence={
+              activeReviewStep
+                ? () => speakText(activeReviewStep.fullSentence)
+                : undefined
+            }
+          />
+        </Reveal>
 
         {/* Live User Transcript Pill */}
         {userLiveTranscript && (
