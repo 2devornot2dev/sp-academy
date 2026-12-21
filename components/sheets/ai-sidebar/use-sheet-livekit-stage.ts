@@ -1,7 +1,7 @@
 // components/sheets/ai-sidebar/use-sheet-livekit-stage.ts
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useDataChannel,
   useLocalParticipant,
@@ -40,12 +40,6 @@ function cleanTargetLabels(rawTargets?: string[]): string[] {
   return out;
 }
 
-/**
- * Splits a raw step script at the source into:
- * - kicker: optional praise/transition (e.g. "Awesome job getting all 12 answers right on être!")
- * - message: Vox's actual spoken coaching line (without redundant "Round X of Y:" prefix)
- * - focusPhrase: only populated for mistake reviews where showing the target sentence helps
- */
 function buildStepCoachTurn(
   rawSpeech: string,
   opts: {
@@ -61,13 +55,11 @@ function buildStepCoachTurn(
 
   let kicker: string | undefined;
 
-  // Separate intro praise before "Round X of Y:" into its own clean kicker
   const roundMatch = text.match(/^(.*?)\s*Round\s+\d+\s+of\s+\d+:\s*(.+)$/i);
   if (roundMatch) {
     const lead = roundMatch[1].trim();
     const body = roundMatch[2].trim();
     if (lead) {
-      // Keep the punchy praise sentence as kicker; fold any transition sentence cleanly
       const leadSentences = lead.split(/(?<=[!.])\s+/).filter(Boolean);
       kicker = leadSentences[0];
     }
@@ -76,7 +68,6 @@ function buildStepCoachTurn(
     text = text.replace(/^Round\s+\d+\s+of\s+\d+:\s*/i, "").trim();
   }
 
-  // Only show subtext when it isn't already quoted inside Vox's message
   const translation = (opts.translation || "").trim();
   const subtext =
     translation && !text.toLowerCase().includes(translation.toLowerCase())
@@ -147,7 +138,10 @@ export function useSheetLivekitStage({
   const prevAgentStateRef = useRef(agentState);
 
   const isSpeaking = agentState === "speaking";
-  const cleanedTargets = cleanTargetLabels(sheet.targets);
+  const cleanedTargets = useMemo(
+    () => cleanTargetLabels(sheet.targets),
+    [sheet.targets],
+  );
 
   const stopAndMuteMic = useCallback(() => {
     setIsPttRecording(false);
@@ -248,17 +242,17 @@ export function useSheetLivekitStage({
     [trackInteraction, syncCart, sheet.currentUserId, targetLangCode],
   );
 
-  // Sync phase when activeReviewStep changes
+  // Sync phase when activeReviewStep changes — NEVER overwrite QA or OUTRO
   useEffect(() => {
+    if (qaStartedRef.current || outroStartedRef.current) return;
+
     if (activeReviewStep) {
       setAiPhase(
         activeReviewStep.stepType === "MISTAKE_ENDING" ? "REVIEW" : "PRACTICE",
       );
     } else if (
       currentReviewStepIdx >= reviewSteps.length &&
-      reviewSteps.length > 0 &&
-      !qaStartedRef.current &&
-      !outroStartedRef.current
+      reviewSteps.length > 0
     ) {
       qaStartedRef.current = true;
       stopAndMuteMic();
@@ -478,7 +472,7 @@ export function useSheetLivekitStage({
           recordMatrixForStep(activeReviewStep, { tappedWrong: 1 });
           setCoachTurn((prev) => ({
             ...prev,
-            kicker: `Not quite "${opt}" — check the highlighted row below!`,
+            kicker: `Not quite "${opt}" — try the other option!`,
             tone: "warning",
           }));
         }
@@ -625,7 +619,11 @@ export function useSheetLivekitStage({
             ? (payload.phase as AiSessionPhase)
             : aiPhase;
 
-        if (nextPhase === "OUTRO") stopAndMuteMic();
+        if (nextPhase === "QA") qaStartedRef.current = true;
+        if (nextPhase === "OUTRO") {
+          outroStartedRef.current = true;
+          stopAndMuteMic();
+        }
         if (payload.phase && nextPhase !== aiPhase) {
           setAiPhase(nextPhase);
         }
