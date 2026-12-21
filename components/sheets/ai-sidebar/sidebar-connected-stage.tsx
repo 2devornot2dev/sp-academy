@@ -23,6 +23,7 @@ import {
   type AiSessionPhase,
 } from "./use-sheet-livekit-stage";
 import { CoachTurnCard } from "./coach-turn-card";
+import { CoachInstructionsBox } from "./coach-instructions-box";
 
 const PHASE_STEPS: Array<{ id: AiSessionPhase; label: string }> = [
   { id: "REVIEW", label: "1. Review" },
@@ -159,11 +160,11 @@ export function SidebarConnectedStage({
         </div>
       </div>
 
-      {/* 2. CENTER HERO PRESENCE STAGE: Avatar + Single Mutually Exclusive Status Pill */}
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-4 py-4">
+      {/* 2. CENTER STAGE: Avatar + Vox Says Box + Instructions Box */}
+      <div className="flex flex-1 flex-col items-center justify-start gap-3.5 overflow-y-auto px-4 pt-5 pb-4">
         <div className="relative flex flex-col items-center">
           <div
-            className={`pointer-events-none absolute -inset-2 rounded-[2.2rem] transition-all duration-500 ${
+            className={`pointer-events-none absolute -inset-2 rounded-[2rem] transition-all duration-500 ${
               statusMode === "LISTENING"
                 ? "animate-pulse bg-emerald-400/25 ring-4 ring-emerald-500/35"
                 : statusMode === "SPEAKING"
@@ -177,7 +178,7 @@ export function SidebarConnectedStage({
           />
 
           <div
-            className={`relative h-24 w-24 overflow-hidden rounded-[1.8rem] border-3 border-b-[6px] bg-white shadow-lg transition-transform duration-300 sm:h-28 sm:w-28 ${
+            className={`relative h-20 w-20 overflow-hidden rounded-[1.6rem] border-3 border-b-[6px] bg-white shadow-lg transition-transform duration-300 sm:h-24 sm:w-24 ${
               statusMode === "LISTENING"
                 ? "scale-105 border-emerald-500 border-b-emerald-700"
                 : statusMode === "SPEAKING"
@@ -240,7 +241,7 @@ export function SidebarConnectedStage({
           </div>
         </div>
 
-        {/* Vox Coach Turn Card */}
+        {/* BOX 1: VOX SAYS */}
         <Reveal
           key={`${aiPhase}-${practiceSubStep}-${stepNum}-${coachTurn.kicker || ""}-${coachTurn.message}`}
           y={6}
@@ -252,7 +253,6 @@ export function SidebarConnectedStage({
             turn={coachTurn}
             optionA={practiceOptions[0]}
             optionB={practiceOptions[1]}
-            correctAnswer={activeReviewStep?.correctAnswer}
             showHearSentence={Boolean(activeReviewStep) && aiPhase !== "OUTRO"}
             onReplayCoach={replayCurrentStepSpeech}
             onHearSentence={
@@ -262,6 +262,19 @@ export function SidebarConnectedStage({
             }
           />
         </Reveal>
+
+        {/* BOX 2: INSTRUCTIONS */}
+        <CoachInstructionsBox
+          aiPhase={aiPhase}
+          practiceSubStep={practiceSubStep}
+          stepType={activeReviewStep?.stepType}
+          optionA={practiceOptions[0]}
+          optionB={practiceOptions[1]}
+          correctAnswer={activeReviewStep?.correctAnswer}
+          fullSentence={activeReviewStep?.fullSentence}
+          practicePicked={practicePicked}
+          targets={targets}
+        />
 
         {/* Live User Transcript Pill */}
         {userLiveTranscript && (
