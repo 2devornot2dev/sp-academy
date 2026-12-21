@@ -80,7 +80,6 @@ export function SidebarConnectedStage({
   const secs = String(secondsLeft % 60).padStart(2, "0");
   const activePhaseIdx = PHASE_STEPS.findIndex((p) => p.id === aiPhase);
 
-  // Strict single status mode — Speaking ALWAYS wins over Listening, and OUTRO never listens
   const statusMode:
     | "DONE"
     | "SPEAKING"
@@ -109,6 +108,20 @@ export function SidebarConnectedStage({
           : "suis";
     return [a, b];
   }, [activeReviewStep]);
+
+  const swirlPrimary =
+    statusMode === "LISTENING" || statusMode === "DONE"
+      ? "#10b981"
+      : statusMode === "THINKING"
+        ? "#8b5cf6"
+        : "#38bdf8";
+
+  const swirlSecondary =
+    statusMode === "LISTENING" || statusMode === "DONE"
+      ? "#5eead4"
+      : statusMode === "THINKING"
+        ? "#c4b5fd"
+        : "#a78bfa";
 
   return (
     <div className="flex h-full flex-col justify-between bg-slate-50">
@@ -160,151 +173,250 @@ export function SidebarConnectedStage({
         </div>
       </div>
 
-      {/* 2. CENTER STAGE: Avatar + Vox Says Box + Instructions Box */}
-      <div className="flex flex-1 flex-col items-center justify-start gap-3.5 overflow-y-auto px-4 pt-5 pb-4">
-        <div className="relative flex flex-col items-center">
-          <div
-            className={`pointer-events-none absolute -inset-2 rounded-[2rem] transition-all duration-500 ${
-              statusMode === "LISTENING"
-                ? "animate-pulse bg-emerald-400/25 ring-4 ring-emerald-500/35"
-                : statusMode === "SPEAKING"
-                  ? "animate-pulse bg-sky-400/25 ring-4 ring-blue-500/30"
-                  : statusMode === "THINKING"
-                    ? "animate-pulse bg-purple-400/20 ring-4 ring-purple-500/25"
-                    : statusMode === "DONE"
-                      ? "bg-emerald-300/20 ring-4 ring-emerald-400/30"
-                      : "bg-slate-200/40 ring-2 ring-slate-200"
-            }`}
-          />
-
-          <div
-            className={`relative h-20 w-20 overflow-hidden rounded-[1.6rem] border-3 border-b-[6px] bg-white shadow-lg transition-transform duration-300 sm:h-24 sm:w-24 ${
-              statusMode === "LISTENING"
-                ? "scale-105 border-emerald-500 border-b-emerald-700"
-                : statusMode === "SPEAKING"
-                  ? "scale-105 border-blue-500 border-b-blue-700"
-                  : statusMode === "THINKING"
-                    ? "border-purple-500 border-b-purple-700"
-                    : statusMode === "DONE"
-                      ? "border-emerald-400 border-b-emerald-600"
-                      : "border-sky-400 border-b-blue-600"
-            }`}
-          >
-            <img
-              src={coachAvatarUrl}
-              alt={coachName}
-              className="h-full w-full object-cover object-top"
+      {/* 2. CENTER STAGE: Top (Avatar + Vox Says) & Bottom (Learning Guide flush above dock) */}
+      <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto px-4 pt-5 pb-3">
+        {/* TOP GROUP: Avatar with orbital swirls + Vox Says */}
+        <div className="flex w-full flex-col items-center gap-4">
+          <div className="relative flex flex-col items-center">
+            {/* Soft ambient glow */}
+            <div
+              className={`pointer-events-none absolute -inset-3 rounded-full blur-xl transition-all duration-500 ${
+                statusMode === "LISTENING"
+                  ? "bg-emerald-400/30"
+                  : statusMode === "SPEAKING"
+                    ? "animate-pulse bg-sky-400/30"
+                    : statusMode === "THINKING"
+                      ? "animate-pulse bg-purple-400/25"
+                      : statusMode === "DONE"
+                        ? "bg-emerald-300/25"
+                        : "bg-sky-300/20"
+              }`}
             />
-          </div>
 
-          <div
-            className={`relative z-10 -mt-3 inline-flex items-center gap-1.5 rounded-full border-b-2 px-3.5 py-1 text-[11px] font-black tracking-wide uppercase shadow-sm transition-colors ${
-              statusMode === "LISTENING"
-                ? "border-emerald-900 bg-emerald-600 text-white"
-                : statusMode === "SPEAKING"
-                  ? "border-blue-900 bg-blue-600 text-white"
-                  : statusMode === "THINKING"
-                    ? "border-purple-900 bg-purple-600 text-white"
-                    : statusMode === "DONE"
-                      ? "border-emerald-800 bg-emerald-500 text-white"
-                      : "border-slate-300 bg-white text-slate-700"
-            }`}
-          >
-            {statusMode === "DONE" ? (
-              <>
-                <Check className="h-3 w-3 stroke-[3]" />
-                <span>Session Complete</span>
-              </>
-            ) : statusMode === "SPEAKING" ? (
-              <>
-                <span className="flex h-3 items-end gap-0.5">
-                  <span className="h-2 w-0.5 animate-bounce bg-white" />
-                  <span className="h-3 w-0.5 animate-bounce bg-white [animation-delay:120ms]" />
-                  <span className="h-1.5 w-0.5 animate-bounce bg-white [animation-delay:240ms]" />
+            {/* Subtle orbital swirl rings */}
+            <svg
+              viewBox="0 0 180 120"
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1/2 left-1/2 h-28 w-44 -translate-x-1/2 -translate-y-1/2 transition-opacity duration-500 ${
+                statusMode === "SPEAKING" || statusMode === "LISTENING"
+                  ? "opacity-100"
+                  : "opacity-70"
+              }`}
+            >
+              <defs>
+                <linearGradient
+                  id="vox-orbit-1"
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={swirlPrimary}
+                    stopOpacity="0.15"
+                  />
+                  <stop
+                    offset="50%"
+                    stopColor={swirlPrimary}
+                    stopOpacity="0.7"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={swirlSecondary}
+                    stopOpacity="0.2"
+                  />
+                </linearGradient>
+                <linearGradient
+                  id="vox-orbit-2"
+                  x1="100%"
+                  y1="0%"
+                  x2="0%"
+                  y2="100%"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={swirlSecondary}
+                    stopOpacity="0.1"
+                  />
+                  <stop
+                    offset="55%"
+                    stopColor={swirlPrimary}
+                    stopOpacity="0.5"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={swirlPrimary}
+                    stopOpacity="0.1"
+                  />
+                </linearGradient>
+              </defs>
+              <ellipse
+                cx="90"
+                cy="62"
+                rx="78"
+                ry="26"
+                fill="none"
+                stroke="url(#vox-orbit-1)"
+                strokeWidth="1.75"
+                transform="rotate(-16 90 62)"
+              />
+              <ellipse
+                cx="90"
+                cy="60"
+                rx="68"
+                ry="22"
+                fill="none"
+                stroke="url(#vox-orbit-2)"
+                strokeWidth="1.25"
+                transform="rotate(14 90 60)"
+              />
+              {/* Tiny subtle sparkles */}
+              <path
+                d="M150 32 L152 36 L156 38 L152 40 L150 44 L148 40 L144 38 L148 36 Z"
+                fill={swirlPrimary}
+                opacity="0.7"
+              />
+              <path
+                d="M28 74 L29.5 77 L32.5 78.5 L29.5 80 L28 83 L26.5 80 L23.5 78.5 L26.5 77 Z"
+                fill={swirlSecondary}
+                opacity="0.65"
+              />
+            </svg>
+
+            {/* Circular glass bubble avatar */}
+            <div
+              className={`relative h-24 w-24 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-sky-50 to-white shadow-md ring-4 transition-transform duration-300 ${
+                statusMode === "LISTENING"
+                  ? "scale-105 ring-emerald-300/70"
+                  : statusMode === "SPEAKING"
+                    ? "scale-105 ring-sky-300/75"
+                    : statusMode === "THINKING"
+                      ? "ring-purple-300/70"
+                      : statusMode === "DONE"
+                        ? "ring-emerald-200/80"
+                        : "ring-sky-200/60"
+              }`}
+            >
+              <img
+                src={coachAvatarUrl}
+                alt={coachName}
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+
+            {/* Existing Status Pill */}
+            <div
+              className={`relative z-10 -mt-3 inline-flex items-center gap-1.5 rounded-full border-b-2 px-3.5 py-1 text-[11px] font-black tracking-wide uppercase shadow-sm transition-colors ${
+                statusMode === "LISTENING"
+                  ? "border-emerald-900 bg-emerald-600 text-white"
+                  : statusMode === "SPEAKING"
+                    ? "border-blue-900 bg-blue-600 text-white"
+                    : statusMode === "THINKING"
+                      ? "border-purple-900 bg-purple-600 text-white"
+                      : statusMode === "DONE"
+                        ? "border-emerald-800 bg-emerald-500 text-white"
+                        : "border-slate-300 bg-white text-slate-700"
+              }`}
+            >
+              {statusMode === "DONE" ? (
+                <>
+                  <Check className="h-3 w-3 stroke-[3]" />
+                  <span>Session Complete</span>
+                </>
+              ) : statusMode === "SPEAKING" ? (
+                <>
+                  <span className="flex h-3 items-end gap-0.5">
+                    <span className="h-2 w-0.5 animate-bounce bg-white" />
+                    <span className="h-3 w-0.5 animate-bounce bg-white [animation-delay:120ms]" />
+                    <span className="h-1.5 w-0.5 animate-bounce bg-white [animation-delay:240ms]" />
+                  </span>
+                  <span>{coachName} Speaking</span>
+                </>
+              ) : statusMode === "LISTENING" ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-white animate-ping" />
+                  <span>Listening...</span>
+                </>
+              ) : statusMode === "THINKING" ? (
+                <span>
+                  {isGradingPtt
+                    ? "Checking Pronunciation..."
+                    : `${coachName} Thinking...`}
                 </span>
-                <span>{coachName} Speaking</span>
-              </>
-            ) : statusMode === "LISTENING" ? (
-              <>
-                <span className="h-2 w-2 rounded-full bg-white animate-ping" />
-                <span>Listening...</span>
-              </>
-            ) : statusMode === "THINKING" ? (
-              <span>
-                {isGradingPtt
-                  ? "Checking Pronunciation..."
-                  : `${coachName} Thinking...`}
-              </span>
-            ) : (
-              <span>{coachName} Ready</span>
-            )}
-          </div>
-        </div>
-
-        {/* BOX 1: VOX SAYS */}
-        <Reveal
-          key={`${aiPhase}-${practiceSubStep}-${stepNum}-${coachTurn.kicker || ""}-${coachTurn.message}`}
-          y={6}
-          duration={0.22}
-          className="w-full"
-        >
-          <CoachTurnCard
-            coachName={coachName}
-            turn={coachTurn}
-            optionA={practiceOptions[0]}
-            optionB={practiceOptions[1]}
-            showHearSentence={Boolean(activeReviewStep) && aiPhase !== "OUTRO"}
-            onReplayCoach={replayCurrentStepSpeech}
-            onHearSentence={
-              activeReviewStep
-                ? () => speakText(activeReviewStep.fullSentence)
-                : undefined
-            }
-          />
-        </Reveal>
-
-        {/* BOX 2: INSTRUCTIONS */}
-        <CoachInstructionsBox
-          aiPhase={aiPhase}
-          practiceSubStep={practiceSubStep}
-          stepType={activeReviewStep?.stepType}
-          optionA={practiceOptions[0]}
-          optionB={practiceOptions[1]}
-          correctAnswer={activeReviewStep?.correctAnswer}
-          fullSentence={activeReviewStep?.fullSentence}
-          practicePicked={practicePicked}
-          targets={targets}
-        />
-
-        {/* Live User Transcript Pill */}
-        {userLiveTranscript && (
-          <Reveal
-            key={userLiveTranscript}
-            y={6}
-            duration={0.2}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2 text-xs font-bold text-emerald-900"
-          >
-            <span className="truncate">
-              You: &ldquo;{userLiveTranscript}&rdquo;
-            </span>
-            <div className="flex shrink-0 items-center gap-1">
-              {typeof lastSpokenScore === "number" && (
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-black text-white">
-                  <Mic className="h-2.5 w-2.5" />
-                  {lastSpokenScore}%
-                </span>
-              )}
-              {isStepSolved && (
-                <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white uppercase">
-                  Matrix +1
-                </span>
+              ) : (
+                <span>{coachName} Ready</span>
               )}
             </div>
+          </div>
+
+          {/* BOX 1: VOX SAYS */}
+          <Reveal
+            key={`${aiPhase}-${practiceSubStep}-${stepNum}-${coachTurn.kicker || ""}-${coachTurn.message}`}
+            y={6}
+            duration={0.22}
+            className="w-full"
+          >
+            <CoachTurnCard
+              coachName={coachName}
+              turn={coachTurn}
+              optionA={practiceOptions[0]}
+              optionB={practiceOptions[1]}
+              showHearSentence={Boolean(activeReviewStep) && aiPhase !== "OUTRO"}
+              onReplayCoach={replayCurrentStepSpeech}
+              onHearSentence={
+                activeReviewStep
+                  ? () => speakText(activeReviewStep.fullSentence)
+                  : undefined
+              }
+            />
           </Reveal>
-        )}
+        </div>
+
+        {/* BOTTOM GROUP: Flush at bottom right above the action dock */}
+        <div className="mt-auto w-full space-y-2.5">
+          {userLiveTranscript && (
+            <Reveal
+              key={userLiveTranscript}
+              y={6}
+              duration={0.2}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2 text-xs font-bold text-emerald-900"
+            >
+              <span className="truncate">
+                You: &ldquo;{userLiveTranscript}&rdquo;
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                {typeof lastSpokenScore === "number" && (
+                  <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] font-black text-white">
+                    <Mic className="h-2.5 w-2.5" />
+                    {lastSpokenScore}%
+                  </span>
+                )}
+                {isStepSolved && (
+                  <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white uppercase">
+                    Matrix +1
+                  </span>
+                )}
+              </div>
+            </Reveal>
+          )}
+
+          {/* BOX 2: LEARNING GUIDE / INSTRUCTIONS */}
+          <CoachInstructionsBox
+            aiPhase={aiPhase}
+            practiceSubStep={practiceSubStep}
+            stepType={activeReviewStep?.stepType}
+            optionA={practiceOptions[0]}
+            optionB={practiceOptions[1]}
+            correctAnswer={activeReviewStep?.correctAnswer}
+            fullSentence={activeReviewStep?.fullSentence}
+            practicePicked={practicePicked}
+            targets={targets}
+          />
+        </div>
       </div>
 
-      {/* 3. BOTTOM ACTION & PUSH-TO-TALK DOCK */}
+      {/* 3. BOTTOM ACTION & PUSH-TO-TALK DOCK (UNTOUCHED) */}
       <div className="shrink-0 space-y-2.5 border-t border-slate-200 bg-white p-3.5">
         {(aiPhase === "REVIEW" || aiPhase === "PRACTICE") &&
           activeReviewStep &&
@@ -329,7 +441,6 @@ export function SidebarConnectedStage({
               )}
             </button>
           ) : practiceSubStep === "PICK_VERB" ? (
-            /* SUB-STEP A: Pick the matching verb (locked until Vox finishes speaking) */
             <div className="space-y-1.5">
               <span className="flex items-center justify-center gap-1.5 text-[10px] font-black tracking-wider text-slate-400 uppercase">
                 {isSpeaking ? (
@@ -371,7 +482,6 @@ export function SidebarConnectedStage({
               </div>
             </div>
           ) : (
-            /* SUB-STEP B: Push-to-Talk Pronunciation Step! */
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-black tracking-wider text-slate-400 uppercase">
                 <span>Step 2: Say It Out Loud</span>

@@ -2,7 +2,7 @@
 "use client";
 
 import React from "react";
-import { Check } from "lucide-react";
+import { Check, Mic } from "lucide-react";
 import type {
   AiSessionPhase,
   PracticeSubStep,
@@ -40,39 +40,62 @@ function extractSubjectFromSentence(
   return null;
 }
 
-function StepRow({
-  index,
+function GuideRow({
+  num,
   state,
+  rightIcon,
   children,
 }: {
-  index: number;
+  num: string;
   state: "active" | "done" | "upcoming";
+  rightIcon?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <span
-        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-black ${
-          state === "done"
-            ? "bg-emerald-500 text-white"
-            : state === "active"
-              ? "bg-blue-600 text-white"
-              : "bg-slate-200 text-slate-500"
-        }`}
-      >
-        {state === "done" ? <Check className="h-3 w-3 stroke-[3]" /> : index}
-      </span>
-      <div
-        className={`text-[13.5px] leading-snug ${
-          state === "active"
-            ? "font-bold text-slate-800"
-            : state === "done"
-              ? "font-semibold text-slate-400 line-through decoration-slate-300"
-              : "font-medium text-slate-400"
-        }`}
-      >
-        {children}
+    <div
+      className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 transition-colors ${
+        state === "active"
+          ? "bg-sky-50/75 ring-1 ring-sky-200/90"
+          : "bg-slate-50/80"
+      }`}
+    >
+      <div className="flex items-start gap-2 text-[13px] leading-snug">
+        {state === "done" ? (
+          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+            <Check className="h-2.5 w-2.5 stroke-[3]" />
+          </span>
+        ) : (
+          <span
+            className={`shrink-0 font-black tabular-nums ${
+              state === "active" ? "text-blue-600" : "text-slate-400"
+            }`}
+          >
+            {num} &bull;
+          </span>
+        )}
+
+        <div
+          className={
+            state === "active"
+              ? "font-bold text-slate-800"
+              : state === "done"
+                ? "font-semibold text-slate-400 line-through decoration-slate-300"
+                : "font-medium text-slate-500"
+          }
+        >
+          {children}
+        </div>
       </div>
+
+      {rightIcon && (
+        <span
+          className={`shrink-0 ${
+            state === "active" ? "text-blue-500" : "text-slate-400"
+          }`}
+        >
+          {rightIcon}
+        </span>
+      )}
     </div>
   );
 }
@@ -111,47 +134,55 @@ export function CoachInstructionsBox({
     practicePicked!.trim().toLowerCase() !==
       correctAnswer!.trim().toLowerCase();
 
-  const badge = isPickVerb
-    ? "Step 1 of 2"
+  const headerLabel = isPickVerb
+    ? "Learning Guide • Step 1 of 2"
     : isPronounce
-      ? "Step 2 of 2"
+      ? "Learning Guide • Step 2 of 2"
       : isMistake
-        ? "Quick Review"
+        ? "Learning Guide • Quick Review"
         : aiPhase === "QA"
-          ? "Optional"
-          : "Next Steps";
+          ? "Learning Guide • Q&A"
+          : "Learning Guide • Next Steps";
+
+  const progressPct = isPickVerb
+    ? "w-1/2"
+    : isPronounce || aiPhase === "OUTRO"
+      ? "w-full"
+      : "w-1/2";
 
   return (
-    <div className="w-full rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-xs">
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <div className="w-full rounded-2xl border border-slate-200/80 bg-white p-3.5 text-left shadow-xs">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
         <span className="text-[10px] font-black tracking-wider text-slate-400 uppercase">
-          Instructions
+          {headerLabel}
         </span>
-        <span className="text-[10px] font-black tracking-wider text-blue-600 uppercase">
-          {badge}
-        </span>
+        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+          <div
+            className={`h-full rounded-full bg-gradient-to-r from-blue-500 to-teal-400 transition-all duration-300 ${progressPct}`}
+          />
+        </div>
       </div>
 
-      {/* PRACTICE: STEP A (PICK VERB) or STEP B (PRONOUNCE) */}
+      {/* PRACTICE: STEP 1 (PICK VERB) / STEP 2 (PRONOUNCE) */}
       {(isPickVerb || isPronounce) && (
-        <div className="space-y-2.5">
-          <StepRow index={1} state={isPronounce ? "done" : "active"}>
+        <div className="space-y-2">
+          <GuideRow num="01" state={isPronounce ? "done" : "active"}>
             {isPronounce ? (
               <span>
-                Matched <strong className="text-slate-600">{correctAnswer}</strong>
+                Tapped <strong>{correctAnswer}</strong>
                 {subject ? ` for ${subject}` : ""}
               </span>
             ) : (
               <span>
                 Tap{" "}
                 {optionA && (
-                  <span className="rounded bg-sky-100/90 px-1 font-extrabold text-blue-700">
+                  <span className="rounded bg-sky-100 px-1.5 py-0.5 font-extrabold text-blue-700">
                     {optionA}
                   </span>
                 )}{" "}
                 or{" "}
                 {optionB && (
-                  <span className="rounded bg-purple-100/90 px-1 font-extrabold text-purple-700">
+                  <span className="rounded bg-purple-100 px-1.5 py-0.5 font-extrabold text-purple-700">
                     {optionB}
                   </span>
                 )}
@@ -164,17 +195,21 @@ export function CoachInstructionsBox({
                 below
                 {wasWrongPick && (
                   <span className="mt-1 block text-xs font-extrabold text-rose-600">
-                    Not &ldquo;{practicePicked}&rdquo; — try the other verb!
+                    Not &ldquo;{practicePicked}&rdquo; — try the other option!
                   </span>
                 )}
               </span>
             )}
-          </StepRow>
+          </GuideRow>
 
-          <StepRow index={2} state={isPronounce ? "active" : "upcoming"}>
+          <GuideRow
+            num="02"
+            state={isPronounce ? "active" : "upcoming"}
+            rightIcon={<Mic className="h-3.5 w-3.5" />}
+          >
             {isPronounce && fullSentence ? (
               <span>
-                Tap the mic below and say{" "}
+                Tap the mic and say{" "}
                 <strong className="font-black text-blue-700">
                   {fullSentence}
                 </strong>{" "}
@@ -183,14 +218,14 @@ export function CoachInstructionsBox({
             ) : (
               <span>Tap the mic and say the full sentence out loud once</span>
             )}
-          </StepRow>
+          </GuideRow>
         </div>
       )}
 
       {/* MISTAKE REVIEW */}
       {isMistake && (
-        <div className="space-y-2.5">
-          <StepRow index={1} state="active">
+        <div className="space-y-2">
+          <GuideRow num="01" state="active">
             Check the correct form
             {fullSentence ? (
               <>
@@ -200,36 +235,40 @@ export function CoachInstructionsBox({
                 </strong>
               </>
             ) : null}
-          </StepRow>
-          <StepRow index={2} state="upcoming">
+          </GuideRow>
+          <GuideRow num="02" state="upcoming">
             Tap <strong>Got It — Next Step</strong> below when ready
-          </StepRow>
+          </GuideRow>
         </div>
       )}
 
       {/* Q&A */}
       {aiPhase === "QA" && (
-        <div className="space-y-2.5">
-          <StepRow index={1} state="active">
-            Tap <strong>Ask by Voice</strong> or type a question about{" "}
+        <div className="space-y-2">
+          <GuideRow
+            num="01"
+            state="active"
+            rightIcon={<Mic className="h-3.5 w-3.5" />}
+          >
+            Ask by voice or type a question about{" "}
             <strong className="text-blue-700">{verbLabel}</strong>
-          </StepRow>
-          <StepRow index={2} state="upcoming">
+          </GuideRow>
+          <GuideRow num="02" state="upcoming">
             All set? Tap <strong>No Questions</strong> below to finish
-          </StepRow>
+          </GuideRow>
         </div>
       )}
 
       {/* OUTRO */}
       {aiPhase === "OUTRO" && (
-        <div className="space-y-2.5">
-          <StepRow index={1} state="done">
+        <div className="space-y-2">
+          <GuideRow num="01" state="done">
             Digital drills &amp; voice review complete
-          </StepRow>
-          <StepRow index={2} state="active">
-            Write your answers on paper and tap{" "}
+          </GuideRow>
+          <GuideRow num="02" state="active">
+            Write your answers on paper &amp; tap{" "}
             <strong>Upload Paper Photo</strong> (or upload later)
-          </StepRow>
+          </GuideRow>
         </div>
       )}
     </div>
