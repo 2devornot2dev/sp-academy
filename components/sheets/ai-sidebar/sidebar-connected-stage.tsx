@@ -22,7 +22,7 @@ import {
   useSheetLivekitStage,
   type AiSessionPhase,
 } from "./use-sheet-livekit-stage";
-import { CoachStepCard } from "./coach-step-card";
+import { CoachTurnCard } from "./coach-turn-card";
 
 const PHASE_STEPS: Array<{ id: AiSessionPhase; label: string }> = [
   { id: "REVIEW", label: "1. Review" },
@@ -58,8 +58,7 @@ export function SidebarConnectedStage({
     activeReviewStep,
     isStepSolved,
     practicePicked,
-    agentSubtitle,
-    agentTranslation,
+    coachTurn,
     userLiveTranscript,
     lastSpokenScore,
     typedInput,
@@ -241,29 +240,20 @@ export function SidebarConnectedStage({
           </div>
         </div>
 
-        {/* Structured Teacher Board Card */}
+        {/* Vox Coach Turn Card */}
         <Reveal
-          key={`${aiPhase}-${practiceSubStep}-${stepNum}-${agentSubtitle}`}
-          y={8}
-          duration={0.25}
+          key={`${aiPhase}-${practiceSubStep}-${stepNum}-${coachTurn.kicker || ""}-${coachTurn.message}`}
+          y={6}
+          duration={0.22}
           className="w-full"
         >
-          <CoachStepCard
+          <CoachTurnCard
             coachName={coachName}
-            aiPhase={aiPhase}
-            practiceSubStep={practiceSubStep}
-            agentSubtitle={
-              agentSubtitle ||
-              `Let's practice round ${stepNum} together on the whiteboard!`
-            }
-            agentTranslation={agentTranslation}
+            turn={coachTurn}
             optionA={practiceOptions[0]}
             optionB={practiceOptions[1]}
             correctAnswer={activeReviewStep?.correctAnswer}
-            fullSentence={activeReviewStep?.fullSentence}
-            stepType={activeReviewStep?.stepType}
-            practicePicked={practicePicked}
-            targets={targets}
+            showHearSentence={Boolean(activeReviewStep) && aiPhase !== "OUTRO"}
             onReplayCoach={replayCurrentStepSpeech}
             onHearSentence={
               activeReviewStep
