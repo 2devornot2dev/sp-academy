@@ -7,6 +7,7 @@ export const APP_BASE_URL =
 
 export const qstash = new Client({
   token: process.env.QSTASH_TOKEN!,
+  baseUrl: process.env.QSTASH_URL,
 });
 
 function safeId(input: string) {
@@ -18,8 +19,7 @@ function safeId(input: string) {
     .replace(/^-+|-+$/g, "");
 }
 
-export type SeedVerbJobPayload = {
-  mode: "verb" | "levels";
+export type SeedSheetJobPayload = {
   orderIndex: number;
   targets: string[];
   targetLanguage: string;
@@ -29,37 +29,49 @@ export type SeedVerbJobPayload = {
   regularity?: string;
   verbCategory?: VerbCategory;
   pageCount?: number;
-  levelBands: LevelBand[];
+  levelBand: LevelBand;
   forceRegenerate?: boolean;
   forceRegenerateMedia?: boolean;
   lessonId?: string | null;
+  deferCount?: number;
 };
 
 /**
- * Enqueues a verb batch job.
- * If a READY sheet with media already exists, the route dispatches all levels immediately.
- * Otherwise it dispatches the first level (e.g. ZERO) and the webhook chains the rest with mediaLock.
+ * Enqueues ONE single sheet into a strictly rate-limited QStash bucket (1 per 60s).
  */
-export async function enqueueVerbSeed(payload: SeedVerbJobPayload) {
-  const dedup = safeId(
-    `seed-${payload.mode}-${payload.targetLanguage}-${payload.tense}-${payload.targets.join("-")}-${payload.levelBands.join("-")}`,
-  );
+export async function enqueueSingleSheetSeed(
+  payload: SeedSheetJobPayload,
+  opts?: { delay?: number | `${bigint}s`; skipDedup?: boolean },
+) {
+  const dedup =
+    opts?.skipDedup || payload.forceRegenerate
+      ? undefined
+      : safeId(
+          `seed-sheet-${payload.targetLanguage}-${payload.tense}-${payload.levelBand}-${payload.targets.join("-")}`,
+        );
 
-  return qstash.publishJSON({
+  const res = await qstash.publishJSON({
     url: `${APP_BASE_URL}/api/internal/seed-verb`,
     body: payload,
     retries: 3,
-    deduplicationId: dedup,
+    ...(opts?.delay !== undefined ? { delay: opts.delay } : {}),
+    ...(dedup ? { deduplicationId: dedup } : {}),
     flowControl: {
-      key: "sheet-seed",
-      parallelism: 2, // keep Replicate / LLM / DB pressure smooth
+      key: "sheet-seed-serial",
+      parallelism: 1,
+      rate: 1,
+      period: "60s",
     },
   });
+
+  return {
+    messageId: "messageId" in res ? res.messageId : null,
+  };
 }
 
 /**
- * Called by handleSheetGeneration once the primary native-language sheet (e.g. English ZERO)
- * finishes READY and now has a reusable PNG+MP4 mediaLock ($0 Replicate for remaining bands).
+ * Called by handleSheetGeneration once an English sheet finishes READY and now has
+ * reusable PNG+MP4 media. Enqueues each remaining levelBand as its OWN 1-sheet job.
  */
 export async function enqueueLevelBandSiblings(input: {
   orderIndex: number;
@@ -73,22 +85,30 @@ export async function enqueueLevelBandSiblings(input: {
   allLevelBands?: LevelBand[];
   lessonId?: string | null;
 }) {
-  const allBands = input.allLevelBands ?? (["ZERO", "BEGINNER", "INTERMEDIATE"] as LevelBand[]);
+  const allBands =
+    input.allLevelBands ??
+    (["ZERO", "BEGINNER", "INTERMEDIATE"] as LevelBand[]);
   const remainingBands = allBands.filter((b) => b !== input.completedLevelBand);
-  if (remainingBands.length === 0) return null;
+  if (remainingBands.length === 0) return [];
 
-  return enqueueVerbSeed({
-    mode: "levels",
-    orderIndex: input.orderIndex,
-    targets: input.targets,
-    targetLanguage: input.targetLanguage,
-    tense: input.tense,
-    summary: input.summary ?? undefined,
-    regularity: input.regularity ?? undefined,
-    verbCategory: input.verbCategory,
-    levelBands: remainingBands,
-    forceRegenerate: false,
-    forceRegenerateMedia: false,
-    lessonId: input.lessonId ?? null,
-  });
+  const results: Array<{ messageId: string | null }> = [];
+  for (const levelBand of remainingBands) {
+    results.push(
+      await enqueueSingleSheetSeed({
+        orderIndex: input.orderIndex,
+        targets: input.targets,
+        targetLanguage: input.targetLanguage,
+        primaryNativeLanguage: "English",
+        tense: input.tense,
+        summary: input.summary ?? undefined,
+        regularity: input.regularity ?? undefined,
+        verbCategory: input.verbCategory,
+        levelBand,
+        forceRegenerate: false,
+        forceRegenerateMedia: false,
+        lessonId: input.lessonId ?? null,
+      }),
+    );
+  }
+  return results;
 }
