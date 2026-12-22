@@ -23,8 +23,7 @@ export interface HeroMediaSlide {
 interface VerbHeroMediaProps {
   slides: HeroMediaSlide[];
   activeSlideIdx: number;
-  maskClassName?: string;
-  edgeFadeClassName?: string;
+  syncedRowId?: string | null;
   onSpeakText: (text: string) => void;
 }
 
@@ -84,6 +83,7 @@ function findMatchingRowIdx(
 export function VerbHeroMedia({
   slides,
   activeSlideIdx,
+  syncedRowId,
   onSpeakText,
 }: VerbHeroMediaProps) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -98,7 +98,15 @@ export function VerbHeroMedia({
       ? slides[modalStep.idx] || slides[0]
       : slides[activeSlideIdx] || slides[0];
 
-  const matchIdx = useMemo(
+  const defaultMatchIdx = useMemo(
+    () =>
+      previewSlide
+        ? findMatchingRowIdx(previewSlide.rows, previewSlide.exampleTarget)
+        : 0,
+    [previewSlide],
+  );
+
+  const modalMatchIdx = useMemo(
     () =>
       modalSlide
         ? findMatchingRowIdx(modalSlide.rows, modalSlide.exampleTarget)
@@ -106,7 +114,16 @@ export function VerbHeroMedia({
     [modalSlide],
   );
 
-  // Close modal on Escape
+  // Sync lower-third highlight directly to whichever row the learner tapped (falls back to scene match)
+  const previewRows = previewSlide?.rows.slice(0, 3) ?? [];
+  const activeOverlayIdx = useMemo(() => {
+    if (syncedRowId) {
+      const idx = previewRows.findIndex((r) => r.id === syncedRowId);
+      if (idx >= 0) return idx;
+    }
+    return defaultMatchIdx;
+  }, [syncedRowId, previewRows, defaultMatchIdx]);
+
   useEffect(() => {
     if (!modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -116,7 +133,6 @@ export function VerbHeroMedia({
     return () => window.removeEventListener("keydown", onKey);
   }, [modalOpen]);
 
-  // Keep preview video playing cleanly when tab switches
   useEffect(() => {
     const vid = previewVideoRef.current;
     if (!vid || !previewSlide?.videoUrl) return;
@@ -124,7 +140,6 @@ export function VerbHeroMedia({
     vid.play().catch(() => {});
   }, [previewSlide?.videoUrl]);
 
-  // Cinema modal storyboard runner: Title (1.5s) -> Slide 0 (4.5s) -> Slide 1 (4.5s) -> Done
   useEffect(() => {
     if (!modalOpen || !slides[0]) return;
 
@@ -165,7 +180,6 @@ export function VerbHeroMedia({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modalOpen, modalStep]);
 
-  // Restart modal video on slide change
   useEffect(() => {
     const vid = modalVideoRef.current;
     if (!modalOpen || !vid || !modalSlide?.videoUrl) return;
@@ -182,12 +196,9 @@ export function VerbHeroMedia({
 
   return (
     <>
-      {/* CLEAN, UNOBSTRUCTED PREVIEW CARD (NO BLUR MASK, NO DUPLICATE SUBTITLE TEXT) */}
-      <button
-        type="button"
-        onClick={openTheater}
-        aria-label={`Watch ${previewSlide.verbBase} video intro`}
-        className={`group/media relative block h-48 w-full overflow-hidden bg-slate-900 text-left focus:outline-none sm:h-full sm:min-h-[212px] ${
+      {/* LOCKED-HEIGHT LIVING VIDEO STAGE WITH CLEAN LOWER-THIRD SYNC */}
+      <div
+        className={`group/media relative h-48 w-full overflow-hidden bg-slate-900 sm:h-full ${
           previewSlide.isLoadingImage &&
           !previewSlide.imageUrl &&
           !previewSlide.videoUrl
@@ -205,37 +216,74 @@ export function VerbHeroMedia({
             muted
             loop
             playsInline
-            className="h-full w-full object-cover object-center transition-transform duration-700 group-hover/media:scale-[1.03]"
+            onClick={openTheater}
+            className="h-full w-full cursor-pointer object-cover object-[50%_38%] transition-transform duration-700 group-hover/media:scale-[1.03]"
           />
         ) : previewSlide.imageUrl ? (
           <img
             key={previewSlide.imageUrl}
             src={previewSlide.imageUrl}
             alt={previewSlide.exampleTarget}
-            className="h-full w-full object-cover object-center transition-transform duration-700 group-hover/media:scale-[1.03]"
+            onClick={openTheater}
+            className="h-full w-full cursor-pointer object-cover object-[50%_38%] transition-transform duration-700 group-hover/media:scale-[1.03]"
           />
         ) : null}
 
-        {/* Minimal corner gradient solely for the Watch Intro pill */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/55 to-transparent" />
+        {/* Subtle top scrim for pill contrast */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-slate-950/45 to-transparent" />
 
-        {/* Subtle label pill top-left */}
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/50 px-2.5 py-1 text-[10px] font-black tracking-[0.14em] text-white uppercase backdrop-blur-md">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${previewSlide.accentClass}`}
-          />
-          <span>{previewSlide.label}</span>
-        </span>
+        {/* Clean lower-third cinema scrim (ONLY bottom 35% — never blurs the character's shoulder) */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/85 via-slate-950/45 to-transparent" />
 
-        {/* Clean Watch Intro CTA bottom-right */}
-        <span className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-black text-slate-900 shadow-md backdrop-blur-md transition group-hover/media:scale-105 group-hover/media:bg-white">
-          <Play className="h-3 w-3 fill-current" />
-          <span>Watch Intro</span>
-          <Maximize2 className="h-3 w-3 text-slate-400" />
-        </span>
-      </button>
+        {/* Top bar: subtle label left | YouTube-style Expand/Intro right */}
+        <div className="absolute inset-x-3 top-2.5 z-10 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/50 px-2.5 py-0.5 text-[10px] font-black tracking-[0.14em] text-white uppercase backdrop-blur-md">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${previewSlide.accentClass}`}
+            />
+            <span>{previewSlide.label}</span>
+          </span>
 
-      {/* FULL-SIZE 16:9 CINEMA MODAL */}
+          <button
+            type="button"
+            onClick={openTheater}
+            title="Watch full intro"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-black text-slate-900 shadow-xs backdrop-blur-md transition hover:scale-105 hover:bg-white"
+          >
+            <Play className="h-2.5 w-2.5 fill-current" />
+            <span>Intro</span>
+            <Maximize2 className="h-2.5 w-2.5 text-slate-500" />
+          </button>
+        </div>
+
+        {/* Lower-third synced conjugation spotlight (zero duplicate English truncation) */}
+        {previewRows.length > 0 && (
+          <div className="absolute inset-x-3 bottom-2.5 z-10 flex items-end justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {previewRows.map((row, idx) => {
+                const isActive = idx === activeOverlayIdx;
+                const label = joinPhrase(row.subject, row.conjugation);
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => onSpeakText(label)}
+                    className={`rounded-xl px-2.5 py-1 font-serif italic transition-all duration-300 ${
+                      isActive
+                        ? "scale-105 bg-white text-base font-black text-slate-950 shadow-md ring-2 ring-white/40"
+                        : "bg-slate-950/45 text-xs font-bold text-white/75 backdrop-blur-sm hover:bg-slate-950/65 hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* OPTIONAL FULL-SIZE 16:9 CINEMA MODAL */}
       {modalOpen && (
         <div
           role="dialog"
@@ -350,7 +398,6 @@ export function VerbHeroMedia({
                 />
               ) : null}
 
-              {/* Progress hairline */}
               {modalStep.kind !== "done" && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15">
                   <div
@@ -370,13 +417,13 @@ export function VerbHeroMedia({
               )}
             </div>
 
-            {/* Dedicated Subtitle + Conjugation Dock BELOW the video (never blocks artwork) */}
+            {/* Dedicated Subtitle + Conjugation Dock BELOW the 16:9 video */}
             <div className="flex flex-col gap-3 bg-slate-950 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 space-y-1.5">
                 {modalSlide.rows.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     {modalSlide.rows.slice(0, 3).map((row, idx) => {
-                      const isMatch = idx === matchIdx;
+                      const isMatch = idx === modalMatchIdx;
                       const spotlighted =
                         modalStep.kind === "done"
                           ? isMatch
@@ -386,7 +433,7 @@ export function VerbHeroMedia({
                           key={row.id}
                           className={`rounded-lg px-2.5 py-0.5 font-serif text-sm italic transition-all duration-300 ${
                             spotlighted
-                              ? "bg-white font-black text-slate-950 scale-105"
+                              ? "scale-105 bg-white font-black text-slate-950"
                               : "bg-white/10 font-semibold text-white/60"
                           }`}
                         >
