@@ -1,6 +1,11 @@
 // lib/foundation/ensure-milestone-sheet.ts
 
-import { SheetType, SystemTaskType, VerbCategory } from "@prisma/client";
+import {
+  LevelBand,
+  SheetType,
+  SystemTaskType,
+  VerbCategory,
+} from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { lambda, createCommand } from "@/lib/aws/lambda";
 import {
@@ -33,6 +38,7 @@ export function extractTargetBlueprint(content: any) {
       verb: intro.verb,
       exampleTarget: intro.exampleTarget,
       imageKey: intro.imageKey ?? null,
+      videoKey: intro.videoKey ?? null,
       imagePrompt: intro.imagePrompt ?? null,
       conceptSlug: intro.conceptSlug ?? null,
       sceneSlug: intro.sceneSlug ?? null,
@@ -69,6 +75,7 @@ async function dispatchSheetLambda({
   category,
   regularity,
   summary,
+  levelBand = null,
   targetBlueprint,
 }: {
   nativeLanguage: string;
@@ -79,16 +86,20 @@ async function dispatchSheetLambda({
   category: VerbCategory;
   regularity: string;
   summary: string;
+  levelBand?: LevelBand | null;
   targetBlueprint: any | null;
 }) {
   const targets = [verb];
-  const sheetKey = `${SheetType.VERBS}:${slugify(nativeLanguage)}->${slugify(targetLanguage)}:${slugify(tense)}:${slugify(verb)}`;
-  const title = `${targetLanguage} (${tense}): ${verb}`;
+  const levelSegment = levelBand ? `:${levelBand.toLowerCase()}` : "";
+  const sheetKey = `${SheetType.VERBS}:${slugify(nativeLanguage)}->${slugify(targetLanguage)}:${slugify(tense)}${levelSegment}:${slugify(verb)}`;
+  const levelTag = levelBand ? ` · ${levelBand}` : "";
+  const title = `${targetLanguage} (${tense}${levelTag}): ${verb}`;
 
   const sheet = await prisma.spoonSheet.upsert({
     where: { key: sheetKey },
     update: {
       status: "PENDING",
+      levelBand: levelBand ?? null,
       orderIndex: milestoneIndex,
       title,
       summary,
@@ -115,6 +126,7 @@ async function dispatchSheetLambda({
       title,
       summary,
       type: SheetType.VERBS,
+      levelBand: levelBand ?? null,
       orderIndex: milestoneIndex,
       nativeLanguage,
       targetLanguage,
@@ -148,6 +160,7 @@ async function dispatchSheetLambda({
     sheetId: sheet.id,
     key: sheetKey,
     sheetType: SheetType.VERBS,
+    levelBand,
     targets,
     targetLanguage,
     nativeLanguage,
@@ -157,6 +170,7 @@ async function dispatchSheetLambda({
       category,
       regularity,
       milestoneIndex,
+      ...(levelBand ? { levelBand } : {}),
     },
     forceRegenerate: true,
     forceRegenerateMedia: false,
@@ -202,10 +216,12 @@ export async function ensureMilestoneVerbSheet({
   milestoneIndex,
   nativeLanguage: rawNative,
   targetLanguage: rawTarget,
+  levelBand = null,
 }: {
   milestoneIndex: number;
   nativeLanguage: string;
   targetLanguage: string;
+  levelBand?: LevelBand | null;
 }) {
   if (milestoneIndex < 1) return { status: "SKIPPED" as const };
 
@@ -216,13 +232,14 @@ export async function ensureMilestoneVerbSheet({
     return { status: "SKIPPED" as const };
   }
 
-  // 1. Check if this exact (native, target, orderIndex) sheet is already READY or actively PENDING
+  // 1. Check if this exact (native, target, orderIndex, levelBand) sheet is already READY or actively PENDING
   const existing = await prisma.spoonSheet.findFirst({
     where: {
       type: SheetType.VERBS,
       nativeLanguage: { equals: nativeLanguage, mode: "insensitive" },
       targetLanguage: { equals: targetLanguage, mode: "insensitive" },
       orderIndex: milestoneIndex,
+      ...(levelBand !== undefined ? { levelBand } : {}),
     },
     select: { id: true, status: true, updatedAt: true },
   });
@@ -237,13 +254,14 @@ export async function ensureMilestoneVerbSheet({
     return { status: "PENDING" as const, sheetId: existing.id };
   }
 
-  // 2. Check if a sibling native-language sheet ALREADY finished for (targetLanguage, orderIndex)
+  // 2. Check if a sibling native-language sheet ALREADY finished for (targetLanguage, orderIndex, levelBand)
   const siblingReady = await prisma.spoonSheet.findFirst({
     where: {
       type: SheetType.VERBS,
       status: "READY",
       targetLanguage: { equals: targetLanguage, mode: "insensitive" },
       orderIndex: milestoneIndex,
+      ...(levelBand !== undefined ? { levelBand } : {}),
     },
     include: { verbMeta: true },
   });
@@ -260,6 +278,7 @@ export async function ensureMilestoneVerbSheet({
         category: siblingReady.verbMeta?.category || VerbCategory.ACTION,
         regularity: siblingReady.verbMeta?.regularity || "IRREGULAR",
         summary: siblingReady.summary || "",
+        levelBand: siblingReady.levelBand ?? levelBand,
         targetBlueprint: extractTargetBlueprint(siblingReady.content),
       });
     }
@@ -290,6 +309,7 @@ export async function ensureMilestoneVerbSheet({
     category: spec.category,
     regularity: spec.regularity,
     summary: spec.summary,
+    levelBand,
     targetBlueprint: null,
   });
 }
@@ -344,6 +364,7 @@ export async function triggerSiblingNativeLanguageSheets(
         nativeLanguage: { equals: siblingNative, mode: "insensitive" },
         targetLanguage: { equals: targetLang, mode: "insensitive" },
         orderIndex: primary.orderIndex,
+        levelBand: primary.levelBand ?? null,
       },
       select: { id: true, status: true, updatedAt: true },
     });
@@ -357,7 +378,7 @@ export async function triggerSiblingNativeLanguageSheets(
     }
 
     console.log(
-      `🌍 [WEBHOOK FAN-OUT] Auto-building sibling sheet ${siblingNative}->${targetLang} for M${primary.orderIndex} (${verb}) using locked blueprint!`,
+      `🌍 [WEBHOOK FAN-OUT] Auto-building sibling sheet ${siblingNative}->${targetLang} for M${primary.orderIndex} (${verb}, level=${primary.levelBand ?? "LEGACY"}) using locked blueprint!`,
     );
 
     await dispatchSheetLambda({
@@ -369,6 +390,7 @@ export async function triggerSiblingNativeLanguageSheets(
       category: primary.verbMeta?.category || VerbCategory.ACTION,
       regularity: primary.verbMeta?.regularity || "IRREGULAR",
       summary: primary.summary || "",
+      levelBand: primary.levelBand ?? null,
       targetBlueprint,
     });
   }
