@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Ear,
-  Lightbulb,
   Lock,
   Mic,
   PencilLine,
@@ -31,12 +30,11 @@ const THEMES = [
     text: "text-blue-600",
     soft: "bg-blue-50 text-blue-600 hover:bg-blue-100",
     pill: "bg-sky-100 text-blue-700",
-    tipBox: "border-sky-200/80 bg-sky-50/75 text-sky-950",
-    tipIcon: "text-blue-600",
+    tipRule: "border-blue-400",
     accentBar: "bg-sky-400",
     accentText: "text-sky-200",
     heroCard: "border-sky-200 border-b-sky-300 bg-white",
-    heroLeftBg: "bg-gradient-to-br from-sky-50/60 via-white to-white",
+    heroLeftBg: "bg-gradient-to-br from-sky-50/45 via-white to-white",
     panel: "border-sky-200",
     head: "bg-sky-50/75",
     highlight: "bg-sky-50",
@@ -46,12 +44,11 @@ const THEMES = [
     text: "text-purple-600",
     soft: "bg-purple-50 text-purple-600 hover:bg-purple-100",
     pill: "bg-purple-100 text-purple-700",
-    tipBox: "border-purple-200/80 bg-purple-50/75 text-purple-950",
-    tipIcon: "text-purple-600",
+    tipRule: "border-purple-400",
     accentBar: "bg-purple-400",
     accentText: "text-purple-200",
     heroCard: "border-purple-200 border-b-purple-300 bg-white",
-    heroLeftBg: "bg-gradient-to-br from-purple-50/60 via-white to-white",
+    heroLeftBg: "bg-gradient-to-br from-purple-50/45 via-white to-white",
     panel: "border-purple-200",
     head: "bg-purple-50/75",
     highlight: "bg-purple-50",
@@ -122,7 +119,7 @@ function TipCarousel({
               <div
                 key={i}
                 aria-hidden={!active}
-                className={`col-start-1 row-start-1 flex min-h-[42px] flex-col justify-center gap-0.5 text-center transition duration-300 ${
+                className={`col-start-1 row-start-1 flex min-h-[40px] flex-col justify-center gap-0.5 text-center transition duration-300 ${
                   active ? "opacity-100" : "invisible translate-x-3 opacity-0"
                 }`}
               >
@@ -239,7 +236,6 @@ export function VerbPage1Tables() {
       ? Math.min(1, Math.max(0, tables.length - 1))
       : viewIdx;
 
-  // Reset tapped highlight when switching Singular <-> Plural tab
   useEffect(() => {
     setLastTappedRowId(null);
   }, [effectiveViewIdx]);
@@ -431,7 +427,7 @@ export function VerbPage1Tables() {
       : t.verb;
 
   return (
-    <div className="flex flex-col gap-3 p-3.5 sm:gap-3.5 sm:p-4 md:h-full">
+    <div className="flex flex-col justify-between gap-3 p-3.5 sm:gap-3.5 sm:p-5 md:h-full">
       {/* SINGULAR / PLURAL SWITCH (Complete Sheet only) */}
       {!isPartialTouch && tables.length > 1 && (
         <div
@@ -492,31 +488,32 @@ export function VerbPage1Tables() {
         key={table.id}
         y={10}
         delay={0.04}
-        className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-3.5"
+        className="flex min-h-0 flex-1 flex-col justify-between gap-3 sm:gap-3.5"
       >
-        {/* LOCKED-HEIGHT HERO: Tight Editorial Brief Left (~54%) | Live Synced Video Stage Right (~46%) */}
+        {/* EDITORIAL HERO (ZERO BOX-IN-A-BOX LEFT | LOCKED 268PX VIDEO WITH LIVE OVERLAY RIGHT) */}
         <div
-          className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:h-[224px] sm:grid-cols-12 ${theme.heroCard}`}
+          className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:h-[268px] sm:grid-cols-12 ${theme.heroCard}`}
         >
+          {/* LEFT: Pure typography, 2px left accent bar on tip, hairline above audio example */}
           <div
-            className={`flex min-h-0 flex-col justify-between gap-2 p-3.5 sm:p-4 ${
-              hasMedia ? "sm:col-span-7" : "sm:col-span-12"
+            className={`flex min-h-0 flex-col justify-between p-4 sm:p-5 ${
+              hasMedia ? "sm:col-span-6" : "sm:col-span-12"
             } ${theme.heroLeftBg}`}
           >
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h2
-                  className={`font-serif text-2xl font-black italic tracking-tight sm:text-3xl ${theme.text}`}
+                  className={`font-serif text-3xl font-black italic tracking-tight sm:text-[34px] sm:leading-none ${theme.text}`}
                 >
                   {verb}
                 </h2>
                 {meaning && (
-                  <span className="text-xs font-semibold italic text-slate-400 sm:text-sm">
+                  <span className="text-sm font-semibold italic text-slate-400">
                     {meaning}
                   </span>
                 )}
                 <span
-                  className={`self-center rounded-full px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${theme.pill}`}
+                  className={`self-center rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider uppercase ${theme.pill}`}
                 >
                   {isTouch1Only
                     ? "Singulars"
@@ -526,48 +523,50 @@ export function VerbPage1Tables() {
                 </span>
               </div>
 
-              <p className="line-clamp-2 text-xs font-semibold leading-snug text-slate-700 sm:text-[13px]">
+              <p className="text-xs font-semibold leading-relaxed text-slate-700 sm:text-[13px]">
                 {intro?.whenToUse ||
                   `Use ${verb}${meaning ? ` (${meaning})` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`}
               </p>
 
               {intro?.proTip && (
-                <div
-                  className={`flex items-start gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold leading-snug ${theme.tipBox}`}
+                <p
+                  className={`border-l-2 pl-3 text-[11px] font-medium leading-relaxed text-slate-500 sm:text-xs ${theme.tipRule}`}
                 >
-                  <Lightbulb
-                    className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${theme.tipIcon}`}
-                  />
-                  <span className="line-clamp-2">{intro.proTip}</span>
-                </div>
+                  <span className={`mr-1.5 font-black uppercase ${theme.text}`}>
+                    Tip
+                  </span>
+                  {intro.proTip}
+                </p>
               )}
             </div>
 
+            {/* Hairline divider + clean inline example audio (no inner box) */}
             <button
               type="button"
               onClick={() => speakText(example)}
-              className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-3 py-2 text-left shadow-2xs transition hover:border-slate-300 hover:shadow-xs"
+              className="group/ex mt-3 flex w-full items-center gap-3 border-t border-slate-200/80 pt-3 text-left transition"
               title="Hear example"
               aria-label="Hear example"
             >
               <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition ${theme.soft}`}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition group-hover/ex:scale-105 ${theme.soft}`}
               >
                 <Volume2 className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="truncate font-serif text-sm font-bold leading-snug text-slate-900">
+                <p className="truncate font-serif text-sm font-bold leading-snug text-slate-900 group-hover/ex:text-slate-950 sm:text-[15px]">
                   “{example}”
                 </p>
-                <p className="truncate text-[11px] font-medium text-slate-500">
+                <p className="truncate text-xs font-medium text-slate-500">
                   {exampleNative}
                 </p>
               </div>
             </button>
           </div>
 
+          {/* RIGHT: Properly constrained relative cell so <video> never clips */}
           {hasMedia && (
-            <div className="h-48 border-t border-slate-200/80 sm:col-span-5 sm:h-full sm:border-t-0 sm:border-l">
+            <div className="relative min-h-0 overflow-hidden border-t border-slate-200/80 sm:col-span-6 sm:border-t-0 sm:border-l">
               <VerbHeroMedia
                 slides={heroSlides}
                 activeSlideIdx={activeSlideIdx}
@@ -578,12 +577,12 @@ export function VerbPage1Tables() {
           )}
         </div>
 
-        {/* ALIGNED CONJUGATION TABLE */}
+        {/* ALIGNED CONJUGATION TABLE (CRISP FIXED-RHYTHM ROWS, NO STRETCHING) */}
         <div
-          className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl ${theme.panel}`}
+          className={`flex shrink-0 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl ${theme.panel}`}
         >
           <div
-            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 ${theme.head}`}
+            className={`flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 ${theme.head}`}
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px]">
@@ -625,7 +624,7 @@ export function VerbPage1Tables() {
             </button>
           </div>
 
-          <div className="flex flex-1 flex-col divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100">
             {rows.map((row) => {
               const score = rowScores[row.id];
               const phrase = joinPhrase(row.subject, row.conjugation);
@@ -651,7 +650,7 @@ export function VerbPage1Tables() {
                       void playRowAudio(row, phrase);
                     }
                   }}
-                  className={`grid min-h-[52px] flex-1 cursor-pointer grid-cols-[1fr_auto] items-center gap-3 px-4 py-2 transition sm:grid-cols-[84px_112px_1fr_auto] sm:gap-4 sm:py-0 ${
+                  className={`grid cursor-pointer grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 transition sm:grid-cols-[84px_112px_1fr_auto] sm:gap-4 ${
                     isSelected
                       ? theme.highlight
                       : isHeard
@@ -698,7 +697,7 @@ export function VerbPage1Tables() {
                         markRowClicked(row.id);
                         void playRowAudio(row, phrase);
                       }}
-                      className={`relative flex h-8 w-8 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${
+                      className={`relative flex h-9 w-9 items-center justify-center rounded-full transition ${
                         isHeard
                           ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
                           : `${theme.soft} ring-2 ring-amber-300/70`
@@ -722,7 +721,7 @@ export function VerbPage1Tables() {
                         markRowClicked(row.id);
                         openTryModal(row, table.verb, table.tense || "Présent");
                       }}
-                      className={`inline-flex h-8 w-[68px] items-center justify-center gap-1 rounded-full border text-xs font-black transition sm:h-9 sm:w-[72px] ${
+                      className={`inline-flex h-9 w-[72px] items-center justify-center gap-1 rounded-full border text-xs font-black transition ${
                         passed
                           ? "border-emerald-300 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
@@ -780,7 +779,7 @@ export function VerbPage1Tables() {
               setViewIdx(effectiveViewIdx + 1);
             }
           }}
-          className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-6 py-2 text-xs font-black whitespace-nowrap shadow-sm transition sm:w-auto ${
+          className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-6 py-2.5 text-xs font-black whitespace-nowrap shadow-sm transition sm:w-auto ${
             allRowsClicked
               ? `bg-gradient-to-b text-white hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${theme.cta}`
               : "cursor-not-allowed border-slate-300 bg-slate-200 text-slate-400 shadow-none"
