@@ -240,6 +240,12 @@ enum VerbCategory {
   SENSES // voir, regarder, écouter, entendre
 }
 
+enum LevelBand {
+  ZERO
+  BEGINNER
+  INTERMEDIATE
+}
+
 model SpoonSheet {
   id             String      @id @default(cuid())
   key            String?     @unique
@@ -256,6 +262,7 @@ model SpoonSheet {
   pageKeys       String[]
   status         SheetStatus @default(PENDING)
   content        Json
+  levelBand      LevelBand?
 
   userId         String?
   milestoneIndex Int?

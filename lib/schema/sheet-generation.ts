@@ -10,6 +10,9 @@ export const SheetTypeEnumSchema = z.enum([
   "MILESTONE",
 ]);
 
+export const LevelBandEnumSchema = z.enum(["ZERO", "BEGINNER", "INTERMEDIATE"]);
+export type LevelBandSchemaType = z.infer<typeof LevelBandEnumSchema>;
+
 export const VerbIntroItemSchema = z.object({
   verb: z.string(),
   meaning: z.string(),
@@ -18,6 +21,11 @@ export const VerbIntroItemSchema = z.object({
   exampleNative: z.string(),
   proTip: z.string(),
   imageKey: z.string().nullish(),
+  videoKey: z.string().nullish(),
+  conceptSlug: z.string().nullish(),
+  sceneSlug: z.string().nullish(),
+  existingImageKey: z.string().nullish(),
+  imagePrompt: z.string().nullish(),
   isIrregular: z.boolean().nullish(),
   patternBadge: z.string().nullish(),
   endingFormula: z.string().nullish(),
@@ -80,16 +88,21 @@ export type SheetQuestionV2 = z.infer<typeof SheetQuestionV2Schema>;
 export const SpoonSheetContentV2Schema = z.object({
   schemaVersion: z.string().default("v2_json"),
   title: z.string(),
+  summary: z.string().nullish(),
   sheetType: SheetTypeEnumSchema.default("VERBS"),
+  category: z.string().nullish(),
   nativeLanguage: z.string(),
   targetLanguage: z.string(),
   targets: z.array(z.string()),
   meta: z.record(z.string(), z.unknown()).default({}),
   focusSummary: z.string().nullish(),
   verbIntros: z.array(VerbIntroItemSchema).default([]),
+  verbImages: z.record(z.string(), z.string()).optional(),
+  verbVideos: z.record(z.string(), z.string()).optional(),
   tables: z.array(VerbTableSchema).default([]),
   phraseCards: z.array(MilestonePhraseCardSchema).default([]),
   questions: z.array(SheetQuestionV2Schema).default([]),
+  levelBand: LevelBandEnumSchema.nullish(),
   agentContext: z
     .object({
       openingGreeting: z.string(),
@@ -111,7 +124,9 @@ export const SheetGenerationWebhookPayloadSchema = z.object({
   targetLanguage: z.string().nullish(),
   targets: z.array(z.string()).nullish(),
   pageKeys: z.array(z.string()).default([]),
+  coverImageKeys: z.array(z.string()).optional().default([]),
   content: z.record(z.string(), z.unknown()).default({}),
+  levelBand: LevelBandEnumSchema.nullish(),
   error: z.string().nullish(),
 });
 

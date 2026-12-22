@@ -1,7 +1,7 @@
 // components/sheets/verbs/verb-page1-tables.tsx
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,6 +18,7 @@ import { useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
 import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
+import { VerbHeroMedia, type HeroMediaSlide } from "./verb-hero-media";
 
 // "avoir (Singulier)" -> "avoir" + "Singulier"
 const baseName = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "");
@@ -26,7 +27,6 @@ const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
 const joinPhrase = (subject = "", conjugation = "") =>
   `${subject}${/['’]$/.test(subject) ? "" : " "}${conjugation}`.trim();
 
-// Tight, early fade so the illustration pops clearly instead of washing out
 const HERO_ART_MASK =
   "sm:[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.8)_16%,black_32%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.8)_16%,black_32%)]";
 
@@ -35,6 +35,8 @@ const THEMES = [
     text: "text-blue-600",
     soft: "bg-blue-50 text-blue-600 hover:bg-blue-100",
     pill: "bg-sky-100 text-blue-700",
+    accentBar: "bg-sky-400",
+    accentText: "text-sky-200",
     heroCard:
       "border-sky-200/90 border-b-sky-300 bg-gradient-to-br from-sky-50/90 via-white to-blue-50/40",
     heroEdgeFade: "from-sky-50/90 via-sky-50/20 to-transparent",
@@ -47,6 +49,8 @@ const THEMES = [
     text: "text-purple-600",
     soft: "bg-purple-50 text-purple-600 hover:bg-purple-100",
     pill: "bg-purple-100 text-purple-700",
+    accentBar: "bg-purple-400",
+    accentText: "text-purple-200",
     heroCard:
       "border-purple-200/90 border-b-purple-300 bg-gradient-to-br from-purple-50/90 via-white to-violet-50/40",
     heroEdgeFade: "from-purple-50/90 via-purple-50/20 to-transparent",
@@ -57,7 +61,6 @@ const THEMES = [
   },
 ] as const;
 
-// Colour the bits to remember: 'quoted words', -endings and (examples)
 const KEY_BITS =
   /((?<!\p{L})'(?=\S).+?(?<=\S)'(?!\p{L})|(?<!\p{L})-\p{L}+|\([^)]*\))/gu;
 
@@ -211,7 +214,6 @@ export function VerbPage1Tables() {
   const isPartialTouch = isTouch1Only || isTouch2Only;
   const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
 
-  // Track which verb rows the learner has clicked/listened to before unlocking Next & next tab
   const [clickedRowIds, setClickedRowIds] = useState<Record<string, boolean>>(
     {},
   );
@@ -231,14 +233,12 @@ export function VerbPage1Tables() {
     );
   };
 
-  // Strictly lock to pathed table on Part 1 (Singulars) or Part 2 (Plurals)
   const effectiveViewIdx = isTouch1Only
     ? 0
     : isTouch2Only
       ? Math.min(1, Math.max(0, tables.length - 1))
       : viewIdx;
 
-  // Follow highlighted row only when full sheet is unlocked
   const [seenHighlight, setSeenHighlight] = useState<typeof highlightedRowId>();
   if (!isPartialTouch && highlightedRowId !== seenHighlight) {
     setSeenHighlight(highlightedRowId);
@@ -248,20 +248,26 @@ export function VerbPage1Tables() {
     if (i >= 0) setViewIdx(i);
   }
 
-  // Sign picture keys: intro.imageKey, else content.verbImages
+  // Collect BOTH imageKeys and videoKeys so S3 presigns all of them in 1 batch
   const verbImages = ((sheet.content as any)?.verbImages ?? {}) as Record<
     string,
     string
   >;
-  const imageKeys = [
+  const verbVideos = ((sheet.content as any)?.verbVideos ?? {}) as Record<
+    string,
+    string
+  >;
+  const mediaKeys = [
     ...verbIntros.map((i) => (i as any).imageKey),
+    ...verbIntros.map((i) => (i as any).videoKey),
     ...Object.values(verbImages),
+    ...Object.values(verbVideos),
   ].filter((k): k is string => typeof k === "string" && k !== "");
-  const imageKeyList = Array.from(new Set(imageKeys)).join("\n");
+  const mediaKeyList = Array.from(new Set(mediaKeys)).join("\n");
 
   const [signed, setSigned] = useState<Record<string, string> | null>(null);
   useEffect(() => {
-    const keys = imageKeyList
+    const keys = mediaKeyList
       .split("\n")
       .filter((k) => k && !/^https?:/.test(k));
     if (keys.length === 0) return;
@@ -271,16 +277,101 @@ export function VerbPage1Tables() {
         if (!cancelled) setSigned(res || {});
       })
       .catch((err) => {
-        console.error("Could not sign verb images", err);
+        console.error("Could not sign verb media", err);
         if (!cancelled) setSigned({});
       });
     return () => {
       cancelled = true;
     };
-  }, [imageKeyList]);
+  }, [mediaKeyList]);
+
+  const resolveUrl = (key?: string): string | undefined =>
+    !key ? undefined : /^https?:/.test(key) ? key : signed?.[key];
+
+  // Build hero media slides for all visible tables (1 slide on Touch 1/2, 2 slides on full sheet)
+  const visibleTables = useMemo(() => {
+    if (isTouch1Only) return [tables[0]].filter(Boolean);
+    if (isTouch2Only)
+      return [tables[Math.min(1, Math.max(0, tables.length - 1))]].filter(
+        Boolean,
+      );
+    return tables;
+  }, [isTouch1Only, isTouch2Only, tables]);
+
+  const heroSlides: HeroMediaSlide[] = useMemo(() => {
+    return visibleTables.map((tbl, localIdx) => {
+      const globalIdx = tables.findIndex((t) => t.id === tbl.id);
+      const tIdx = globalIdx >= 0 ? globalIdx : localIdx;
+      const th = THEMES[tIdx % THEMES.length];
+      const vBase = baseName(tbl.verb);
+      const exactIdx = verbIntros.findIndex(
+        (i) => i.verb.toLowerCase() === tbl.verb.toLowerCase(),
+      );
+      const introIdx =
+        exactIdx >= 0 ? exactIdx : verbIntros[tIdx] ? tIdx : 0;
+      const intro = verbIntros[introIdx];
+
+      const imgKey: string | undefined =
+        (intro as any)?.imageKey ||
+        verbImages[tbl.verb] ||
+        verbImages[intro?.verb ?? ""] ||
+        Object.values(verbImages)[tIdx];
+
+      const vidKey: string | undefined =
+        (intro as any)?.videoKey ||
+        verbVideos[tbl.verb] ||
+        verbVideos[intro?.verb ?? ""] ||
+        Object.values(verbVideos)[tIdx];
+
+      const exTarget =
+        intro?.exampleTarget ||
+        (tbl as any).exampleSentence ||
+        joinPhrase(tbl.rows?.[0]?.subject, tbl.rows?.[0]?.conjugation);
+      const exNative =
+        intro?.exampleNative ||
+        (tbl as any).exampleTranslation ||
+        tbl.rows?.[0]?.translation ||
+        "";
+
+      const grp = groupName(tbl.verb);
+      const label = grp || (tIdx === 0 ? "Singulier" : "Pluriel");
+
+      return {
+        id: tbl.id,
+        label,
+        tense: tbl.tense || "Présent",
+        verbBase: vBase,
+        meaning: baseName(tbl.meaning || intro?.meaning || ""),
+        exampleTarget: exTarget,
+        exampleNative: exNative,
+        imageUrl: resolveUrl(imgKey),
+        videoUrl: resolveUrl(vidKey),
+        isLoadingImage: Boolean(imgKey && signed === null),
+        rows: (tbl.rows || []).map((r) => ({
+          id: r.id,
+          subject: r.subject,
+          conjugation: r.conjugation,
+        })),
+        accentClass: th.accentBar,
+        accentTextClass: th.accentText,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleTables, tables, verbIntros, verbImages, verbVideos, signed]);
 
   const table = tables[effectiveViewIdx] || tables[0];
   if (!table) return null;
+
+  const activeSlideIdx = Math.max(
+    0,
+    heroSlides.findIndex((s) => s.id === table.id),
+  );
+  const activeSlide = heroSlides[activeSlideIdx];
+  const hasMedia = Boolean(
+    activeSlide?.imageUrl ||
+      activeSlide?.videoUrl ||
+      activeSlide?.isLoadingImage,
+  );
 
   const theme = THEMES[effectiveViewIdx % THEMES.length];
   const verb = baseName(table.verb);
@@ -300,17 +391,6 @@ export function VerbPage1Tables() {
         : 0;
   const intro = verbIntros[introIdx];
 
-  const imageKey: string | undefined =
-    (intro as any)?.imageKey ||
-    verbImages[table.verb] ||
-    verbImages[intro?.verb ?? ""] ||
-    Object.values(verbImages)[effectiveViewIdx];
-  const imageUrl = !imageKey
-    ? undefined
-    : /^https?:/.test(imageKey)
-      ? imageKey
-      : signed?.[imageKey];
-  const hasImage = Boolean(imageUrl || (imageKey && signed === null));
   const pattern = resolveEndingPattern(table, intro, targetLangCode);
   const rules = pattern?.rules.slice(0, 3) ?? [];
   const tips: Tip[] = [
@@ -330,15 +410,8 @@ export function VerbPage1Tables() {
       : []),
   ];
 
-  const example =
-    intro?.exampleTarget ||
-    (table as any).exampleSentence ||
-    joinPhrase(table.rows?.[0]?.subject, table.rows?.[0]?.conjugation);
-  const exampleNative =
-    intro?.exampleNative ||
-    (table as any).exampleTranslation ||
-    table.rows?.[0]?.translation ||
-    "";
+  const example = activeSlide?.exampleTarget || "";
+  const exampleNative = activeSlide?.exampleNative || "";
 
   const rows = table.rows || [];
   const heardRowCount = rows.filter((r) =>
@@ -355,7 +428,7 @@ export function VerbPage1Tables() {
 
   return (
     <div className="flex flex-col gap-4 p-3.5 sm:gap-5 sm:p-6 md:h-full">
-      {/* SINGULAR / PLURAL SWITCH (Locked until previous tab's words are clicked) */}
+      {/* SINGULAR / PLURAL SWITCH */}
       {!isPartialTouch && tables.length > 1 && (
         <div
           role="tablist"
@@ -417,34 +490,23 @@ export function VerbPage1Tables() {
         delay={0.05}
         className="flex flex-1 flex-col gap-5 sm:gap-6"
       >
-        {/* INTEGRATED ILLUSTRATED HERO BANNER */}
+        {/* INTEGRATED ANIMATED HERO BANNER (Contained inside its normal space) */}
         <div
           className={`group relative shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs ${theme.heroCard}`}
         >
-          {hasImage && (
-            <div
-              className={`relative h-44 w-full overflow-hidden bg-slate-100 sm:pointer-events-none sm:absolute sm:inset-y-0 sm:right-0 sm:h-auto sm:w-[46%] ${HERO_ART_MASK} ${
-                imageUrl ? "" : "animate-pulse"
-              }`}
-            >
-              {imageUrl && (
-                <img
-                  src={imageUrl}
-                  alt={example}
-                  className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
-                />
-              )}
-              {/* Short clean bottom fade on mobile, narrow left-edge feather on desktop */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white/95 via-white/30 to-transparent sm:hidden" />
-              <div
-                className={`pointer-events-none hidden sm:absolute sm:inset-y-0 sm:left-0 sm:block sm:w-16 sm:bg-gradient-to-r ${theme.heroEdgeFade}`}
-              />
-            </div>
+          {hasMedia && (
+            <VerbHeroMedia
+              slides={heroSlides}
+              activeSlideIdx={activeSlideIdx}
+              maskClassName={HERO_ART_MASK}
+              edgeFadeClassName={theme.heroEdgeFade}
+              onSpeakText={speakText}
+            />
           )}
 
           <div
-            className={`relative z-10 flex flex-col justify-between gap-3 p-4 sm:min-h-[200px] sm:p-5 ${
-              hasImage ? "sm:max-w-[58%]" : ""
+            className={`relative z-10 flex flex-col justify-between gap-3 p-4 sm:min-h-[208px] sm:p-5 ${
+              hasMedia ? "sm:max-w-[58%]" : ""
             }`}
           >
             <div className="space-y-1.5">
@@ -509,7 +571,7 @@ export function VerbPage1Tables() {
           </div>
         </div>
 
-        {/* CONJUGATIONS (Clear instruction + every word required to continue) */}
+        {/* CONJUGATIONS */}
         <div
           className={`flex flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl md:max-h-[340px] ${theme.panel}`}
         >
@@ -591,7 +653,7 @@ export function VerbPage1Tables() {
                         : "hover:bg-slate-50/80"
                   }`}
                 >
-                  {/* MOBILE: natural inline "Nous avons" + full translation below */}
+                  {/* MOBILE */}
                   <div className="min-w-0 flex-1 sm:hidden">
                     <div className="flex flex-wrap items-baseline gap-x-1.5 leading-tight">
                       <span className="font-serif text-sm font-medium text-slate-500">
@@ -608,7 +670,7 @@ export function VerbPage1Tables() {
                     </p>
                   </div>
 
-                  {/* DESKTOP (sm+): aligned Subject | Conjugation | Translation */}
+                  {/* DESKTOP */}
                   <span className="hidden w-32 shrink-0 text-right font-serif text-2xl text-slate-500 sm:inline">
                     {row.subject}
                   </span>
@@ -671,11 +733,11 @@ export function VerbPage1Tables() {
           </div>
         </div>
 
-        {/* SPELLING + SOUND, one compact tile at a time */}
+        {/* SPELLING + SOUND */}
         <TipCarousel tips={tips} theme={theme} />
       </Reveal>
 
-      {/* FOOTER (Stacks cleanly on mobile with clear unlock callout) */}
+      {/* FOOTER */}
       <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <div className="flex items-center justify-between gap-2 sm:justify-start">
           {!isPartialTouch && effectiveViewIdx > 0 && (
