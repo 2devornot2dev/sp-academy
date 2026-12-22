@@ -1,8 +1,9 @@
 // components/sheets/verbs/verb-hero-media.tsx
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Maximize2, RotateCcw, Volume2, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Maximize2, Play, RotateCcw, Volume2, X } from "lucide-react";
 
 export interface HeroMediaSlide {
   id: string;
@@ -27,11 +28,12 @@ interface VerbHeroMediaProps {
   onSpeakText: (text: string) => void;
 }
 
-type BeatPhase = "all" | "focus" | "hold";
-type ModalStep =
-  | { kind: "title" }
-  | { kind: "slide"; idx: number }
-  | { kind: "done" };
+type StagePhase = "intro" | "playing" | "ended";
+type CaptionBeat = "all" | "focus" | "sentence";
+
+const FILM_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const INTRO_DURATION_MS = 2000;
+const IMAGE_PLAY_DURATION_MS = 5200;
 
 const joinPhrase = (subject = "", conjugation = "") => {
   const primary = subject.split("/")[0].trim();
@@ -80,29 +82,294 @@ function findMatchingRowIdx(
   return 0;
 }
 
+function beatFromProgress(progress: number): CaptionBeat {
+  if (progress < 0.28) return "all";
+  if (progress < 0.56) return "focus";
+  return "sentence";
+}
+
+interface IntroOverlayProps {
+  slide: HeroMediaSlide;
+  compact?: boolean;
+}
+
+function EditorialIntroOverlay({ slide, compact = false }: IntroOverlayProps) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, scale: 1.02 }}
+      transition={{ duration: 0.45, ease: FILM_EASE }}
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#09090b] px-6 text-center"
+    >
+      {/* Subtle blurred poster whisper behind the title card */}
+      {slide.imageUrl && (
+        <motion.img
+          src={slide.imageUrl}
+          alt=""
+          aria-hidden="true"
+          initial={{ scale: 1.08, opacity: 0 }}
+          animate={{ scale: 1.02, opacity: 0.22 }}
+          transition={{ duration: 1.6, ease: FILM_EASE }}
+          className="absolute inset-0 h-full w-full object-cover blur-2xl"
+        />
+      )}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(9,9,11,0.75)_72%,rgba(9,9,11,0.96)_100%)]" />
+
+      <div className="relative z-10 flex flex-col items-center">
+        {/* Eyebrow */}
+        <div className="overflow-hidden">
+          <motion.p
+            initial={{ y: "110%", opacity: 0 }}
+            animate={{ y: "0%", opacity: 1 }}
+            transition={{ duration: 0.6, delay: 0.08, ease: FILM_EASE }}
+            className={`${
+              compact ? "text-[9px] tracking-[0.26em]" : "text-[11px] tracking-[0.3em]"
+            } font-medium text-white/55 uppercase`}
+          >
+            {slide.tense}
+            <span className="mx-2 text-white/25">•</span>
+            {slide.label}
+          </motion.p>
+        </div>
+
+        {/* Masked verb headline */}
+        <div className="mt-2 overflow-hidden pb-1">
+          <motion.h3
+            initial={{ y: "105%", opacity: 0, filter: "blur(6px)" }}
+            animate={{ y: "0%", opacity: 1, filter: "blur(0px)" }}
+            transition={{ duration: 0.8, delay: 0.16, ease: FILM_EASE }}
+            className={`font-serif italic font-semibold tracking-[-0.02em] text-white ${
+              compact ? "text-4xl sm:text-5xl" : "text-5xl sm:text-7xl"
+            }`}
+          >
+            {slide.verbBase}
+          </motion.h3>
+        </div>
+
+        {/* Drawn hairline rule */}
+        <motion.div
+          initial={{ scaleX: 0, opacity: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          transition={{ duration: 0.7, delay: 0.34, ease: FILM_EASE }}
+          className={`my-2.5 h-px origin-center ${
+            compact ? "w-10" : "my-4 w-14"
+          } ${slide.accentClass}`}
+        />
+
+        {/* Meaning */}
+        {slide.meaning && (
+          <div className="overflow-hidden">
+            <motion.p
+              initial={{ y: "100%", opacity: 0 }}
+              animate={{ y: "0%", opacity: 1 }}
+              transition={{ duration: 0.65, delay: 0.42, ease: FILM_EASE }}
+              className={`font-serif italic text-white/70 ${
+                compact ? "text-xs sm:text-sm" : "text-base sm:text-lg"
+              }`}
+            >
+              {slide.meaning}
+            </motion.p>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+interface CaptionSequenceProps {
+  slide: HeroMediaSlide;
+  rows: HeroMediaSlide["rows"];
+  spotlightIdx: number;
+  beat: CaptionBeat;
+  compact?: boolean;
+}
+
+function EditorialCaptionSequence({
+  slide,
+  rows,
+  spotlightIdx,
+  beat,
+  compact = false,
+}: CaptionSequenceProps) {
+  const activeRow = rows[spotlightIdx] || rows[0];
+  const activePhrase = activeRow
+    ? joinPhrase(activeRow.subject, activeRow.conjugation)
+    : "";
+
+  return (
+    <div
+      className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end ${
+        compact ? "px-4 pb-3.5" : "px-7 pb-6"
+      }`}
+    >
+      <AnimatePresence mode="wait">
+        {beat === "all" && rows.length > 0 && (
+          <motion.div
+            key="beat-all"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.45, ease: FILM_EASE }}
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+          >
+            {rows.map((row, idx) => (
+              <React.Fragment key={row.id}>
+                <motion.span
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.45,
+                    delay: idx * 0.08,
+                    ease: FILM_EASE,
+                  }}
+                  className={`font-serif italic tracking-[-0.01em] text-white/85 ${
+                    compact ? "text-sm sm:text-[15px]" : "text-lg sm:text-xl"
+                  }`}
+                >
+                  {joinPhrase(row.subject, row.conjugation)}
+                </motion.span>
+                {idx < rows.length - 1 && (
+                  <span className="text-[10px] text-white/30">·</span>
+                )}
+              </React.Fragment>
+            ))}
+          </motion.div>
+        )}
+
+        {beat !== "all" && activeRow && (
+          <motion.div
+            key={`beat-spotlight-${activeRow.id}`}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.5, ease: FILM_EASE }}
+            className="flex flex-col items-start"
+          >
+            <div className="inline-flex flex-col items-start">
+              <span
+                className={`font-serif italic font-semibold tracking-[-0.02em] text-white transition-all duration-500 ${
+                  beat === "sentence"
+                    ? compact
+                      ? "text-sm text-white/80"
+                      : "text-base text-white/80"
+                    : compact
+                      ? "text-2xl sm:text-[26px]"
+                      : "text-3xl sm:text-4xl"
+                }`}
+              >
+                {activePhrase}
+              </span>
+              <motion.span
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.55, delay: 0.08, ease: FILM_EASE }}
+                className={`mt-1 h-[1.5px] w-full origin-left ${slide.accentClass}`}
+              />
+            </div>
+
+            <AnimatePresence>
+              {beat === "sentence" && slide.exampleTarget && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.5, ease: FILM_EASE }}
+                  className="mt-1.5 max-w-[92%] overflow-hidden"
+                >
+                  <p
+                    className={`font-serif font-medium leading-snug text-white ${
+                      compact
+                        ? "truncate text-[14px] sm:text-[15px]"
+                        : "text-xl sm:text-2xl"
+                    }`}
+                  >
+                    “{slide.exampleTarget}”
+                  </p>
+                  {!compact && slide.exampleNative && (
+                    <p className="mt-0.5 text-sm font-normal text-white/65">
+                      {slide.exampleNative}
+                    </p>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+interface PosterPlayButtonProps {
+  onClick: () => void;
+  label: string;
+  size?: "sm" | "lg";
+}
+
+function PosterPlayButton({
+  onClick,
+  label,
+  size = "sm",
+}: PosterPlayButtonProps) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.92 }}
+      transition={{ duration: 0.35, ease: FILM_EASE }}
+      whileHover={{ scale: 1.06 }}
+      whileTap={{ scale: 0.95 }}
+      className={`group/play relative z-20 flex items-center justify-center rounded-full bg-white/15 text-white shadow-2xl ring-1 ring-white/30 backdrop-blur-md transition-colors hover:bg-white/25 hover:ring-white/50 ${
+        size === "lg" ? "h-20 w-20" : "h-14 w-14"
+      }`}
+    >
+      <Play
+        className={`translate-x-[1.5px] fill-white text-white ${
+          size === "lg" ? "h-7 w-7" : "h-5 w-5"
+        }`}
+      />
+    </motion.button>
+  );
+}
+
 export function VerbHeroMedia({
   slides,
   activeSlideIdx,
   syncedRowId,
   onSpeakText,
 }: VerbHeroMediaProps) {
-  const [showInlineIntro, setShowInlineIntro] = useState(true);
-  const [introRunId, setIntroRunId] = useState(0);
-  const [beatPhase, setBeatPhase] = useState<BeatPhase>("all");
-  const [cycleTick, setCycleTick] = useState(0);
+  const previewSlide = slides[activeSlideIdx] || slides[0];
 
+  // Inline card state
+  const [phase, setPhase] = useState<StagePhase>("intro");
+  const [progress, setProgress] = useState(0);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [runNonce, setRunNonce] = useState(0);
+
+  // Theater modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalStep, setModalStep] = useState<ModalStep>({ kind: "title" });
-  const [modalBeat, setModalBeat] = useState<BeatPhase>("all");
+  const [modalSlideIdx, setModalSlideIdx] = useState(activeSlideIdx);
+  const [modalPhase, setModalPhase] = useState<StagePhase>("intro");
+  const [modalProgress, setModalProgress] = useState(0);
+  const [modalVideoFailed, setModalVideoFailed] = useState(false);
+  const [modalRunNonce, setModalRunNonce] = useState(0);
 
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const modalVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  const previewSlide = slides[activeSlideIdx] || slides[0];
-  const modalSlide =
-    modalStep.kind === "slide"
-      ? slides[modalStep.idx] || slides[0]
-      : slides[activeSlideIdx] || slides[0];
+  const modalSlide = slides[modalSlideIdx] || previewSlide;
+  const previewRows = useMemo(
+    () => previewSlide?.rows.slice(0, 3) ?? [],
+    [previewSlide],
+  );
+  const modalRows = useMemo(
+    () => modalSlide?.rows.slice(0, 3) ?? [],
+    [modalSlide],
+  );
 
   const defaultMatchIdx = useMemo(
     () =>
@@ -120,7 +387,6 @@ export function VerbHeroMedia({
     [modalSlide],
   );
 
-  const previewRows = previewSlide?.rows.slice(0, 3) ?? [];
   const activeSpotlightIdx = useMemo(() => {
     if (syncedRowId) {
       const idx = previewRows.findIndex((r) => r.id === syncedRowId);
@@ -129,42 +395,107 @@ export function VerbHeroMedia({
     return defaultMatchIdx;
   }, [syncedRowId, previewRows, defaultMatchIdx]);
 
-  // 1. Auto-play the 1.8s text intro right over the video on mount / slide switch / replay
+  const inlineBeat = beatFromProgress(progress);
+  const modalBeat = beatFromProgress(modalProgress);
+
+  const startInlinePlayback = useCallback(
+    (speak = false) => {
+      if (!previewSlide) return;
+      setVideoFailed(false);
+      setProgress(0);
+      setPhase("intro");
+      setRunNonce((n) => n + 1);
+      if (speak && previewSlide.verbBase) {
+        onSpeakText(previewSlide.verbBase);
+      }
+    },
+    [previewSlide, onSpeakText],
+  );
+
+  const startModalSlide = useCallback(
+    (idx: number, speak = true) => {
+      const target = slides[idx];
+      if (!target) return;
+      setModalSlideIdx(idx);
+      setModalVideoFailed(false);
+      setModalProgress(0);
+      setModalPhase("intro");
+      setModalRunNonce((n) => n + 1);
+      if (speak && target.verbBase) {
+        onSpeakText(target.verbBase);
+      }
+    },
+    [slides, onSpeakText],
+  );
+
+  // Reset inline sequence when active slide changes
   useEffect(() => {
     if (!previewSlide) return;
-    setShowInlineIntro(true);
-    const t = setTimeout(() => {
-      setShowInlineIntro(false);
-      setCycleTick((c) => c + 1);
-    }, 1800);
-    return () => clearTimeout(t);
-  }, [previewSlide?.id, introRunId]);
+    setVideoFailed(false);
+    setProgress(0);
+    setPhase("intro");
+    setRunNonce((n) => n + 1);
+  }, [previewSlide?.id]);
 
-  // 2. Choreographed moving lower-third loop: all -> focus -> hold -> repeat
+  // Pause inline stage whenever modal opens
   useEffect(() => {
-    if (!previewSlide || showInlineIntro) return;
-
-    setBeatPhase("all");
-    const t1 = setTimeout(() => setBeatPhase("focus"), 1400);
-    const t2 = setTimeout(() => setBeatPhase("hold"), 2700);
-    const t3 = setTimeout(() => setCycleTick((c) => c + 1), 5400);
-
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-    };
-  }, [previewSlide?.id, showInlineIntro, cycleTick, syncedRowId]);
-
-  // Restart preview video cleanly on slide change
-  useEffect(() => {
+    if (!modalOpen) return;
     const vid = previewVideoRef.current;
-    if (!vid || !previewSlide?.videoUrl) return;
-    vid.currentTime = 0;
-    vid.play().catch(() => {});
-  }, [previewSlide?.videoUrl]);
+    if (vid) vid.pause();
+    setPhase("ended");
+  }, [modalOpen]);
 
-  // Close modal on Escape
+  // Inline intro -> playing transition
+  useEffect(() => {
+    if (!previewSlide || modalOpen || phase !== "intro") return;
+    const timer = window.setTimeout(() => {
+      setProgress(0);
+      setPhase("playing");
+    }, INTRO_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [previewSlide?.id, modalOpen, phase, runNonce]);
+
+  // Inline playing controller (real video OR timed image fallback)
+  useEffect(() => {
+    if (!previewSlide || modalOpen || phase !== "playing") return;
+
+    const hasVideo = Boolean(previewSlide.videoUrl) && !videoFailed;
+    if (hasVideo) {
+      const vid = previewVideoRef.current;
+      if (vid) {
+        vid.currentTime = 0;
+        vid.play().catch(() => {
+          // Autoplay blocked -> stop gracefully on still poster + Play button
+          setPhase("ended");
+        });
+      }
+      return;
+    }
+
+    // Image-only fallback timeline
+    const start = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / IMAGE_PLAY_DURATION_MS);
+      setProgress(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setPhase("ended");
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [previewSlide?.id, previewSlide?.videoUrl, videoFailed, modalOpen, phase, runNonce]);
+
+  // Keep video parked cleanly on end
+  useEffect(() => {
+    if (phase === "ended" && previewVideoRef.current) {
+      previewVideoRef.current.pause();
+    }
+  }, [phase]);
+
+  // Escape key closes modal
   useEffect(() => {
     if (!modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -174,71 +505,82 @@ export function VerbHeroMedia({
     return () => window.removeEventListener("keydown", onKey);
   }, [modalOpen]);
 
-  // Cinema modal runner
+  // Modal intro -> playing transition
   useEffect(() => {
-    if (!modalOpen || !slides[0]) return;
-
-    if (modalStep.kind === "title") {
-      onSpeakText(slides[0].verbBase);
-      const t = setTimeout(() => {
-        setModalStep({ kind: "slide", idx: 0 });
-      }, 1500);
-      return () => clearTimeout(t);
-    }
-
-    if (modalStep.kind === "slide") {
-      const s = slides[modalStep.idx];
-      if (!s) {
-        setModalStep({ kind: "done" });
-        return;
+    if (!modalOpen || !modalSlide || modalPhase !== "intro") return;
+    const timer = window.setTimeout(() => {
+      setModalProgress(0);
+      setModalPhase("playing");
+      if (modalSlide.exampleTarget) {
+        onSpeakText(modalSlide.exampleTarget);
       }
-
-      setModalBeat("all");
-      if (s.exampleTarget) onSpeakText(s.exampleTarget);
-
-      const b1 = setTimeout(() => setModalBeat("focus"), 1100);
-      const b2 = setTimeout(() => setModalBeat("hold"), 2200);
-      const next = setTimeout(() => {
-        if (modalStep.idx + 1 < slides.length) {
-          setModalStep({ kind: "slide", idx: modalStep.idx + 1 });
-        } else {
-          setModalStep({ kind: "done" });
-        }
-      }, 4600);
-
-      return () => {
-        clearTimeout(b1);
-        clearTimeout(b2);
-        clearTimeout(next);
-      };
-    }
+    }, INTRO_DURATION_MS);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modalOpen, modalStep]);
+  }, [modalOpen, modalSlide?.id, modalPhase, modalRunNonce]);
+
+  // Modal playing controller
+  useEffect(() => {
+    if (!modalOpen || !modalSlide || modalPhase !== "playing") return;
+
+    const hasVideo = Boolean(modalSlide.videoUrl) && !modalVideoFailed;
+    if (hasVideo) {
+      const vid = modalVideoRef.current;
+      if (vid) {
+        vid.currentTime = 0;
+        vid.play().catch(() => {
+          setModalPhase("ended");
+        });
+      }
+      return;
+    }
+
+    const start = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / IMAGE_PLAY_DURATION_MS);
+      setModalProgress(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setModalPhase("ended");
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [modalOpen, modalSlide?.id, modalSlide?.videoUrl, modalVideoFailed, modalPhase, modalRunNonce]);
 
   useEffect(() => {
-    const vid = modalVideoRef.current;
-    if (!modalOpen || !vid || !modalSlide?.videoUrl) return;
-    vid.currentTime = 0;
-    vid.play().catch(() => {});
-  }, [modalOpen, modalSlide?.videoUrl, modalStep]);
+    if (modalPhase === "ended" && modalVideoRef.current) {
+      modalVideoRef.current.pause();
+    }
+  }, [modalPhase]);
 
   if (!previewSlide) return null;
 
-  const replayInlineWithAudio = () => {
-    setIntroRunId((n) => n + 1);
-    onSpeakText(previewSlide.verbBase);
-  };
+  const hasInlineVideo = Boolean(previewSlide.videoUrl) && !videoFailed;
+  const hasModalVideo = Boolean(modalSlide.videoUrl) && !modalVideoFailed;
+
+  const showInlinePoster =
+    phase === "ended" && Boolean(previewSlide.imageUrl)
+      ? true
+      : !hasInlineVideo && Boolean(previewSlide.imageUrl);
+
+  const showModalPoster =
+    modalPhase === "ended" && Boolean(modalSlide.imageUrl)
+      ? true
+      : !hasModalVideo && Boolean(modalSlide.imageUrl);
 
   const openTheater = () => {
-    setModalStep({ kind: "title" });
     setModalOpen(true);
+    startModalSlide(activeSlideIdx, true);
   };
 
   return (
-    <>
-      {/* LOCKED-HEIGHT VIDEO STAGE WITH AUTO TEXT INTRO + MOVING LOWER-THIRD OVERLAY */}
+    <MotionConfig reducedMotion="user">
+      {/* INLINE EDITORIAL STAGE */}
       <div
-        className={`group/media relative h-56 w-full overflow-hidden bg-slate-900 sm:h-full ${
+        className={`group/media relative h-56 w-full overflow-hidden bg-[#09090b] sm:h-full ${
           previewSlide.isLoadingImage &&
           !previewSlide.imageUrl &&
           !previewSlide.videoUrl
@@ -246,346 +588,425 @@ export function VerbHeroMedia({
             : ""
         }`}
       >
-        <style>{`
-          @keyframes hero-progress {
-            from { transform: scaleX(0); }
-            to { transform: scaleX(1); }
-          }
-          @keyframes hero-intro-fade {
-            0% { opacity: 0; transform: translateY(8px) scale(0.97); }
-            18% { opacity: 1; transform: translateY(0) scale(1); }
-            82% { opacity: 1; transform: translateY(0) scale(1); }
-            100% { opacity: 0; transform: translateY(-4px) scale(1.02); }
-          }
-          @keyframes hero-phrase-in {
-            from { opacity: 0; transform: translateY(8px); }
-            to { opacity: 1; transform: translateY(0); }
-          }
-        `}</style>
-
-        {/* Base video / fallback image pinned with absolute inset-0 so it never clips */}
-        {previewSlide.videoUrl ? (
+        {/* Video layer (plays once, never loops) */}
+        {hasInlineVideo && (
           <video
             key={previewSlide.videoUrl}
             ref={previewVideoRef}
             src={previewSlide.videoUrl}
             poster={previewSlide.imageUrl}
-            autoPlay
             muted
-            loop
             playsInline
+            preload="auto"
+            onError={() => setVideoFailed(true)}
+            onTimeUpdate={(e) => {
+              const el = e.currentTarget;
+              if (!el.duration || !Number.isFinite(el.duration)) return;
+              setProgress(Math.min(1, el.currentTime / el.duration));
+            }}
+            onEnded={() => {
+              setProgress(1);
+              setPhase("ended");
+            }}
             className="absolute inset-0 h-full w-full object-cover object-[50%_52%]"
           />
-        ) : previewSlide.imageUrl ? (
-          <img
-            key={previewSlide.imageUrl}
-            src={previewSlide.imageUrl}
-            alt={previewSlide.exampleTarget}
-            className="absolute inset-0 h-full w-full object-cover object-[50%_52%]"
-          />
-        ) : null}
-
-        {/* Top & bottom cinema scrims */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-slate-950/55 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent" />
-
-        {/* AUTO-PLAYING TEXT INTRO OVERLAY (0.0s – 1.8s on load & Replay) */}
-        {showInlineIntro && (
-          <div
-            key={`intro-${previewSlide.id}-${introRunId}`}
-            style={{ animation: "hero-intro-fade 1.8s ease-out forwards" }}
-            className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/75 px-6 text-center backdrop-blur-[2px]"
-          >
-            <span className="text-[10px] font-black tracking-[0.22em] text-white/60 uppercase">
-              {previewSlide.tense} • {previewSlide.label}
-            </span>
-            <h3 className="mt-1.5 font-serif text-4xl font-black italic tracking-tight text-white drop-shadow-md sm:text-5xl">
-              {previewSlide.verbBase}
-            </h3>
-            <div
-              className={`my-2.5 h-0.5 w-12 rounded-full ${previewSlide.accentClass}`}
-            />
-            {previewSlide.meaning && (
-              <p className="text-sm font-semibold italic text-white/80">
-                {previewSlide.meaning}
-              </p>
-            )}
-          </div>
         )}
 
-        {/* TOP BAR: Group badge + Replay Intro + Fullscreen Expand */}
-        <div className="absolute inset-x-3 top-2.5 z-30 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 px-2.5 py-0.5 text-[10px] font-black tracking-[0.14em] text-white uppercase backdrop-blur-md">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${previewSlide.accentClass}`}
+        {/* Still poster image (visible during ended state & image-only slides) */}
+        <AnimatePresence>
+          {showInlinePoster && previewSlide.imageUrl && (
+            <motion.img
+              key={`poster-${previewSlide.imageUrl}`}
+              src={previewSlide.imageUrl}
+              alt={previewSlide.exampleTarget}
+              initial={{ opacity: phase === "ended" ? 0 : 1, scale: 1 }}
+              animate={{
+                opacity: 1,
+                scale: phase === "playing" && !hasInlineVideo ? 1.06 : 1,
+              }}
+              exit={{ opacity: 0 }}
+              transition={{
+                opacity: { duration: 0.45, ease: FILM_EASE },
+                scale: {
+                  duration:
+                    phase === "playing" && !hasInlineVideo
+                      ? IMAGE_PLAY_DURATION_MS / 1000
+                      : 0.6,
+                  ease: "linear",
+                },
+              }}
+              className="absolute inset-0 h-full w-full object-cover object-[50%_52%]"
             />
-            <span>{previewSlide.label}</span>
+          )}
+        </AnimatePresence>
+
+        {/* Cinematic edge scrims */}
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-gradient-to-b from-black/55 to-transparent transition-opacity duration-500 ${
+            phase === "ended" ? "opacity-70" : "opacity-50 group-hover/media:opacity-90"
+          }`}
+        />
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-gradient-to-t transition-opacity duration-500 ${
+            phase === "playing"
+              ? "from-black/85 via-black/40 to-transparent opacity-100"
+              : "from-black/45 via-black/15 to-transparent opacity-80"
+          }`}
+        />
+
+        {/* Subtle centered scrim behind Play button on ended state */}
+        <AnimatePresence>
+          {phase === "ended" && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.35 }}
+              onClick={() => startInlinePlayback(true)}
+              className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-black/25 transition-colors hover:bg-black/30"
+            >
+              <PosterPlayButton
+                onClick={() => startInlinePlayback(true)}
+                label={`Play ${previewSlide.verbBase}`}
+                size="sm"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Premium editorial title intro */}
+        <AnimatePresence>
+          {phase === "intro" && (
+            <EditorialIntroOverlay
+              key={`intro-${previewSlide.id}-${runNonce}`}
+              slide={previewSlide}
+              compact
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Choreographed caption sequence during playback */}
+        {phase === "playing" && (
+          <EditorialCaptionSequence
+            slide={previewSlide}
+            rows={previewRows}
+            spotlightIdx={activeSpotlightIdx}
+            beat={inlineBeat}
+            compact
+          />
+        )}
+
+        {/* Minimal top bar */}
+        <div className="absolute inset-x-3 top-2.5 z-30 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-0.5 text-[10px] font-medium tracking-[0.16em] text-white/90 uppercase backdrop-blur-md ring-1 ring-white/15">
+            <span className={`h-1.5 w-1.5 rounded-full ${previewSlide.accentClass}`} />
+            {previewSlide.label}
           </span>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={replayInlineWithAudio}
-              title="Replay text intro with audio"
-              className="inline-flex items-center gap-1 rounded-full bg-slate-950/55 px-2.5 py-1 text-[10px] font-black text-white backdrop-blur-md transition hover:bg-slate-950/80"
-            >
-              <RotateCcw className="h-2.5 w-2.5" />
-              <span>Replay</span>
-            </button>
+            {phase === "playing" && (
+              <button
+                type="button"
+                onClick={() => startInlinePlayback(true)}
+                title="Replay with audio"
+                aria-label="Replay intro with audio"
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white/85 backdrop-blur-md ring-1 ring-white/15 transition hover:bg-black/70 hover:text-white"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            )}
             <button
               type="button"
               onClick={openTheater}
               title="Open theater view"
               aria-label="Open theater view"
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-xs backdrop-blur-md transition hover:scale-105 hover:bg-white"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white/90 backdrop-blur-md ring-1 ring-white/15 transition hover:bg-black/70 hover:text-white"
             >
               <Maximize2 className="h-3 w-3" />
             </button>
           </div>
         </div>
 
-        {/* MOVING CHOREOGRAPHED OVERLAY TEXT (all -> focus spotlight -> French sentence glides in) */}
-        {!showInlineIntro && previewRows.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-4 bottom-3.5 z-10 flex flex-col items-end text-right">
-            <div className="flex flex-wrap items-baseline justify-end gap-x-3.5 gap-y-1">
-              {previewRows.map((row, idx) => {
-                const isMatch = idx === activeSpotlightIdx;
-                const label = joinPhrase(row.subject, row.conjugation);
-                const fadedOut = !isMatch && beatPhase !== "all";
-                const spotlighted = isMatch && beatPhase !== "all";
-
-                return (
-                  <span
-                    key={row.id}
-                    className={`inline-block font-serif italic drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] transition-all duration-700 ease-out ${
-                      fadedOut
-                        ? "max-w-0 -translate-y-1 scale-90 overflow-hidden opacity-0"
-                        : spotlighted
-                          ? "max-w-[220px] translate-y-0 scale-110 text-2xl font-black text-white opacity-100 sm:text-[26px]"
-                          : "max-w-[160px] translate-y-0 scale-100 text-sm font-bold text-white/85 opacity-100 sm:text-base"
-                    }`}
-                  >
-                    <span
-                      className={
-                        spotlighted
-                          ? "border-b-2 border-white/90 pb-0.5"
-                          : ""
-                      }
-                    >
-                      {label}
-                    </span>
-                  </span>
-                );
-              })}
-            </div>
-
-            {beatPhase === "hold" && previewSlide.exampleTarget && (
-              <p
-                key={`phrase-${previewSlide.id}-${cycleTick}`}
-                style={{ animation: "hero-phrase-in 0.45s ease-out forwards" }}
-                className="mt-1 max-w-full truncate font-serif text-xs font-bold text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] sm:text-[13px]"
-              >
-                “{previewSlide.exampleTarget}”
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Hairline bottom progress bar */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/20">
-          <div
-            key={`${previewSlide.id}-${showInlineIntro ? `intro-${introRunId}` : `loop-${cycleTick}`}`}
-            style={{
-              animation: `hero-progress ${showInlineIntro ? "1.8s" : "5.4s"} linear forwards`,
-            }}
-            className={`h-full origin-left ${previewSlide.accentClass}`}
-          />
+        {/* Hairline playback progress bar */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/15">
+          {phase === "intro" && (
+            <motion.div
+              key={`intro-bar-${previewSlide.id}-${runNonce}`}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: INTRO_DURATION_MS / 1000, ease: "linear" }}
+              className={`h-full origin-left opacity-70 ${previewSlide.accentClass}`}
+            />
+          )}
+          {phase === "playing" && (
+            <div
+              style={{ transform: `scaleX(${progress})` }}
+              className={`h-full origin-left transition-transform duration-100 ease-linear ${previewSlide.accentClass}`}
+            />
+          )}
         </div>
       </div>
 
-      {/* FULL-SIZE 16:9 CINEMA MODAL */}
-      {modalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${previewSlide.verbBase} video intro`}
-          onClick={() => setModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm animate-in fade-in duration-150"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-slate-950 text-white shadow-2xl"
+      {/* 16:9 THEATER MODAL */}
+      <AnimatePresence>
+        {modalOpen && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${modalSlide.verbBase} video`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setModalOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
           >
-            <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`h-2 w-2 rounded-full ${modalSlide.accentClass}`}
-                />
-                <span className="font-serif text-lg font-black italic text-white">
-                  {modalSlide.verbBase}
-                </span>
-                {modalSlide.meaning && (
-                  <span className="text-xs font-medium text-white/55">
-                    — {modalSlide.meaning}
-                  </span>
-                )}
-                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-white/80 uppercase">
-                  {modalStep.kind === "title"
-                    ? modalSlide.tense
-                    : modalSlide.label}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {slides.length > 1 && (
-                  <div className="hidden items-center gap-1 rounded-full bg-white/10 p-0.5 sm:flex">
-                    {slides.map((s, idx) => {
-                      const active =
-                        modalStep.kind === "slide" && modalStep.idx === idx;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => setModalStep({ kind: "slide", idx })}
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase transition ${
-                            active
-                              ? "bg-white text-slate-950"
-                              : "text-white/70 hover:text-white"
-                          }`}
-                        >
-                          {s.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  aria-label="Close video"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
-              {modalStep.kind === "title" ? (
-                <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-8 text-center">
-                  <span className="text-xs font-black tracking-[0.25em] text-white/50 uppercase">
-                    Spoon Academy • {modalSlide.tense}
-                  </span>
-                  <h3 className="mt-3 font-serif text-6xl font-black italic tracking-tight text-white sm:text-7xl">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.35, ease: FILM_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl overflow-hidden rounded-3xl bg-[#09090b] text-white shadow-2xl ring-1 ring-white/10"
+            >
+              {/* Modal header */}
+              <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${modalSlide.accentClass}`} />
+                  <span className="font-serif text-lg italic font-semibold tracking-[-0.01em] text-white">
                     {modalSlide.verbBase}
-                  </h3>
-                  <div
-                    className={`my-4 h-1 w-14 rounded-full ${modalSlide.accentClass}`}
-                  />
+                  </span>
                   {modalSlide.meaning && (
-                    <p className="text-lg font-medium italic text-white/75">
-                      {modalSlide.meaning}
-                    </p>
+                    <span className="truncate text-xs text-white/50">
+                      — {modalSlide.meaning}
+                    </span>
                   )}
                 </div>
-              ) : modalSlide.videoUrl ? (
-                <video
-                  key={modalSlide.videoUrl}
-                  ref={modalVideoRef}
-                  src={modalSlide.videoUrl}
-                  poster={modalSlide.imageUrl}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  className="absolute inset-0 h-full w-full object-cover object-center"
-                />
-              ) : modalSlide.imageUrl ? (
-                <img
-                  src={modalSlide.imageUrl}
-                  alt={modalSlide.exampleTarget}
-                  className="absolute inset-0 h-full w-full object-cover object-center"
-                />
-              ) : null}
 
-              {modalStep.kind !== "done" && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15">
-                  <div
-                    key={
-                      modalStep.kind === "slide"
-                        ? `slide-${modalStep.idx}`
-                        : "title"
-                    }
-                    style={{
-                      animation: `hero-progress ${
-                        modalStep.kind === "title" ? "1.5s" : "4.6s"
-                      } linear forwards`,
-                    }}
-                    className={`h-full origin-left ${modalSlide.accentClass}`}
-                  />
+                <div className="flex items-center gap-2.5">
+                  {slides.length > 1 && (
+                    <div className="hidden items-center gap-1 rounded-full bg-white/[0.06] p-0.5 ring-1 ring-white/10 sm:flex">
+                      {slides.map((s, idx) => {
+                        const active = idx === modalSlideIdx;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => startModalSlide(idx, true)}
+                            className={`rounded-full px-3 py-1 text-[10px] font-medium tracking-[0.12em] uppercase transition ${
+                              active
+                                ? "bg-white text-neutral-950"
+                                : "text-white/60 hover:text-white"
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    aria-label="Close theater view"
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/75 transition hover:bg-white/15 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className="flex flex-col gap-3 bg-slate-950 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 space-y-1.5">
-                {modalSlide.rows.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {modalSlide.rows.slice(0, 3).map((row, idx) => {
-                      const isMatch = idx === modalMatchIdx;
-                      const spotlighted =
-                        modalStep.kind === "done"
-                          ? isMatch
-                          : isMatch && modalBeat !== "all";
-                      return (
-                        <span
-                          key={row.id}
-                          className={`rounded-lg px-2.5 py-0.5 font-serif text-sm italic transition-all duration-300 ${
-                            spotlighted
-                              ? "scale-105 bg-white font-black text-slate-950"
-                              : "bg-white/10 font-semibold text-white/60"
-                          }`}
-                        >
-                          {joinPhrase(row.subject, row.conjugation)}
-                        </span>
-                      );
-                    })}
+              {/* 16:9 Stage */}
+              <div className="relative aspect-video w-full overflow-hidden bg-[#09090b]">
+                {hasModalVideo && (
+                  <video
+                    key={modalSlide.videoUrl}
+                    ref={modalVideoRef}
+                    src={modalSlide.videoUrl}
+                    poster={modalSlide.imageUrl}
+                    muted
+                    playsInline
+                    preload="auto"
+                    onError={() => setModalVideoFailed(true)}
+                    onTimeUpdate={(e) => {
+                      const el = e.currentTarget;
+                      if (!el.duration || !Number.isFinite(el.duration)) return;
+                      setModalProgress(Math.min(1, el.currentTime / el.duration));
+                    }}
+                    onEnded={() => {
+                      setModalProgress(1);
+                      setModalPhase("ended");
+                    }}
+                    className="absolute inset-0 h-full w-full object-cover object-center"
+                  />
+                )}
+
+                <AnimatePresence>
+                  {showModalPoster && modalSlide.imageUrl && (
+                    <motion.img
+                      key={`modal-poster-${modalSlide.imageUrl}`}
+                      src={modalSlide.imageUrl}
+                      alt={modalSlide.exampleTarget}
+                      initial={{ opacity: modalPhase === "ended" ? 0 : 1, scale: 1 }}
+                      animate={{
+                        opacity: 1,
+                        scale:
+                          modalPhase === "playing" && !hasModalVideo ? 1.05 : 1,
+                      }}
+                      exit={{ opacity: 0 }}
+                      transition={{
+                        opacity: { duration: 0.45, ease: FILM_EASE },
+                        scale: {
+                          duration:
+                            modalPhase === "playing" && !hasModalVideo
+                              ? IMAGE_PLAY_DURATION_MS / 1000
+                              : 0.6,
+                          ease: "linear",
+                        },
+                      }}
+                      className="absolute inset-0 h-full w-full object-cover object-center"
+                    />
+                  )}
+                </AnimatePresence>
+
+                <div
+                  className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t transition-opacity duration-500 ${
+                    modalPhase === "playing"
+                      ? "from-black/85 via-black/40 to-transparent opacity-100"
+                      : "from-black/40 to-transparent opacity-70"
+                  }`}
+                />
+
+                <AnimatePresence>
+                  {modalPhase === "intro" && (
+                    <EditorialIntroOverlay
+                      key={`modal-intro-${modalSlide.id}-${modalRunNonce}`}
+                      slide={modalSlide}
+                    />
+                  )}
+                </AnimatePresence>
+
+                {modalPhase === "playing" && (
+                  <EditorialCaptionSequence
+                    slide={modalSlide}
+                    rows={modalRows}
+                    spotlightIdx={modalMatchIdx}
+                    beat={modalBeat}
+                  />
+                )}
+
+                <AnimatePresence>
+                  {modalPhase === "ended" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.35 }}
+                      onClick={() => startModalSlide(modalSlideIdx, true)}
+                      className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-black/25 transition-colors hover:bg-black/30"
+                    >
+                      <PosterPlayButton
+                        onClick={() => startModalSlide(modalSlideIdx, true)}
+                        label={`Play ${modalSlide.verbBase}`}
+                        size="lg"
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/15">
+                  {modalPhase === "intro" && (
+                    <motion.div
+                      key={`modal-intro-bar-${modalSlide.id}-${modalRunNonce}`}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{
+                        duration: INTRO_DURATION_MS / 1000,
+                        ease: "linear",
+                      }}
+                      className={`h-full origin-left opacity-70 ${modalSlide.accentClass}`}
+                    />
+                  )}
+                  {modalPhase === "playing" && (
+                    <div
+                      style={{ transform: `scaleX(${modalProgress})` }}
+                      className={`h-full origin-left transition-transform duration-100 ease-linear ${modalSlide.accentClass}`}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Clean editorial footer */}
+              <div className="flex flex-col gap-4 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-2">
+                  {modalRows.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-5">
+                      {modalRows.map((row, idx) => {
+                        const isMatch = idx === modalMatchIdx;
+                        const active =
+                          modalPhase === "ended"
+                            ? isMatch
+                            : isMatch && modalBeat !== "all";
+                        return (
+                          <div key={row.id} className="relative pb-1">
+                            <span
+                              className={`font-serif text-sm italic transition-colors duration-300 ${
+                                active
+                                  ? "font-semibold text-white"
+                                  : "text-white/45"
+                              }`}
+                            >
+                              {joinPhrase(row.subject, row.conjugation)}
+                            </span>
+                            {active && (
+                              <motion.div
+                                layoutId="modal-active-row-underline"
+                                transition={{ duration: 0.35, ease: FILM_EASE }}
+                                className={`absolute inset-x-0 bottom-0 h-[1.5px] ${modalSlide.accentClass}`}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="font-serif text-lg font-medium text-white">
+                      “{modalSlide.exampleTarget}”
+                    </p>
+                    {modalSlide.exampleNative && (
+                      <p className="text-xs text-white/55 sm:text-sm">
+                        {modalSlide.exampleNative}
+                      </p>
+                    )}
                   </div>
-                )}
+                </div>
 
-                <p className="font-serif text-lg font-bold text-white sm:text-xl">
-                  “{modalSlide.exampleTarget}”
-                </p>
-                {modalSlide.exampleNative && (
-                  <p className="text-xs font-medium text-white/60 sm:text-sm">
-                    {modalSlide.exampleNative}
-                  </p>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSpeakText(modalSlide.exampleTarget)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-xs font-medium text-white ring-1 ring-white/15 transition hover:bg-white/20"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Listen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startModalSlide(modalSlideIdx, true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-neutral-950 transition hover:bg-neutral-200"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Replay
+                  </button>
+                </div>
               </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onSpeakText(modalSlide.exampleTarget)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/20"
-                >
-                  <Volume2 className="h-4 w-4" />
-                  <span>Hear</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalStep({ kind: "title" })}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-black text-slate-950 transition hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Replay</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </MotionConfig>
   );
 }
