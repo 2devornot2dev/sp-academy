@@ -19,6 +19,10 @@ import { Reveal } from "@/components/ui/misc/reveal";
 import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
 import { VerbHeroMedia, type HeroMediaSlide } from "./verb-hero-media";
+import {
+  buildSentenceSegments,
+  findMatchingRowIdx,
+} from "./hero-media-utils";
 
 const baseName = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "");
 const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
@@ -30,11 +34,11 @@ const THEMES = [
     text: "text-blue-600",
     soft: "bg-blue-50 text-blue-600 hover:bg-blue-100",
     pill: "bg-sky-100 text-blue-700",
-    tipRule: "border-blue-400",
-    accentBar: "bg-sky-400",
-    accentText: "text-sky-200",
+    chip: "bg-sky-100/85 text-blue-700 ring-1 ring-sky-200/80",
+    tipBox: "border-blue-500 bg-sky-50/75",
+    mediaAccent: "bg-blue-600",
     heroCard: "border-sky-200 border-b-sky-300 bg-white",
-    heroLeftBg: "bg-gradient-to-br from-sky-50/45 via-white to-white",
+    heroLeftBg: "bg-gradient-to-br from-sky-50/55 via-white to-white",
     panel: "border-sky-200",
     head: "bg-sky-50/75",
     highlight: "bg-sky-50",
@@ -44,11 +48,11 @@ const THEMES = [
     text: "text-purple-600",
     soft: "bg-purple-50 text-purple-600 hover:bg-purple-100",
     pill: "bg-purple-100 text-purple-700",
-    tipRule: "border-purple-400",
-    accentBar: "bg-purple-400",
-    accentText: "text-purple-200",
+    chip: "bg-purple-100/85 text-purple-700 ring-1 ring-purple-200/80",
+    tipBox: "border-purple-500 bg-purple-50/75",
+    mediaAccent: "bg-purple-600",
     heroCard: "border-purple-200 border-b-purple-300 bg-white",
-    heroLeftBg: "bg-gradient-to-br from-purple-50/45 via-white to-white",
+    heroLeftBg: "bg-gradient-to-br from-purple-50/55 via-white to-white",
     panel: "border-purple-200",
     head: "bg-purple-50/75",
     highlight: "bg-purple-50",
@@ -56,18 +60,97 @@ const THEMES = [
   },
 ] as const;
 
+type Theme = (typeof THEMES)[number];
+
+const COMMON_PRONOUNS = new Set([
+  "je",
+  "j'",
+  "tu",
+  "il",
+  "elle",
+  "on",
+  "nous",
+  "vous",
+  "ils",
+  "elles",
+]);
+
+function renderFormattedCopy(
+  text: string,
+  theme: Theme,
+  targetTokens: Set<string>,
+): React.ReactNode {
+  const rx = /([“"«])([^”"»]+)([”"»])/g;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = rx.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+
+    const inner = match[2];
+    const before = text.slice(Math.max(0, match.index - 28), match.index);
+    const trimmedInner = inner.replace(/[.,!?;:]+$/, "");
+    const trailingPunct = inner.slice(trimmedInner.length);
+    const keepPunctInside = trailingPunct === "?" || trailingPunct === "!";
+    const chipText = keepPunctInside ? inner : trimmedInner;
+    const afterPunct = keepPunctInside ? "" : trailingPunct;
+
+    const normWords = trimmedInner
+      .toLowerCase()
+      .replace(/’/g, "'")
+      .split(/\s+/)
+      .filter(Boolean);
+
+    const looksEnglish =
+      /\(\s*$/.test(before) ||
+      /(?:for|means?|meaning|asks?(?:\s+a\s+friend)?|translation)\s+$/i.test(
+        before,
+      );
+
+    const hasTargetCue =
+      /[àâäéèêëîïôöùûüçñáíóú¿¡]/i.test(trimmedInner) ||
+      normWords.some((w) => targetTokens.has(w) || COMMON_PRONOUNS.has(w)) ||
+      /(?:say|write|use|becomes?|try|with|hear|pronounce)\s+$/i.test(before);
+
+    if (!looksEnglish && hasTargetCue) {
+      nodes.push(
+        <React.Fragment key={`q-${key++}`}>
+          <span
+            className={`mx-0.5 inline-block rounded-md px-1.5 py-[0.5px] font-serif font-bold italic leading-snug ${theme.chip}`}
+          >
+            {chipText}
+          </span>
+          {afterPunct}
+        </React.Fragment>,
+      );
+    } else {
+      nodes.push(
+        <span key={`g-${key++}`} className="font-normal italic text-slate-500">
+          “{inner}”
+        </span>,
+      );
+    }
+
+    lastIndex = rx.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes;
+}
+
 const KEY_BITS =
   /((?<!\p{L})'(?=\S).+?(?<=\S)'(?!\p{L})|(?<!\p{L})-\p{L}+|\([^)]*\))/gu;
 
 type Tip = { kind: "spelling" | "sound"; label: string; text: string };
 
-function TipStrip({
-  tips,
-  theme,
-}: {
-  tips: Tip[];
-  theme: (typeof THEMES)[number];
-}) {
+function TipStrip({ tips, theme }: { tips: Tip[]; theme: Theme }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [touchX, setTouchX] = useState<number | null>(null);
@@ -209,10 +292,10 @@ export function VerbPage1Tables() {
   const isPartialTouch = isTouch1Only || isTouch2Only;
   const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
   const [lastTappedRowId, setLastTappedRowId] = useState<string | null>(null);
-
   const [clickedRowIds, setClickedRowIds] = useState<Record<string, boolean>>(
     {},
   );
+
   const markRowClicked = (rowId: string) => {
     setLastTappedRowId(rowId);
     setClickedRowIds((prev) =>
@@ -306,8 +389,7 @@ export function VerbPage1Tables() {
       const exactIdx = verbIntros.findIndex(
         (i) => i.verb.toLowerCase() === tbl.verb.toLowerCase(),
       );
-      const introIdx =
-        exactIdx >= 0 ? exactIdx : verbIntros[tIdx] ? tIdx : 0;
+      const introIdx = exactIdx >= 0 ? exactIdx : verbIntros[tIdx] ? tIdx : 0;
       const intro = verbIntros[introIdx];
 
       const imgKey: string | undefined =
@@ -351,14 +433,35 @@ export function VerbPage1Tables() {
           subject: r.subject,
           conjugation: r.conjugation,
         })),
-        accentClass: th.accentBar,
-        accentTextClass: th.accentText,
+        accentClass: th.mediaAccent,
+        accentTextClass: th.text,
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleTables, tables, verbIntros, verbImages, verbVideos, signed]);
 
   const table = tables[effectiveViewIdx] || tables[0];
+  const rows = table?.rows || [];
+
+  const targetTokens = useMemo(() => {
+    const tokens = new Set<string>();
+    if (table) {
+      const v = baseName(table.verb).toLowerCase().replace(/’/g, "'");
+      if (v) tokens.add(v);
+    }
+    for (const r of rows) {
+      const conj = (r.conjugation || "").toLowerCase().replace(/’/g, "'");
+      if (conj) tokens.add(conj);
+      for (const s of (r.subject || "").split("/")) {
+        const subj = s.trim().toLowerCase().replace(/’/g, "'");
+        if (!subj) continue;
+        tokens.add(subj);
+        if (conj) tokens.add(subj.endsWith("'") ? `${subj}${conj}` : `${subj} ${conj}`);
+      }
+    }
+    return tokens;
+  }, [table, rows]);
+
   if (!table) return null;
 
   const activeSlideIdx = Math.max(
@@ -411,9 +514,14 @@ export function VerbPage1Tables() {
 
   const example = activeSlide?.exampleTarget || "";
   const exampleNative = activeSlide?.exampleNative || "";
+  const exampleMatchIdx = findMatchingRowIdx(rows, example);
+  const exampleSegments = buildSentenceSegments(example, rows[exampleMatchIdx]);
   const syncedRowId = highlightedRowId || lastTappedRowId;
 
-  const rows = table.rows || [];
+  const whenToUseText =
+    intro?.whenToUse ||
+    `Use “${verb}”${meaning ? ` (“${meaning}”)` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`;
+
   const heardRowCount = rows.filter((r) =>
     Boolean(clickedRowIds[r.id] || typeof rowScores[r.id] === "number"),
   ).length;
@@ -490,7 +598,7 @@ export function VerbPage1Tables() {
         delay={0.04}
         className="flex min-h-0 flex-1 flex-col gap-3.5 sm:gap-4"
       >
-        {/* HERO: Clean Editorial Left | Live Intro + Moving Text Video Right */}
+        {/* HERO: Formatted Editorial Left | Video Right */}
         <div
           className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:h-[280px] sm:grid-cols-12 ${theme.heroCard}`}
         >
@@ -522,20 +630,21 @@ export function VerbPage1Tables() {
                 </span>
               </div>
 
-              <p className="text-sm font-semibold leading-relaxed text-slate-800">
-                {intro?.whenToUse ||
-                  `Use ${verb}${meaning ? ` (${meaning})` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`}
+              <p className="text-sm font-medium leading-relaxed text-slate-600">
+                {renderFormattedCopy(whenToUseText, theme, targetTokens)}
               </p>
 
               {intro?.proTip && (
-                <p
-                  className={`border-l-2 pl-3 text-xs font-medium leading-relaxed text-slate-600 ${theme.tipRule}`}
+                <div
+                  className={`rounded-r-xl border-l-[3px] px-3 py-2 text-xs font-medium leading-relaxed text-slate-600 ${theme.tipBox}`}
                 >
-                  <span className={`mr-1.5 font-black uppercase ${theme.text}`}>
+                  <span
+                    className={`mr-1.5 text-[10px] font-black tracking-wider uppercase ${theme.text}`}
+                  >
                     Tip
                   </span>
-                  {intro.proTip}
-                </p>
+                  {renderFormattedCopy(intro.proTip, theme, targetTokens)}
+                </div>
               )}
             </div>
 
@@ -553,7 +662,21 @@ export function VerbPage1Tables() {
               </span>
               <div className="min-w-0">
                 <p className="truncate font-serif text-base font-bold leading-snug text-slate-900">
-                  “{example}”
+                  “
+                  {exampleSegments.map((seg, i) => (
+                    <React.Fragment key={i}>
+                      {i > 0 && " "}
+                      {seg.highlight ? (
+                        <span className={`font-black italic ${theme.text}`}>
+                          {seg.text}
+                        </span>
+                      ) : (
+                        seg.text
+                      )}
+                      {seg.trailingPunct}
+                    </React.Fragment>
+                  ))}
+                  ”
                 </p>
                 <p className="truncate text-xs font-medium text-slate-500">
                   {exampleNative}
@@ -574,7 +697,7 @@ export function VerbPage1Tables() {
           )}
         </div>
 
-        {/* UNIFIED CONJUGATIONS + VERB ENDINGS CARD (ZERO DEAD GAPS) */}
+        {/* UNIFIED CONJUGATIONS + VERB ENDINGS CARD */}
         <div
           className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl ${theme.panel}`}
         >
@@ -705,7 +828,7 @@ export function VerbPage1Tables() {
                           <Check className="h-2 w-2 stroke-[4]" />
                         </span>
                       ) : (
-                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white animate-pulse" />
+                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white" />
                       )}
                     </button>
                     <button
@@ -730,7 +853,6 @@ export function VerbPage1Tables() {
             })}
           </div>
 
-          {/* VERB ENDINGS + SOUND SHORTCUT DOCKED DIRECTLY TO THE TABLE CARD */}
           <TipStrip tips={tips} theme={theme} />
         </div>
       </Reveal>
