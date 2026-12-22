@@ -2,7 +2,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { SheetType, SystemTaskType } from "@prisma/client";
+import { LevelBand, SheetType, SystemTaskType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-guard";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
@@ -21,6 +21,38 @@ function normalizeLanguageName(
   if (v === "french" || v.startsWith("fr")) return "French";
   if (v === "spanish" || v.startsWith("es")) return "Spanish";
   return raw;
+}
+
+function mapRawLevelBand(raw?: string | null): LevelBand {
+  const v = (raw || "").trim().toLowerCase();
+  if (v === "zero") return LevelBand.ZERO;
+  if (v === "beginner") return LevelBand.BEGINNER;
+  if (v === "intermediate" || v === "advanced") return LevelBand.INTERMEDIATE;
+  return LevelBand.ZERO;
+}
+
+async function resolveUserLevelBand(
+  userId: string,
+  targetLanguage: string,
+): Promise<LevelBand> {
+  const profiles = await prisma.languageProfile.findMany({
+    where: { userId },
+    select: {
+      languageCode: true,
+      levelBand: true,
+      _count: { select: { wordStats: true } },
+    },
+  });
+
+  const matching = profiles
+    .filter(
+      (p) =>
+        normalizeLanguageName(p.languageCode, "").toLowerCase() ===
+        targetLanguage.toLowerCase(),
+    )
+    .sort((a, b) => b._count.wordStats - a._count.wordStats);
+
+  return mapRawLevelBand(matching[0]?.levelBand);
 }
 
 async function resolveS3Key(key?: string | null): Promise<string | null> {
@@ -60,62 +92,14 @@ export async function getAllSheets() {
     "French",
   );
 
-  const allSheets = await prisma.spoonSheet.findMany({
-    where: {
-      nativeLanguage: { equals: nativeLanguage, mode: "insensitive" },
-      targetLanguage: { equals: targetLanguage, mode: "insensitive" },
-    },
-    orderBy: { createdAt: "desc" },
-    include: {
-      verbMeta: true,
-      bookMeta: true,
-      results: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              firstName: true,
-              image: true,
-              avatarUrl: true,
-              username: true,
-              displayUsername: true,
-            },
-          },
-        },
+  const [userLevelBand, allSheets] = await Promise.all([
+    resolveUserLevelBand(sessionUser.id, targetLanguage),
+    prisma.spoonSheet.findMany({
+      where: {
+        nativeLanguage: { equals: nativeLanguage, mode: "insensitive" },
+        targetLanguage: { equals: targetLanguage, mode: "insensitive" },
       },
-    },
-  });
-
-  // Global sheets (non-user-scoped) + custom MILESTONE sheets belonging to THIS user only
-  const visibleSheets = allSheets.filter(
-    (s) =>
-      !s.key?.startsWith("MILESTONE:usr_") &&
-      (!s.key?.startsWith("MILESTONE:") ||
-        s.key.startsWith(`MILESTONE:${sessionUser.id}:`)),
-  );
-
-  return Promise.all(
-    visibleSheets.map(async (s) => {
-      const coverImages = (
-        await Promise.all((s.coverImageKeys || []).map((k) => resolveS3Key(k)))
-      ).filter((u): u is string => Boolean(u));
-
-      return {
-        ...s,
-        coverImages,
-      };
-    }),
-  );
-}
-
-export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
-
-export async function getSheet(sheetId: string) {
-  const sessionUser = await requireUser();
-
-  const [sheet, spriteProfile] = await Promise.all([
-    prisma.spoonSheet.findUnique({
-      where: { id: sheetId },
+      orderBy: [{ orderIndex: "asc" }, { createdAt: "desc" }],
       include: {
         verbMeta: true,
         bookMeta: true,
@@ -135,13 +119,130 @@ export async function getSheet(sheetId: string) {
         },
       },
     }),
+  ]);
+
+  // Global sheets (non-user-scoped) + custom MILESTONE sheets belonging to THIS user only
+  const scopedSheets = allSheets.filter(
+    (s) =>
+      !s.key?.startsWith("MILESTONE:usr_") &&
+      (!s.key?.startsWith("MILESTONE:") ||
+        s.key.startsWith(`MILESTONE:${sessionUser.id}:`)),
+  );
+
+  // Deduplicate VERBS sheets so the user ONLY sees their active levelBand (fallback to legacy null if missing)
+  const verbBestByTarget = new Map<string, (typeof scopedSheets)[number]>();
+  const nonVerbSheets: typeof scopedSheets = [];
+
+  for (const s of scopedSheets) {
+    if (s.type !== SheetType.VERBS) {
+      nonVerbSheets.push(s);
+      continue;
+    }
+
+    const verbKey = [...(s.targets || [])]
+      .map((t) => t.toLowerCase().trim())
+      .sort()
+      .join("|") || s.id;
+
+    const existing = verbBestByTarget.get(verbKey);
+    const rank = (sheet: typeof s) => {
+      if (sheet.levelBand === userLevelBand && sheet.status === "READY") return 4;
+      if (sheet.levelBand === userLevelBand) return 3;
+      if (sheet.levelBand === null && sheet.status === "READY") return 2;
+      if (sheet.status === "READY") return 1;
+      return 0;
+    };
+
+    if (!existing || rank(s) > rank(existing)) {
+      verbBestByTarget.set(verbKey, s);
+    }
+  }
+
+  const visibleSheets = [
+    ...Array.from(verbBestByTarget.values()).sort(
+      (a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999),
+    ),
+    ...nonVerbSheets,
+  ];
+
+  return Promise.all(
+    visibleSheets.map(async (s) => {
+      const coverImages = (
+        await Promise.all((s.coverImageKeys || []).map((k) => resolveS3Key(k)))
+      ).filter((u): u is string => Boolean(u));
+
+      return {
+        ...s,
+        coverImages,
+      };
+    }),
+  );
+}
+
+export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
+
+const SHEET_INCLUDE = {
+  verbMeta: true,
+  bookMeta: true,
+  results: {
+    include: {
+      user: {
+        select: {
+          id: true,
+          firstName: true,
+          image: true,
+          avatarUrl: true,
+          username: true,
+          displayUsername: true,
+        },
+      },
+    },
+  },
+} as const;
+
+export async function getSheet(sheetId: string) {
+  const sessionUser = await requireUser();
+
+  const [requestedSheet, spriteProfile] = await Promise.all([
+    prisma.spoonSheet.findUnique({
+      where: { id: sheetId },
+      include: SHEET_INCLUDE,
+    }),
     prisma.spriteProfile.findUnique({
       where: { userId: sessionUser.id },
       select: { energy: true },
     }),
   ]);
 
-  if (!sheet) return null;
+  if (!requestedSheet) return null;
+
+  let sheet = requestedSheet;
+
+  // Always serve the user's matching levelBand for VERBS sheets (even if linked via a legacy/other-band ID)
+  if (sheet.type === SheetType.VERBS && sheet.targets.length > 0) {
+    const userLevelBand = await resolveUserLevelBand(
+      sessionUser.id,
+      normalizeLanguageName(sheet.targetLanguage, "French"),
+    );
+
+    if (sheet.levelBand !== userLevelBand) {
+      const matchedBandSheet = await prisma.spoonSheet.findFirst({
+        where: {
+          type: SheetType.VERBS,
+          status: "READY",
+          nativeLanguage: { equals: sheet.nativeLanguage, mode: "insensitive" },
+          targetLanguage: { equals: sheet.targetLanguage, mode: "insensitive" },
+          levelBand: userLevelBand,
+          targets: { equals: sheet.targets },
+        },
+        include: SHEET_INCLUDE,
+      });
+
+      if (matchedBandSheet) {
+        sheet = matchedBandSheet;
+      }
+    }
+  }
 
   const pageUrls = (
     await Promise.all((sheet.pageKeys || []).map((k) => resolveS3Key(k)))
@@ -301,7 +402,6 @@ export async function createMilestoneSheet(input: {
   const nativeLanguage = normalizeLanguageName(rawNativeLang, "English");
   const targetLanguage = normalizeLanguageName(rawTargetLang, "French");
 
-  // Pull user's lowest-scored / most-missed words in this language from Matrix
   const langProfile = await prisma.languageProfile.findUnique({
     where: {
       userId_languageCode: {

@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Ear,
+  Lightbulb,
   Lock,
   Mic,
   PencilLine,
@@ -20,15 +21,10 @@ import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
 import { VerbHeroMedia, type HeroMediaSlide } from "./verb-hero-media";
 
-// "avoir (Singulier)" -> "avoir" + "Singulier"
 const baseName = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "");
 const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
-// No space after elisions: J'ai
 const joinPhrase = (subject = "", conjugation = "") =>
   `${subject}${/['’]$/.test(subject) ? "" : " "}${conjugation}`.trim();
-
-const HERO_ART_MASK =
-  "sm:[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.8)_16%,black_32%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.8)_16%,black_32%)]";
 
 const THEMES = [
   {
@@ -37,11 +33,10 @@ const THEMES = [
     pill: "bg-sky-100 text-blue-700",
     accentBar: "bg-sky-400",
     accentText: "text-sky-200",
-    heroCard:
-      "border-sky-200/90 border-b-sky-300 bg-gradient-to-br from-sky-50/90 via-white to-blue-50/40",
-    heroEdgeFade: "from-sky-50/90 via-sky-50/20 to-transparent",
+    heroCard: "border-sky-200 border-b-sky-300 bg-white",
+    heroLeftBg: "bg-gradient-to-br from-sky-50/75 via-white to-white",
     panel: "border-sky-200",
-    head: "bg-sky-50/70",
+    head: "bg-sky-50/75",
     highlight: "bg-sky-50",
     cta: "border-blue-800 from-sky-400 to-blue-600",
   },
@@ -51,11 +46,10 @@ const THEMES = [
     pill: "bg-purple-100 text-purple-700",
     accentBar: "bg-purple-400",
     accentText: "text-purple-200",
-    heroCard:
-      "border-purple-200/90 border-b-purple-300 bg-gradient-to-br from-purple-50/90 via-white to-violet-50/40",
-    heroEdgeFade: "from-purple-50/90 via-purple-50/20 to-transparent",
+    heroCard: "border-purple-200 border-b-purple-300 bg-white",
+    heroLeftBg: "bg-gradient-to-br from-purple-50/75 via-white to-white",
     panel: "border-purple-200",
-    head: "bg-purple-50/70",
+    head: "bg-purple-50/75",
     highlight: "bg-purple-50",
     cta: "border-purple-900 from-violet-500 to-purple-600",
   },
@@ -64,7 +58,11 @@ const THEMES = [
 const KEY_BITS =
   /((?<!\p{L})'(?=\S).+?(?<=\S)'(?!\p{L})|(?<!\p{L})-\p{L}+|\([^)]*\))/gu;
 
-type Tip = { kind: "spelling" | "sound"; label: string; text: string };
+type Tip = {
+  kind: "spelling" | "sound" | "pro";
+  label: string;
+  text: string;
+};
 
 function TipCarousel({
   tips,
@@ -83,7 +81,7 @@ function TipCarousel({
   const current = index % count;
   const go = (i: number) => setIndex((i + count) % count);
   const arrow =
-    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition hover:text-slate-900 sm:h-9 sm:w-9";
+    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition hover:text-slate-900 sm:h-8 sm:w-8";
 
   return (
     <section
@@ -100,11 +98,11 @@ function TipCarousel({
           go(current + (dx < 0 ? 1 : -1));
         setTouchX(null);
       }}
-      className={`shrink-0 rounded-2xl px-2.5 pt-2.5 pb-2 sm:rounded-3xl sm:px-4 sm:pt-3 sm:pb-2.5 ${theme.head}`}
+      className={`shrink-0 rounded-2xl px-3 pt-2.5 pb-2 sm:px-4 sm:pt-3 sm:pb-2.5 ${theme.head}`}
     >
       <style>{`@keyframes tip-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}`}</style>
 
-      <div className="flex items-center gap-1.5 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
         {count > 1 && (
           <button
             type="button"
@@ -112,26 +110,31 @@ function TipCarousel({
             className={arrow}
             aria-label="Previous tip"
           >
-            <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+            <ChevronLeft className="h-4 w-4" />
           </button>
         )}
 
         <div className="grid min-w-0 flex-1">
           {tips.map((tip, i) => {
-            const Icon = tip.kind === "sound" ? Ear : PencilLine;
+            const Icon =
+              tip.kind === "sound"
+                ? Ear
+                : tip.kind === "pro"
+                  ? Lightbulb
+                  : PencilLine;
             const active = i === current;
             return (
               <div
                 key={i}
                 aria-hidden={!active}
-                className={`col-start-1 row-start-1 flex min-h-[54px] flex-col justify-center gap-1 text-center transition duration-300 sm:min-h-[68px] sm:gap-1.5 ${
+                className={`col-start-1 row-start-1 flex min-h-[48px] flex-col justify-center gap-1 text-center transition duration-300 sm:min-h-[56px] ${
                   active ? "opacity-100" : "invisible translate-x-3 opacity-0"
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center gap-1 text-[10px] font-black tracking-widest uppercase sm:gap-1.5 sm:text-[11px] ${theme.text}`}
+                  className={`flex items-center justify-center gap-1 text-[10px] font-black tracking-widest uppercase sm:text-[11px] ${theme.text}`}
                 >
-                  <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <Icon className="h-3.5 w-3.5" />
                   {tip.label}
                 </span>
                 <p className="text-balance text-xs font-bold leading-snug text-slate-800 sm:text-sm">
@@ -157,13 +160,13 @@ function TipCarousel({
             className={arrow}
             aria-label="Next tip"
           >
-            <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+            <ChevronRight className="h-4 w-4" />
           </button>
         )}
       </div>
 
       {count > 1 && (
-        <div className="mt-1 flex justify-center gap-1.5 sm:mt-1.5">
+        <div className="mt-1 flex justify-center gap-1.5">
           {tips.map((tip, i) => (
             <button
               key={i}
@@ -248,7 +251,6 @@ export function VerbPage1Tables() {
     if (i >= 0) setViewIdx(i);
   }
 
-  // Collect BOTH imageKeys and videoKeys so S3 presigns all of them in 1 batch
   const verbImages = ((sheet.content as any)?.verbImages ?? {}) as Record<
     string,
     string
@@ -288,7 +290,6 @@ export function VerbPage1Tables() {
   const resolveUrl = (key?: string): string | undefined =>
     !key ? undefined : /^https?:/.test(key) ? key : signed?.[key];
 
-  // Build hero media slides for all visible tables (1 slide on Touch 1/2, 2 slides on full sheet)
   const visibleTables = useMemo(() => {
     if (isTouch1Only) return [tables[0]].filter(Boolean);
     if (isTouch2Only)
@@ -394,6 +395,9 @@ export function VerbPage1Tables() {
   const pattern = resolveEndingPattern(table, intro, targetLangCode);
   const rules = pattern?.rules.slice(0, 3) ?? [];
   const tips: Tip[] = [
+    ...(intro?.proTip
+      ? [{ kind: "pro" as const, label: "Quick Tip", text: intro.proTip }]
+      : []),
     ...rules.map((text, i) => ({
       kind: "spelling" as const,
       label: `Spelling ${i + 1} of ${rules.length}`,
@@ -427,8 +431,8 @@ export function VerbPage1Tables() {
       : t.verb;
 
   return (
-    <div className="flex flex-col gap-4 p-3.5 sm:gap-5 sm:p-6 md:h-full">
-      {/* SINGULAR / PLURAL SWITCH */}
+    <div className="flex flex-col gap-3.5 p-3.5 sm:gap-4 sm:p-5 md:h-full">
+      {/* SINGULAR / PLURAL SWITCH (Complete Sheet only) */}
       {!isPartialTouch && tables.length > 1 && (
         <div
           role="tablist"
@@ -487,29 +491,19 @@ export function VerbPage1Tables() {
       <Reveal
         key={table.id}
         y={10}
-        delay={0.05}
-        className="flex flex-1 flex-col gap-5 sm:gap-6"
+        delay={0.04}
+        className="flex flex-1 flex-col gap-3.5 sm:gap-4"
       >
-        {/* INTEGRATED ANIMATED HERO BANNER (Contained inside its normal space) */}
+        {/* CLEAN 50/50 SPLIT HERO: Crisp Intro Left | Unobstructed Video Right (Click to open 16:9 Cinema Modal) */}
         <div
-          className={`group relative shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs ${theme.heroCard}`}
+          className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:grid-cols-12 ${theme.heroCard}`}
         >
-          {hasMedia && (
-            <VerbHeroMedia
-              slides={heroSlides}
-              activeSlideIdx={activeSlideIdx}
-              maskClassName={HERO_ART_MASK}
-              edgeFadeClassName={theme.heroEdgeFade}
-              onSpeakText={speakText}
-            />
-          )}
-
           <div
-            className={`relative z-10 flex flex-col justify-between gap-3 p-4 sm:min-h-[208px] sm:p-5 ${
-              hasMedia ? "sm:max-w-[58%]" : ""
-            }`}
+            className={`flex flex-col justify-between gap-3 p-4 sm:p-5 ${
+              hasMedia ? "sm:col-span-6" : "sm:col-span-12"
+            } ${theme.heroLeftBg}`}
           >
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h2
                   className={`font-serif text-3xl font-black italic tracking-tight sm:text-4xl ${theme.text}`}
@@ -517,7 +511,7 @@ export function VerbPage1Tables() {
                   {verb}
                 </h2>
                 {meaning && (
-                  <span className="text-xs font-semibold italic text-slate-400 sm:text-base">
+                  <span className="text-sm font-semibold italic text-slate-400 sm:text-base">
                     {meaning}
                   </span>
                 )}
@@ -532,57 +526,58 @@ export function VerbPage1Tables() {
                 </span>
               </div>
 
-              <p className="text-xs font-medium leading-relaxed text-slate-600 sm:text-sm">
+              <p className="text-xs font-semibold leading-relaxed text-slate-600 sm:text-[13px]">
                 {intro?.whenToUse ||
                   `Use ${verb}${meaning ? ` (${meaning})` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`}
               </p>
-
-              {intro?.proTip && (
-                <p className="text-[11px] leading-relaxed text-slate-500 sm:text-xs">
-                  <span className={`mr-1.5 font-black uppercase ${theme.text}`}>
-                    Tip
-                  </span>
-                  {intro.proTip}
-                </p>
-              )}
             </div>
 
             <button
               type="button"
               onClick={() => speakText(example)}
-              className="flex w-full items-center gap-2.5 rounded-2xl border border-white/90 bg-white/90 px-3 py-2 text-left shadow-xs ring-1 ring-slate-200/70 backdrop-blur-md transition hover:bg-white sm:gap-3"
+              className="flex w-full items-center gap-3 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-left shadow-2xs transition hover:border-slate-300 hover:shadow-xs"
               title="Hear example"
               aria-label="Hear example"
             >
               <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${theme.soft}`}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${theme.soft}`}
               >
                 <Volume2 className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="font-serif text-sm font-bold leading-snug text-slate-900 sm:text-base">
+                <p className="font-serif text-sm font-bold leading-snug text-slate-900 sm:text-[15px]">
                   “{example}”
                 </p>
-                <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+                <p className="mt-0.5 text-[11px] font-medium text-slate-500 sm:text-xs">
                   {exampleNative}
                 </p>
               </div>
             </button>
           </div>
+
+          {hasMedia && (
+            <div className="border-t border-slate-200/80 sm:col-span-6 sm:border-t-0 sm:border-l">
+              <VerbHeroMedia
+                slides={heroSlides}
+                activeSlideIdx={activeSlideIdx}
+                onSpeakText={speakText}
+              />
+            </div>
+          )}
         </div>
 
-        {/* CONJUGATIONS */}
+        {/* ALIGNED CONJUGATION TABLE */}
         <div
-          className={`flex flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl md:max-h-[340px] ${theme.panel}`}
+          className={`flex flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl ${theme.panel}`}
         >
           <div
-            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4 ${theme.head}`}
+            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 ${theme.head}`}
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px]">
                 {allRowsClicked
                   ? "All words heard — ready to continue!"
-                  : "Click each word below to unlock Next"}
+                  : "Tap each word below to unlock Next"}
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black transition ${
@@ -597,9 +592,7 @@ export function VerbPage1Tables() {
                   <Volume2 className="h-3 w-3" />
                 )}
                 <span>
-                  {allRowsClicked
-                    ? `${rows.length}/${rows.length} heard`
-                    : `${heardRowCount}/${rows.length} heard`}
+                  {heardRowCount}/{rows.length} heard
                 </span>
               </span>
             </div>
@@ -613,7 +606,7 @@ export function VerbPage1Tables() {
                     .join(". "),
                 )
               }
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black transition sm:gap-1.5 sm:px-3 sm:text-[11px] ${theme.soft}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black transition ${theme.soft}`}
             >
               <Volume2 className="h-3.5 w-3.5" />
               Play all
@@ -645,7 +638,7 @@ export function VerbPage1Tables() {
                       void playRowAudio(row, phrase);
                     }
                   }}
-                  className={`flex min-h-[58px] flex-1 cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 transition sm:gap-5 sm:px-4 sm:py-0 ${
+                  className={`grid min-h-[58px] flex-1 cursor-pointer grid-cols-[1fr_auto] items-center gap-3 px-4 py-2.5 transition sm:grid-cols-[84px_112px_1fr_auto] sm:gap-4 sm:py-0 ${
                     highlightedRowId === row.id
                       ? theme.highlight
                       : isHeard
@@ -654,7 +647,7 @@ export function VerbPage1Tables() {
                   }`}
                 >
                   {/* MOBILE */}
-                  <div className="min-w-0 flex-1 sm:hidden">
+                  <div className="min-w-0 sm:hidden">
                     <div className="flex flex-wrap items-baseline gap-x-1.5 leading-tight">
                       <span className="font-serif text-sm font-medium text-slate-500">
                         {row.subject}
@@ -670,22 +663,21 @@ export function VerbPage1Tables() {
                     </p>
                   </div>
 
-                  {/* DESKTOP */}
-                  <span className="hidden w-32 shrink-0 text-right font-serif text-2xl text-slate-500 sm:inline">
+                  {/* DESKTOP ALIGNED COLUMNS */}
+                  <span className="hidden text-right font-serif text-lg font-medium text-slate-500 sm:block">
                     {row.subject}
                   </span>
-                  <div className="hidden min-w-0 flex-1 items-center gap-5 sm:flex">
-                    <span
-                      className={`w-36 shrink-0 font-serif text-3xl font-black italic ${theme.text}`}
-                    >
-                      {row.conjugation}
-                    </span>
-                    <span className="truncate text-sm font-medium text-slate-400">
-                      {row.translation}
-                    </span>
-                  </div>
+                  <span
+                    className={`hidden font-serif text-2xl font-black italic sm:block ${theme.text}`}
+                  >
+                    {row.conjugation}
+                  </span>
+                  <span className="hidden truncate border-l border-slate-200/80 pl-4 text-sm font-semibold text-slate-500 sm:block">
+                    {row.translation}
+                  </span>
 
-                  <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  {/* CONTROLS */}
+                  <div className="flex shrink-0 items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -693,7 +685,7 @@ export function VerbPage1Tables() {
                         markRowClicked(row.id);
                         void playRowAudio(row, phrase);
                       }}
-                      className={`relative flex h-8 w-8 items-center justify-center rounded-full transition sm:h-9 sm:w-9 ${
+                      className={`relative flex h-9 w-9 items-center justify-center rounded-full transition ${
                         isHeard
                           ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
                           : `${theme.soft} ring-2 ring-amber-300/70`
@@ -701,7 +693,7 @@ export function VerbPage1Tables() {
                       title={`Hear "${phrase}"`}
                       aria-label={`Hear ${phrase}`}
                     >
-                      <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      <Volume2 className="h-4 w-4" />
                       {isHeard ? (
                         <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
                           <Check className="h-2 w-2 stroke-[4]" />
@@ -717,13 +709,13 @@ export function VerbPage1Tables() {
                         markRowClicked(row.id);
                         openTryModal(row, table.verb, table.tense || "Présent");
                       }}
-                      className={`inline-flex h-8 w-[60px] items-center justify-center gap-1 rounded-full border text-[11px] font-black transition sm:h-9 sm:w-[72px] sm:text-xs ${
+                      className={`inline-flex h-9 w-[72px] items-center justify-center gap-1 rounded-full border text-xs font-black transition ${
                         passed
                           ? "border-emerald-300 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
-                      <Mic className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                      <Mic className="h-3.5 w-3.5" />
                       {typeof score === "number" ? `${score}%` : "Try"}
                     </button>
                   </div>
@@ -733,7 +725,7 @@ export function VerbPage1Tables() {
           </div>
         </div>
 
-        {/* SPELLING + SOUND */}
+        {/* UNIFIED TIPS (Pro Tip + Spelling + Sound) */}
         <TipCarousel tips={tips} theme={theme} />
       </Reveal>
 
@@ -754,10 +746,10 @@ export function VerbPage1Tables() {
           )}
 
           {!allRowsClicked && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-black text-amber-800 ring-1 ring-amber-200/80 sm:text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 ring-1 ring-amber-200/80">
               <Volume2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span>
-                Click {remainingCount} more word
+                Tap {remainingCount} more word
                 {remainingCount === 1 ? "" : "s"} to continue
               </span>
             </span>
@@ -775,7 +767,7 @@ export function VerbPage1Tables() {
               setViewIdx(effectiveViewIdx + 1);
             }
           }}
-          className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-5 py-2.5 text-xs font-black whitespace-nowrap shadow-sm transition sm:w-auto sm:px-6 ${
+          className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-6 py-2.5 text-xs font-black whitespace-nowrap shadow-sm transition sm:w-auto ${
             allRowsClicked
               ? `bg-gradient-to-b text-white hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${theme.cta}`
               : "cursor-not-allowed border-slate-300 bg-slate-200 text-slate-400 shadow-none"
