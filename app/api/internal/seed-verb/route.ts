@@ -6,7 +6,7 @@ import type { SeedVerbJobPayload } from "@/lib/qstash";
 import {
   findExistingMediaLockForVerb,
   seedSheet,
-} from "@/lib/seed/sheet-seeder";
+} from "@/lib/foundation/sheet-seeder";
 
 async function handler(req: NextRequest) {
   const body = (await req.json()) as SeedVerbJobPayload;
