@@ -31,11 +31,17 @@ interface VerbHeroMediaProps {
 type StagePhase = "intro" | "playing" | "ended";
 type CaptionBeat = "all" | "focus" | "sentence";
 
-const SMOOTH_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const INTRO_DURATION_MS = 1900;
-const IMAGE_PLAY_DURATION_MS = 5200;
+const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const INTRO_DURATION_MS = 1850;
+const IMAGE_PLAY_DURATION_MS = 5400;
 
 const primarySubject = (subject = "") => subject.split("/")[0].trim();
+
+const allSubjects = (subject = "") =>
+  subject
+    .split("/")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 const joinPhrase = (subject = "", conjugation = "") => {
   const primary = primarySubject(subject);
@@ -47,11 +53,12 @@ function escapeRegExp(str: string) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function normalizeToken(str: string) {
+/** Keeps apostrophes intact so "J'" + "ai" matches "J'ai". */
+function cleanToken(str: string) {
   return str
     .toLowerCase()
     .replace(/’/g, "'")
-    .replace(/^[«»“”"'.,!?;:()]+|[«»“”"'.,!?;:()]+$/g, "");
+    .replace(/^[«»“”".,!?;:()]+|[«»“”".,!?;:()]+$/g, "");
 }
 
 function findMatchingRowIdx(
@@ -63,19 +70,22 @@ function findMatchingRowIdx(
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    const conj = (r.conjugation || "").trim().toLowerCase();
-    const subj = primarySubject(r.subject).toLowerCase().replace(/’/g, "'");
+    const conj = (r.conjugation || "").trim().toLowerCase().replace(/’/g, "'");
     if (!conj) continue;
-    const joined = subj.endsWith("'") ? `${subj}${conj}` : `${subj} ${conj}`;
-    const rx = new RegExp(
-      `(?<![\\p{L}\\p{N}])${escapeRegExp(joined)}(?![\\p{L}\\p{N}])`,
-      "iu",
-    );
-    if (rx.test(normExample)) return i;
+
+    for (const rawSubj of allSubjects(r.subject)) {
+      const subj = rawSubj.toLowerCase().replace(/’/g, "'");
+      const joined = subj.endsWith("'") ? `${subj}${conj}` : `${subj} ${conj}`;
+      const rx = new RegExp(
+        `(?<![\\p{L}\\p{N}])${escapeRegExp(joined)}(?![\\p{L}\\p{N}])`,
+        "iu",
+      );
+      if (rx.test(normExample)) return i;
+    }
   }
 
   for (let i = 0; i < rows.length; i++) {
-    const conj = (rows[i].conjugation || "").trim().toLowerCase();
+    const conj = (rows[i].conjugation || "").trim().toLowerCase().replace(/’/g, "'");
     if (!conj) continue;
     const rx = new RegExp(
       `(?<![\\p{L}\\p{N}])${escapeRegExp(conj)}(?![\\p{L}\\p{N}])`,
@@ -87,90 +97,86 @@ function findMatchingRowIdx(
   return 0;
 }
 
-function getHighlightedWordIndices(
-  words: string[],
+interface SentenceSegment {
+  text: string;
+  trailingPunct?: string;
+  highlight: boolean;
+}
+
+function buildSentenceSegments(
+  sentence: string,
   row?: HeroMediaSlide["rows"][number],
-): Set<number> {
-  const matched = new Set<number>();
-  if (!row || words.length === 0) return matched;
+): SentenceSegment[] {
+  const words = (sentence || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  if (!row) return words.map((w) => ({ text: w, highlight: false }));
 
-  const conj = normalizeToken(row.conjugation || "");
-  const subj = normalizeToken(primarySubject(row.subject));
-  const joined = subj
-    ? subj.endsWith("'")
-      ? `${subj}${conj}`
-      : `${subj} ${conj}`
-    : conj;
+  const normWords = words.map(cleanToken);
+  const conj = cleanToken(row.conjugation || "");
+  const subjects = allSubjects(row.subject).map(cleanToken).filter(Boolean);
 
-  const normWords = words.map(normalizeToken);
+  let start = -1;
+  let len = 0;
 
-  // 1. Two-word match (e.g., "tu as", "nous avons")
-  if (joined.includes(" ")) {
-    const parts = joined.split(/\s+/);
+  // 1. Exact subject + conjugation match (handles "J'ai", "Tu as", "Elle a", "Nous avons")
+  for (const subj of subjects) {
+    const joined = subj.endsWith("'") ? `${subj}${conj}` : `${subj} ${conj}`;
+    const parts = joined.split(/\s+/).filter(Boolean);
     for (let i = 0; i <= normWords.length - parts.length; i++) {
       if (parts.every((p, offset) => normWords[i + offset] === p)) {
-        parts.forEach((_, offset) => matched.add(i + offset));
-        return matched;
+        start = i;
+        len = parts.length;
+        break;
+      }
+    }
+    if (start >= 0) break;
+  }
+
+  // 2. Fallback: match conjugated verb token alone
+  if (start < 0 && conj) {
+    for (let i = 0; i < normWords.length; i++) {
+      if (normWords[i] === conj) {
+        start = i;
+        len = 1;
+        break;
       }
     }
   }
 
-  // 2. Single elided token match (e.g., "j'ai")
-  for (let i = 0; i < normWords.length; i++) {
-    if (normWords[i] === joined) {
-      matched.add(i);
-      return matched;
+  if (start < 0) return words.map((w) => ({ text: w, highlight: false }));
+
+  const segments: SentenceSegment[] = [];
+  for (let i = 0; i < words.length; i++) {
+    if (i === start) {
+      const phraseWords = words.slice(start, start + len);
+      const last = phraseWords[phraseWords.length - 1];
+      const match = last.match(/^(.+?)([.,!?;:»”"]+ )?$|^(.+?)([.,!?;:»”"]+)$/);
+      if (match && match[3] && match[4]) {
+        phraseWords[phraseWords.length - 1] = match[3];
+        segments.push({
+          text: phraseWords.join(" "),
+          trailingPunct: match[4],
+          highlight: true,
+        });
+      } else {
+        segments.push({ text: phraseWords.join(" "), highlight: true });
+      }
+      i += len - 1;
+    } else {
+      segments.push({ text: words[i], highlight: false });
     }
   }
 
-  // 3. Conjugation-only fallback
-  for (let i = 0; i < normWords.length; i++) {
-    if (conj && normWords[i] === conj) {
-      matched.add(i);
-      return matched;
-    }
-  }
-
-  return matched;
+  return segments;
 }
 
 function beatFromProgress(progress: number): CaptionBeat {
   if (progress < 0.28) return "all";
-  if (progress < 0.54) return "focus";
+  if (progress < 0.52) return "focus";
   return "sentence";
 }
 
-function SplitVerb({
-  subject,
-  conjugation,
-  accentTextClass,
-  subjectClassName = "text-slate-500",
-  conjugationClassName = "font-bold italic",
-}: {
-  subject: string;
-  conjugation: string;
-  accentTextClass: string;
-  subjectClassName?: string;
-  conjugationClassName?: string;
-}) {
-  const primary = primarySubject(subject);
-  const elided = /['’]$/.test(primary);
-
-  return (
-    <span className="inline-flex items-baseline whitespace-nowrap font-serif">
-      {primary && (
-        <span className={`${subjectClassName} ${elided ? "" : "mr-1"}`}>
-          {primary}
-        </span>
-      )}
-      <span className={`${conjugationClassName} ${accentTextClass}`}>
-        {conjugation.trim()}
-      </span>
-    </span>
-  );
-}
-
-/** Bright, native intro card matching the left panel of the hero sheet */
+/** Clean white intro card matching the left side of the hero & automatically themed via accentClass / accentTextClass */
 function NativeIntroOverlay({
   slide,
   compact = false,
@@ -182,44 +188,38 @@ function NativeIntroOverlay({
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.03, filter: "blur(6px)" }}
-      transition={{ duration: 0.45, ease: SMOOTH_EASE }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.38, ease: EASE }}
       className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-white px-6 text-center"
     >
-      {/* Ultra-soft tinted glow inspired by the bright card palette */}
-      {slide.imageUrl && (
-        <motion.img
-          src={slide.imageUrl}
-          alt=""
-          aria-hidden="true"
-          initial={{ scale: 1.08, opacity: 0 }}
-          animate={{ scale: 1.02, opacity: 0.12 }}
-          transition={{ duration: 1.4, ease: SMOOTH_EASE }}
-          className="absolute inset-0 h-full w-full object-cover blur-2xl saturate-125"
-        />
-      )}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.78)_0%,rgba(255,255,255,0.94)_70%,#ffffff_100%)]" />
+      {/* Faint theme-tinted ambient halo using the slide's own accentClass (blue / purple / etc.) */}
+      <div
+        className={`pointer-events-none absolute -top-20 h-52 w-52 rounded-full opacity-[0.09] blur-3xl ${slide.accentClass}`}
+      />
+      <div
+        className={`pointer-events-none absolute -bottom-24 h-56 w-56 rounded-full opacity-[0.07] blur-3xl ${slide.accentClass}`}
+      />
 
       <div className="relative z-10 flex flex-col items-center">
-        {/* Subtle tense eyebrow */}
-        <motion.p
-          initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={{ duration: 0.5, delay: 0.06, ease: SMOOTH_EASE }}
-          className={`font-bold tracking-[0.2em] text-slate-400 uppercase ${
-            compact ? "text-[10px]" : "text-xs"
-          }`}
-        >
-          {slide.tense}
-        </motion.p>
+        <div className="overflow-hidden">
+          <motion.p
+            initial={{ y: "100%", opacity: 0 }}
+            animate={{ y: "0%", opacity: 1 }}
+            transition={{ duration: 0.45, delay: 0.05, ease: EASE }}
+            className={`font-bold tracking-[0.22em] text-slate-400 uppercase ${
+              compact ? "text-[10px]" : "text-xs"
+            }`}
+          >
+            {slide.tense}
+          </motion.p>
+        </div>
 
-        {/* Big italic verb matching the left card */}
         <div className="mt-1 overflow-hidden pb-1">
           <motion.h3
-            initial={{ y: "90%", opacity: 0, filter: "blur(6px)" }}
-            animate={{ y: "0%", opacity: 1, filter: "blur(0px)" }}
-            transition={{ duration: 0.65, delay: 0.12, ease: SMOOTH_EASE }}
-            className={`font-serif font-black italic tracking-[-0.02em] ${
+            initial={{ y: "100%", opacity: 0 }}
+            animate={{ y: "0%", opacity: 1 }}
+            transition={{ duration: 0.58, delay: 0.12, ease: EASE }}
+            className={`font-serif font-black italic tracking-[-0.025em] ${
               slide.accentTextClass
             } ${compact ? "text-4xl sm:text-5xl" : "text-6xl sm:text-7xl"}`}
           >
@@ -227,36 +227,36 @@ function NativeIntroOverlay({
           </motion.h3>
         </div>
 
-        {/* Accent rule */}
         <motion.div
-          initial={{ scaleX: 0, opacity: 0 }}
-          animate={{ scaleX: 1, opacity: 1 }}
-          transition={{ duration: 0.55, delay: 0.28, ease: SMOOTH_EASE }}
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.5, delay: 0.26, ease: EASE }}
           className={`my-2 h-[2px] origin-center rounded-full ${
             compact ? "w-10" : "my-3.5 w-14"
           } ${slide.accentClass}`}
         />
 
-        {/* Meaning in light slate italic */}
         {slide.meaning && (
-          <motion.p
-            initial={{ opacity: 0, y: 6, filter: "blur(3px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{ duration: 0.5, delay: 0.36, ease: SMOOTH_EASE }}
-            className={`font-serif italic font-medium text-slate-500 ${
-              compact ? "text-sm sm:text-base" : "text-lg sm:text-xl"
-            }`}
-          >
-            {slide.meaning}
-          </motion.p>
+          <div className="overflow-hidden">
+            <motion.p
+              initial={{ y: "100%", opacity: 0 }}
+              animate={{ y: "0%", opacity: 1 }}
+              transition={{ duration: 0.48, delay: 0.34, ease: EASE }}
+              className={`font-serif italic font-medium text-slate-500 ${
+                compact ? "text-sm sm:text-base" : "text-lg sm:text-xl"
+              }`}
+            >
+              {slide.meaning}
+            </motion.p>
+          </div>
         )}
       </div>
     </motion.div>
   );
 }
 
-/** Floating frosted-white caption dock synced to video playback */
-function FloatingCaptionDock({
+/** Crisp white text overlays directly on the video — zero white box, vivid verb highlight swipe */
+function VideoCaptionOverlay({
   slide,
   rows,
   spotlightIdx,
@@ -270,144 +270,157 @@ function FloatingCaptionDock({
   compact?: boolean;
 }) {
   const activeRow = rows[spotlightIdx] || rows[0];
-  const sentenceWords = useMemo(
-    () => (slide.exampleTarget || "").trim().split(/\s+/).filter(Boolean),
-    [slide.exampleTarget],
-  );
-  const highlightedIndices = useMemo(
-    () => getHighlightedWordIndices(sentenceWords, activeRow),
-    [sentenceWords, activeRow],
+  const segments = useMemo(
+    () => buildSentenceSegments(slide.exampleTarget, activeRow),
+    [slide.exampleTarget, activeRow],
   );
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center ${
-        compact ? "px-3 pb-3" : "px-6 pb-5"
+      className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end ${
+        compact ? "px-4 pb-3.5" : "px-7 pb-6"
       }`}
     >
-      <motion.div
-        layout
-        transition={{ duration: 0.45, ease: SMOOTH_EASE }}
-        className={`w-full overflow-hidden rounded-2xl bg-white/90 shadow-[0_8px_30px_rgba(15,23,42,0.18)] ring-1 ring-white/80 backdrop-blur-md ${
-          compact ? "max-w-[96%] px-3.5 py-2" : "max-w-[82%] px-5 py-3"
-        }`}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          {beat === "all" && rows.length > 0 && (
-            <motion.div
-              key="dock-all"
-              initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -8, filter: "blur(4px)" }}
-              transition={{ duration: 0.38, ease: SMOOTH_EASE }}
-              className="flex items-center justify-around gap-2"
-            >
-              {rows.map((row, idx) => {
-                const isMatch = idx === spotlightIdx;
-                return (
-                  <motion.div
-                    key={row.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: isMatch ? 1 : 0.65, y: 0 }}
-                    transition={{
-                      duration: 0.4,
-                      delay: idx * 0.08,
-                      ease: SMOOTH_EASE,
-                    }}
-                    className={`rounded-xl px-2.5 py-1 transition-colors ${
-                      isMatch ? "bg-slate-100/90 ring-1 ring-slate-200/80" : ""
-                    } ${compact ? "text-sm sm:text-[15px]" : "text-lg sm:text-xl"}`}
-                  >
-                    <SplitVerb
-                      subject={row.subject}
-                      conjugation={row.conjugation}
-                      accentTextClass={slide.accentTextClass}
+      <AnimatePresence mode="wait" initial={false}>
+        {/* BEAT 1: All 3 forms in crisp white, matching one underlined in accent color */}
+        {beat === "all" && rows.length > 0 && (
+          <motion.div
+            key="caption-all"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.28, ease: EASE }}
+            className="flex flex-wrap items-baseline gap-x-4 gap-y-1"
+          >
+            {rows.map((row, idx) => {
+              const isMatch = idx === spotlightIdx;
+              return (
+                <motion.span
+                  key={row.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: isMatch ? 1 : 0.62, y: 0 }}
+                  transition={{ duration: 0.34, delay: idx * 0.06, ease: EASE }}
+                  className={`relative pb-1 font-serif italic tracking-[-0.01em] text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.45)] ${
+                    isMatch
+                      ? compact
+                        ? "text-lg font-black sm:text-xl"
+                        : "text-2xl font-black sm:text-[26px]"
+                      : compact
+                        ? "text-[15px] font-medium sm:text-base"
+                        : "text-lg font-medium sm:text-xl"
+                  }`}
+                >
+                  {joinPhrase(row.subject, row.conjugation)}
+                  {isMatch && (
+                    <motion.span
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.4, delay: 0.14, ease: EASE }}
+                      className={`absolute inset-x-0 bottom-0 h-[2.5px] origin-left rounded-full ${slide.accentClass}`}
                     />
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          )}
+                  )}
+                </motion.span>
+              );
+            })}
+          </motion.div>
+        )}
 
-          {beat === "focus" && activeRow && (
-            <motion.div
-              key={`dock-focus-${activeRow.id}`}
-              initial={{ opacity: 0, y: 10, filter: "blur(5px)", scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)", scale: 1 }}
-              exit={{ opacity: 0, y: -8, filter: "blur(4px)", scale: 0.98 }}
-              transition={{ duration: 0.42, ease: SMOOTH_EASE }}
-              className="flex items-center justify-center py-0.5"
+        {/* BEAT 2: Spotlighted verb with crisp accent highlight swipe */}
+        {beat === "focus" && activeRow && (
+          <motion.div
+            key={`caption-focus-${activeRow.id}`}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="flex items-center"
+          >
+            <span
+              className={`relative inline-block font-serif font-black italic tracking-[-0.02em] text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.2)] ${
+                compact
+                  ? "px-2.5 py-0.5 text-2xl sm:text-[28px]"
+                  : "px-3.5 py-1 text-3xl sm:text-5xl"
+              }`}
             >
-              <span
-                className={
-                  compact ? "text-2xl sm:text-[26px]" : "text-3xl sm:text-4xl"
-                }
-              >
-                <SplitVerb
-                  subject={activeRow.subject}
-                  conjugation={activeRow.conjugation}
-                  accentTextClass={slide.accentTextClass}
-                  subjectClassName="font-serif font-medium text-slate-500"
-                  conjugationClassName="font-black italic"
-                />
-              </span>
-            </motion.div>
-          )}
+              <motion.span
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.38, delay: 0.05, ease: EASE }}
+                className={`absolute inset-0 -z-10 origin-left rounded-lg shadow-lg ${slide.accentClass}`}
+              />
+              {joinPhrase(activeRow.subject, activeRow.conjugation)}
+            </span>
+          </motion.div>
+        )}
 
-          {beat === "sentence" && sentenceWords.length > 0 && (
-            <motion.div
-              key={`dock-sentence-${slide.id}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6, filter: "blur(4px)" }}
-              transition={{ duration: 0.35, ease: SMOOTH_EASE }}
-              className="flex flex-col items-center text-center"
+        {/* BEAT 3: Crisp white sentence directly over video with verb highlighted in accent color */}
+        {beat === "sentence" && segments.length > 0 && (
+          <motion.div
+            key={`caption-sentence-${slide.id}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.28, ease: EASE }}
+            className="flex flex-col items-start gap-1"
+          >
+            <p
+              className={`max-w-[95%] font-serif font-semibold leading-[1.35] text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.5)] ${
+                compact ? "text-[15px] sm:text-[17px]" : "text-xl sm:text-2xl"
+              }`}
             >
-              <p
-                className={`flex flex-wrap items-baseline justify-center gap-x-[0.28em] font-serif leading-snug text-slate-800 ${
-                  compact
-                    ? "text-[13px] font-semibold sm:text-[14px]"
-                    : "text-lg font-semibold sm:text-xl"
+              {segments.map((seg, idx) =>
+                seg.highlight ? (
+                  <span key={`seg-${idx}`} className="whitespace-nowrap">
+                    <span className="relative mr-[0.26em] inline-block px-1.5 py-[1px] font-black italic text-white">
+                      <motion.span
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
+                        transition={{
+                          duration: 0.4,
+                          delay: 0.12 + Math.min(idx * 0.04, 0.2),
+                          ease: EASE,
+                        }}
+                        className={`absolute inset-0 -z-10 origin-left rounded-md shadow-sm ${slide.accentClass}`}
+                      />
+                      {seg.text}
+                    </span>
+                    {seg.trailingPunct && (
+                      <span className="mr-[0.26em]">{seg.trailingPunct}</span>
+                    )}
+                  </span>
+                ) : (
+                  <motion.span
+                    key={`seg-${idx}`}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.28,
+                      delay: Math.min(idx * 0.045, 0.4),
+                      ease: EASE,
+                    }}
+                    className="mr-[0.26em] inline-block"
+                  >
+                    {seg.text}
+                  </motion.span>
+                ),
+              )}
+            </p>
+
+            {slide.exampleNative && (
+              <motion.p
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.28, ease: EASE }}
+                className={`line-clamp-1 font-medium text-white/80 [text-shadow:0_1px_8px_rgba(0,0,0,0.55)] ${
+                  compact ? "text-[11px] sm:text-xs" : "text-sm"
                 }`}
               >
-                {sentenceWords.map((word, idx) => {
-                  const isHighlighted = highlightedIndices.has(idx);
-                  return (
-                    <motion.span
-                      key={`${idx}-${word}`}
-                      initial={{ opacity: 0, y: 7, filter: "blur(4px)" }}
-                      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                      transition={{
-                        duration: 0.38,
-                        delay: Math.min(idx * 0.055, 0.55),
-                        ease: SMOOTH_EASE,
-                      }}
-                      className={
-                        isHighlighted
-                          ? `font-black italic ${slide.accentTextClass}`
-                          : ""
-                      }
-                    >
-                      {word}
-                    </motion.span>
-                  );
-                })}
-              </p>
-
-              {!compact && slide.exampleNative && (
-                <motion.p
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, delay: 0.35, ease: SMOOTH_EASE }}
-                  className="mt-1 text-xs font-medium text-slate-500 sm:text-sm"
-                >
-                  {slide.exampleNative}
-                </motion.p>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
+                {slide.exampleNative}
+              </motion.p>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -432,10 +445,10 @@ function PosterPlayButton({
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.92 }}
-      transition={{ duration: 0.3, ease: SMOOTH_EASE }}
+      transition={{ duration: 0.25, ease: EASE }}
       whileHover={{ scale: 1.07 }}
-      whileTap={{ scale: 0.95 }}
-      className={`relative z-20 flex items-center justify-center rounded-full bg-white/92 text-slate-900 shadow-[0_10px_30px_rgba(15,23,42,0.28)] ring-1 ring-white backdrop-blur-md transition-colors hover:bg-white ${
+      whileTap={{ scale: 0.94 }}
+      className={`relative z-20 flex items-center justify-center rounded-full bg-white/92 text-slate-900 shadow-[0_10px_30px_rgba(15,23,42,0.3)] ring-1 ring-white backdrop-blur-md transition-colors hover:bg-white ${
         size === "lg" ? "h-20 w-20" : "h-14 w-14"
       }`}
     >
@@ -456,13 +469,11 @@ export function VerbHeroMedia({
 }: VerbHeroMediaProps) {
   const previewSlide = slides[activeSlideIdx] || slides[0];
 
-  // Inline card state
   const [phase, setPhase] = useState<StagePhase>("intro");
   const [progress, setProgress] = useState(0);
   const [videoFailed, setVideoFailed] = useState(false);
   const [runNonce, setRunNonce] = useState(0);
 
-  // Theater modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [modalSlideIdx, setModalSlideIdx] = useState(activeSlideIdx);
   const [modalPhase, setModalPhase] = useState<StagePhase>("intro");
@@ -510,7 +521,6 @@ export function VerbHeroMedia({
   const inlineBeat = beatFromProgress(progress);
   const modalBeat = beatFromProgress(modalProgress);
 
-  // Silent playback starter (never triggers unsolicited TTS)
   const startInlinePlayback = useCallback(() => {
     if (!previewSlide) return;
     setVideoFailed(false);
@@ -531,7 +541,6 @@ export function VerbHeroMedia({
     [slides],
   );
 
-  // Reset inline sequence when active slide changes
   useEffect(() => {
     if (!previewSlide) return;
     setVideoFailed(false);
@@ -540,14 +549,12 @@ export function VerbHeroMedia({
     setRunNonce((n) => n + 1);
   }, [previewSlide?.id]);
 
-  // Pause inline stage whenever modal opens
   useEffect(() => {
     if (!modalOpen) return;
     if (previewVideoRef.current) previewVideoRef.current.pause();
     setPhase("ended");
   }, [modalOpen]);
 
-  // Inline intro -> playing
   useEffect(() => {
     if (!previewSlide || modalOpen || phase !== "intro") return;
     const timer = window.setTimeout(() => {
@@ -557,7 +564,6 @@ export function VerbHeroMedia({
     return () => window.clearTimeout(timer);
   }, [previewSlide?.id, modalOpen, phase, runNonce]);
 
-  // Inline playing controller
   useEffect(() => {
     if (!previewSlide || modalOpen || phase !== "playing") return;
 
@@ -594,7 +600,6 @@ export function VerbHeroMedia({
     }
   }, [phase]);
 
-  // Escape closes modal
   useEffect(() => {
     if (!modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -604,7 +609,6 @@ export function VerbHeroMedia({
     return () => window.removeEventListener("keydown", onKey);
   }, [modalOpen]);
 
-  // Modal intro -> playing (silent!)
   useEffect(() => {
     if (!modalOpen || !modalSlide || modalPhase !== "intro") return;
     const timer = window.setTimeout(() => {
@@ -614,7 +618,6 @@ export function VerbHeroMedia({
     return () => window.clearTimeout(timer);
   }, [modalOpen, modalSlide?.id, modalPhase, modalRunNonce]);
 
-  // Modal playing controller
   useEffect(() => {
     if (!modalOpen || !modalSlide || modalPhase !== "playing") return;
 
@@ -683,7 +686,6 @@ export function VerbHeroMedia({
             : ""
         }`}
       >
-        {/* Video layer (plays once, muted, no loop) */}
         {hasInlineVideo && (
           <video
             key={previewSlide.videoUrl}
@@ -707,7 +709,6 @@ export function VerbHeroMedia({
           />
         )}
 
-        {/* Still poster image (visible on end & for image-only slides) */}
         <AnimatePresence>
           {showInlinePoster && previewSlide.imageUrl && (
             <motion.img
@@ -721,12 +722,12 @@ export function VerbHeroMedia({
               }}
               exit={{ opacity: 0 }}
               transition={{
-                opacity: { duration: 0.4, ease: SMOOTH_EASE },
+                opacity: { duration: 0.35, ease: EASE },
                 scale: {
                   duration:
                     phase === "playing" && !hasInlineVideo
                       ? IMAGE_PLAY_DURATION_MS / 1000
-                      : 0.5,
+                      : 0.45,
                   ease: "linear",
                 },
               }}
@@ -735,14 +736,27 @@ export function VerbHeroMedia({
           )}
         </AnimatePresence>
 
-        {/* Ended state: clean still image + centered frosted Play button */}
+        {/* Soft bottom gradient scrim only during caption playback */}
+        <AnimatePresence>
+          {phase === "playing" && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-32 bg-gradient-to-t from-slate-950/80 via-slate-950/38 to-transparent"
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Ended state: clean still image + frosted Play button */}
         <AnimatePresence>
           {phase === "ended" && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.25 }}
               onClick={startInlinePlayback}
               className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-slate-900/15 transition-colors hover:bg-slate-900/20"
             >
@@ -755,7 +769,7 @@ export function VerbHeroMedia({
           )}
         </AnimatePresence>
 
-        {/* Native white intro card matching the left side of the hero */}
+        {/* White intro card themed automatically by slide.accentClass / accentTextClass */}
         <AnimatePresence>
           {phase === "intro" && (
             <NativeIntroOverlay
@@ -766,9 +780,9 @@ export function VerbHeroMedia({
           )}
         </AnimatePresence>
 
-        {/* Frosted-white floating caption dock synced to playback */}
+        {/* Crisp white caption sequence directly over video */}
         {phase === "playing" && (
-          <FloatingCaptionDock
+          <VideoCaptionOverlay
             slide={previewSlide}
             rows={previewRows}
             spotlightIdx={activeSpotlightIdx}
@@ -777,7 +791,7 @@ export function VerbHeroMedia({
           />
         )}
 
-        {/* Top-right controls only (no redundant badge) */}
+        {/* Top-right controls only */}
         <div className="absolute right-3 top-2.5 z-30 flex items-center gap-1.5">
           {phase === "playing" && (
             <button
@@ -801,15 +815,15 @@ export function VerbHeroMedia({
           </button>
         </div>
 
-        {/* Hairline progress indicator flush along bottom edge */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/40">
+        {/* Hairline bottom progress bar */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/30">
           {phase === "intro" && (
             <motion.div
               key={`intro-bar-${previewSlide.id}-${runNonce}`}
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
               transition={{ duration: INTRO_DURATION_MS / 1000, ease: "linear" }}
-              className={`h-full origin-left opacity-60 ${previewSlide.accentClass}`}
+              className={`h-full origin-left opacity-70 ${previewSlide.accentClass}`}
             />
           )}
           {phase === "playing" && (
@@ -821,7 +835,7 @@ export function VerbHeroMedia({
         </div>
       </div>
 
-      {/* BRIGHT 16:9 THEATER MODAL */}
+      {/* 16:9 THEATER MODAL */}
       <AnimatePresence>
         {modalOpen && (
           <motion.div
@@ -839,11 +853,10 @@ export function VerbHeroMedia({
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
-              transition={{ duration: 0.32, ease: SMOOTH_EASE }}
+              transition={{ duration: 0.3, ease: EASE }}
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-4xl overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl ring-1 ring-slate-200/80"
             >
-              {/* Modal header */}
               <div className="flex items-center justify-between border-b border-slate-100 px-6 py-3.5">
                 <div className="flex min-w-0 items-baseline gap-2.5">
                   <span
@@ -892,7 +905,6 @@ export function VerbHeroMedia({
                 </div>
               </div>
 
-              {/* 16:9 stage */}
               <div className="relative aspect-video w-full overflow-hidden bg-slate-100">
                 {hasModalVideo && (
                   <video
@@ -931,16 +943,28 @@ export function VerbHeroMedia({
                       }}
                       exit={{ opacity: 0 }}
                       transition={{
-                        opacity: { duration: 0.4, ease: SMOOTH_EASE },
+                        opacity: { duration: 0.35, ease: EASE },
                         scale: {
                           duration:
                             modalPhase === "playing" && !hasModalVideo
                               ? IMAGE_PLAY_DURATION_MS / 1000
-                              : 0.5,
+                              : 0.45,
                           ease: "linear",
                         },
                       }}
                       className="absolute inset-0 h-full w-full object-cover object-center"
+                    />
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence>
+                  {modalPhase === "playing" && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.3 }}
+                      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-slate-950/80 via-slate-950/38 to-transparent"
                     />
                   )}
                 </AnimatePresence>
@@ -955,7 +979,7 @@ export function VerbHeroMedia({
                 </AnimatePresence>
 
                 {modalPhase === "playing" && (
-                  <FloatingCaptionDock
+                  <VideoCaptionOverlay
                     slide={modalSlide}
                     rows={modalRows}
                     spotlightIdx={modalMatchIdx}
@@ -969,7 +993,7 @@ export function VerbHeroMedia({
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.3 }}
+                      transition={{ duration: 0.25 }}
                       onClick={() => startModalSlide(modalSlideIdx)}
                       className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-slate-900/15 transition-colors hover:bg-slate-900/20"
                     >
@@ -982,7 +1006,7 @@ export function VerbHeroMedia({
                   )}
                 </AnimatePresence>
 
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/40">
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/30">
                   {modalPhase === "intro" && (
                     <motion.div
                       key={`modal-intro-bar-${modalSlide.id}-${modalRunNonce}`}
@@ -992,7 +1016,7 @@ export function VerbHeroMedia({
                         duration: INTRO_DURATION_MS / 1000,
                         ease: "linear",
                       }}
-                      className={`h-full origin-left opacity-60 ${modalSlide.accentClass}`}
+                      className={`h-full origin-left opacity-70 ${modalSlide.accentClass}`}
                     />
                   )}
                   {modalPhase === "playing" && (
@@ -1004,7 +1028,6 @@ export function VerbHeroMedia({
                 </div>
               </div>
 
-              {/* Clean footer with explicit Listen + Replay buttons */}
               <div className="flex flex-col gap-4 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-1.5">
                   {modalRows.length > 0 && (
@@ -1017,24 +1040,19 @@ export function VerbHeroMedia({
                             : isMatch && modalBeat !== "all";
                         return (
                           <div key={row.id} className="relative pb-1">
-                            <span className="text-sm sm:text-base">
-                              <SplitVerb
-                                subject={row.subject}
-                                conjugation={row.conjugation}
-                                accentTextClass={
-                                  active
-                                    ? modalSlide.accentTextClass
-                                    : "text-slate-400"
-                                }
-                                subjectClassName={
-                                  active ? "text-slate-600" : "text-slate-400"
-                                }
-                              />
+                            <span
+                              className={`font-serif text-sm italic sm:text-base ${
+                                active
+                                  ? `font-black ${modalSlide.accentTextClass}`
+                                  : "font-medium text-slate-400"
+                              }`}
+                            >
+                              {joinPhrase(row.subject, row.conjugation)}
                             </span>
                             {active && (
                               <motion.div
                                 layoutId="modal-active-row-underline"
-                                transition={{ duration: 0.35, ease: SMOOTH_EASE }}
+                                transition={{ duration: 0.3, ease: EASE }}
                                 className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full ${modalSlide.accentClass}`}
                               />
                             )}
