@@ -65,6 +65,25 @@ async function resolveS3Key(key?: string | null): Promise<string | null> {
   }
 }
 
+const SHEET_INCLUDE = {
+  verbMeta: true,
+  bookMeta: true,
+  results: {
+    include: {
+      user: {
+        select: {
+          id: true,
+          firstName: true,
+          image: true,
+          avatarUrl: true,
+          username: true,
+          displayUsername: true,
+        },
+      },
+    },
+  },
+} as const;
+
 export async function getAllSheets() {
   const sessionUser = await requireUser();
 
@@ -100,24 +119,7 @@ export async function getAllSheets() {
         targetLanguage: { equals: targetLanguage, mode: "insensitive" },
       },
       orderBy: [{ orderIndex: "asc" }, { createdAt: "desc" }],
-      include: {
-        verbMeta: true,
-        bookMeta: true,
-        results: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                firstName: true,
-                image: true,
-                avatarUrl: true,
-                username: true,
-                displayUsername: true,
-              },
-            },
-          },
-        },
-      },
+      include: SHEET_INCLUDE,
     }),
   ]);
 
@@ -139,10 +141,11 @@ export async function getAllSheets() {
       continue;
     }
 
-    const verbKey = [...(s.targets || [])]
-      .map((t) => t.toLowerCase().trim())
-      .sort()
-      .join("|") || s.id;
+    const verbKey =
+      [...(s.targets || [])]
+        .map((t) => t.toLowerCase().trim())
+        .sort()
+        .join("|") || s.id;
 
     const existing = verbBestByTarget.get(verbKey);
     const rank = (sheet: typeof s) => {
@@ -181,29 +184,10 @@ export async function getAllSheets() {
 
 export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
 
-const SHEET_INCLUDE = {
-  verbMeta: true,
-  bookMeta: true,
-  results: {
-    include: {
-      user: {
-        select: {
-          id: true,
-          firstName: true,
-          image: true,
-          avatarUrl: true,
-          username: true,
-          displayUsername: true,
-        },
-      },
-    },
-  },
-} as const;
-
 export async function getSheet(sheetId: string) {
   const sessionUser = await requireUser();
 
-  const [requestedSheet, spriteProfile] = await Promise.all([
+  const [sheet, spriteProfile] = await Promise.all([
     prisma.spoonSheet.findUnique({
       where: { id: sheetId },
       include: SHEET_INCLUDE,
@@ -214,35 +198,7 @@ export async function getSheet(sheetId: string) {
     }),
   ]);
 
-  if (!requestedSheet) return null;
-
-  let sheet = requestedSheet;
-
-  // Always serve the user's matching levelBand for VERBS sheets (even if linked via a legacy/other-band ID)
-  if (sheet.type === SheetType.VERBS && sheet.targets.length > 0) {
-    const userLevelBand = await resolveUserLevelBand(
-      sessionUser.id,
-      normalizeLanguageName(sheet.targetLanguage, "French"),
-    );
-
-    if (sheet.levelBand !== userLevelBand) {
-      const matchedBandSheet = await prisma.spoonSheet.findFirst({
-        where: {
-          type: SheetType.VERBS,
-          status: "READY",
-          nativeLanguage: { equals: sheet.nativeLanguage, mode: "insensitive" },
-          targetLanguage: { equals: sheet.targetLanguage, mode: "insensitive" },
-          levelBand: userLevelBand,
-          targets: { equals: sheet.targets },
-        },
-        include: SHEET_INCLUDE,
-      });
-
-      if (matchedBandSheet) {
-        sheet = matchedBandSheet;
-      }
-    }
-  }
+  if (!sheet) return null;
 
   const pageUrls = (
     await Promise.all((sheet.pageKeys || []).map((k) => resolveS3Key(k)))

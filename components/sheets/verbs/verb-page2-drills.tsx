@@ -23,6 +23,49 @@ import { Reveal } from "@/components/ui/misc/reveal";
 
 type EntryStatus = "idle" | "correct" | "incorrect";
 
+function mixDrillQuestions<T extends { id: string; correctAnswer?: string }>(
+  items: T[],
+  seedStr: string,
+): T[] {
+  if (items.length <= 2) return items;
+
+  const buckets = new Map<string, T[]>();
+  for (const item of items) {
+    const key = (item.correctAnswer || item.id).trim().toLowerCase();
+    const list = buckets.get(key) ?? [];
+    list.push(item);
+    buckets.set(key, list);
+  }
+
+  let hash = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash * 31 + seedStr.charCodeAt(i)) >>> 0;
+  }
+
+  const groupKeys = Array.from(buckets.keys());
+  const rot = groupKeys.length > 0 ? hash % groupKeys.length : 0;
+  const orderedKeys = [...groupKeys.slice(rot), ...groupKeys.slice(0, rot)];
+
+  const mixed: T[] = [];
+  let round = 0;
+  while (mixed.length < items.length) {
+    const roundKeys =
+      round % 2 === 1 ? [...orderedKeys].reverse() : orderedKeys;
+    let added = false;
+    for (const k of roundKeys) {
+      const next = buckets.get(k)?.shift();
+      if (next) {
+        mixed.push(next);
+        added = true;
+      }
+    }
+    if (!added) break;
+    round++;
+  }
+
+  return mixed;
+}
+
 export function VerbPage2Drills() {
   const {
     sheet,
@@ -52,18 +95,27 @@ export function VerbPage2Drills() {
   const isPartialTouch = isTouch1Only || isTouch2Only;
 
   const s1Questions = useMemo(
-    () => questions.filter((q) => (q.tableId || "t1") === "t1"),
-    [questions],
+    () =>
+      mixDrillQuestions(
+        questions.filter((q) => (q.tableId || "t1") === "t1"),
+        `${sheet.id}:s1`,
+      ),
+    [questions, sheet.id],
   );
   const s2Questions = useMemo(
-    () => questions.filter((q) => q.tableId === "t2"),
-    [questions],
+    () =>
+      mixDrillQuestions(
+        questions.filter((q) => q.tableId === "t2"),
+        `${sheet.id}:s2`,
+      ),
+    [questions, sheet.id],
   );
 
   const scopedQuestions = useMemo(() => {
     if (isTouch1Only) return s1Questions;
     if (isTouch2Only) return s2Questions;
-    return questions;
+    const combined = [...s1Questions, ...s2Questions];
+    return combined.length > 0 ? combined : questions;
   }, [isTouch1Only, isTouch2Only, s1Questions, s2Questions, questions]);
 
   const isAnswerCorrect = (q: (typeof questions)[number], rawVal?: string) => {
@@ -310,20 +362,26 @@ export function VerbPage2Drills() {
       title:
         s1Questions[0]?.sectionTitle ||
         `SECTION 1 — ${tables[0]?.verb?.toUpperCase() || "SINGULIER"}`,
-      items: s1Questions.length > 0 ? s1Questions : questions.slice(0, 6),
+      items:
+        s1Questions.length > 0
+          ? s1Questions
+          : mixDrillQuestions(questions.slice(0, 6), `${sheet.id}:g1`),
     };
     const g2 = {
       groupIdx: 1,
       title:
         s2Questions[0]?.sectionTitle ||
         `SECTION 2 — ${tables[1]?.verb?.toUpperCase() || "PLURIEL"}`,
-      items: s2Questions.length > 0 ? s2Questions : questions.slice(6),
+      items:
+        s2Questions.length > 0
+          ? s2Questions
+          : mixDrillQuestions(questions.slice(6), `${sheet.id}:g2`),
     };
 
     if (isTouch1Only) return [g1];
     if (isTouch2Only) return [g2];
     return [g1, g2].filter((g) => g.items.length > 0);
-  }, [isTouch1Only, isTouch2Only, s1Questions, s2Questions, questions, tables]);
+  }, [isTouch1Only, isTouch2Only, s1Questions, s2Questions, questions, tables, sheet.id]);
 
   const splitPrompt = activeQuestion
     ? (activeQuestion.prompt || "").split(/_{2,}/)
@@ -691,7 +749,7 @@ export function VerbPage2Drills() {
               )}
             </div>
 
-            {/* Vertical 3-Step Column (Matches the tall artwork beside it cleanly) */}
+            {/* Vertical 3-Step Column */}
             <div className="flex flex-1 flex-col justify-center gap-2">
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -920,7 +978,7 @@ export function VerbPage2Drills() {
                   </span>
                   <span className="truncate text-xs font-bold tracking-wide text-slate-500 uppercase">
                     {activeQuestion.sectionTitle || "Drill"} #
-                    {activeQuestion.number}
+                    {activeQuestionIdx + 1}
                   </span>
                 </div>
 
@@ -1058,6 +1116,10 @@ export function VerbPage2Drills() {
                     !showCompletionSpotlight && activeQuestion?.id === q.id;
                   const status: EntryStatus = entryStatuses[q.id] || "idle";
                   const parts = (q.prompt || "").split(/_{2,}/);
+                  const displayNum =
+                    group.groupIdx === 1 && !isPartialTouch
+                      ? s1Questions.length + qIdx + 1
+                      : qIdx + 1;
 
                   return (
                     <Reveal
@@ -1079,7 +1141,9 @@ export function VerbPage2Drills() {
                         }}
                         className="flex flex-1 flex-wrap items-center gap-1.5 font-bold text-slate-800"
                       >
-                        <span className="w-4 text-slate-400">{q.number}.</span>
+                        <span className="w-4 text-slate-400">
+                          {displayNum}.
+                        </span>
                         <span>{parts[0]}</span>
                         <input
                           type="text"
