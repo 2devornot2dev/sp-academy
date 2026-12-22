@@ -11,6 +11,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { SheetGenerationWebhookPayloadSchema } from "@/lib/schema/sheet-generation";
 import { triggerSiblingNativeLanguageSheets } from "@/lib/foundation/ensure-milestone-sheet";
+import { enqueueLevelBandSiblings } from "@/lib/qstash";
 
 const VALID_VERB_CATEGORIES = new Set<string>(Object.values(VerbCategory));
 
@@ -155,6 +156,10 @@ export async function handleSheetGeneration(
         targets: true,
         lessonId: true,
         bookId: true,
+        nativeLanguage: true,
+        targetLanguage: true,
+        orderIndex: true,
+        levelBand: true,
       },
     });
 
@@ -203,7 +208,7 @@ export async function handleSheetGeneration(
       finalTargets,
     );
     const levelBand = resolveLevelBand(
-      payload.levelBand || contentObj.meta?.levelBand,
+      payload.levelBand || contentObj.meta?.levelBand || sheet.levelBand,
     );
 
     const summary =
@@ -270,6 +275,26 @@ export async function handleSheetGeneration(
       await triggerSiblingNativeLanguageSheets(updatedSheet.id).catch((err) =>
         console.warn("[handleSheetGeneration] Sibling fan-out warning:", err),
       );
+
+      if (
+        levelBand &&
+        sheet.nativeLanguage?.toLowerCase() === "english" &&
+        coverImageKeys.length > 0
+      ) {
+        await enqueueLevelBandSiblings({
+          orderIndex: sheet.orderIndex ?? 1,
+          targets: finalTargets,
+          targetLanguage: sheet.targetLanguage || "French",
+          tense,
+          summary,
+          regularity: verbMetaData.regularity,
+          verbCategory,
+          completedLevelBand: levelBand,
+          lessonId: sheet.lessonId,
+        }).catch((err) =>
+          console.warn("[handleSheetGeneration] Level-band QStash warning:", err),
+        );
+      }
     }
 
     revalidatePath("/sheets");
