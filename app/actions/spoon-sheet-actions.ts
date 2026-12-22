@@ -123,7 +123,6 @@ export async function getAllSheets() {
     }),
   ]);
 
-  // Global sheets (non-user-scoped) + custom MILESTONE sheets belonging to THIS user only
   const scopedSheets = allSheets.filter(
     (s) =>
       !s.key?.startsWith("MILESTONE:usr_") &&
@@ -131,7 +130,6 @@ export async function getAllSheets() {
         s.key.startsWith(`MILESTONE:${sessionUser.id}:`)),
   );
 
-  // Deduplicate VERBS sheets so the user ONLY sees their active levelBand (fallback to legacy null if missing)
   const verbBestByTarget = new Map<string, (typeof scopedSheets)[number]>();
   const nonVerbSheets: typeof scopedSheets = [];
 
@@ -174,10 +172,7 @@ export async function getAllSheets() {
         await Promise.all((s.coverImageKeys || []).map((k) => resolveS3Key(k)))
       ).filter((u): u is string => Boolean(u));
 
-      return {
-        ...s,
-        coverImages,
-      };
+      return { ...s, coverImages };
     }),
   );
 }
@@ -187,7 +182,7 @@ export type UserSheets = Awaited<ReturnType<typeof getAllSheets>>;
 export async function getSheet(sheetId: string) {
   const sessionUser = await requireUser();
 
-  const [sheet, spriteProfile] = await Promise.all([
+  const [requestedSheet, spriteProfile] = await Promise.all([
     prisma.spoonSheet.findUnique({
       where: { id: sheetId },
       include: SHEET_INCLUDE,
@@ -198,7 +193,35 @@ export async function getSheet(sheetId: string) {
     }),
   ]);
 
-  if (!sheet) return null;
+  if (!requestedSheet) return null;
+
+  let sheet = requestedSheet;
+
+  // Always serve the user's matching levelBand for VERBS sheets
+  if (sheet.type === SheetType.VERBS && sheet.targets.length > 0) {
+    const userLevelBand = await resolveUserLevelBand(
+      sessionUser.id,
+      normalizeLanguageName(sheet.targetLanguage, "French"),
+    );
+
+    if (sheet.levelBand !== userLevelBand) {
+      const matchedBandSheet = await prisma.spoonSheet.findFirst({
+        where: {
+          type: SheetType.VERBS,
+          status: "READY",
+          nativeLanguage: { equals: sheet.nativeLanguage, mode: "insensitive" },
+          targetLanguage: { equals: sheet.targetLanguage, mode: "insensitive" },
+          levelBand: userLevelBand,
+          targets: { equals: sheet.targets },
+        },
+        include: SHEET_INCLUDE,
+      });
+
+      if (matchedBandSheet) {
+        sheet = matchedBandSheet;
+      }
+    }
+  }
 
   const pageUrls = (
     await Promise.all((sheet.pageKeys || []).map((k) => resolveS3Key(k)))
@@ -295,6 +318,85 @@ export async function completeSpoonSheet(input: {
       result: resultPayload,
     },
   });
+
+  // Sync touch/completion state across all levelBand rows for this verb so Hub pathing never locks
+  const sourceSheet = await prisma.spoonSheet.findUnique({
+    where: { id: input.sheetId },
+    select: {
+      type: true,
+      nativeLanguage: true,
+      targetLanguage: true,
+      targets: true,
+    },
+  });
+
+  if (
+    sourceSheet?.type === SheetType.VERBS &&
+    sourceSheet.targets.length > 0
+  ) {
+    const siblingBands = await prisma.spoonSheet.findMany({
+      where: {
+        id: { not: input.sheetId },
+        type: SheetType.VERBS,
+        nativeLanguage: {
+          equals: sourceSheet.nativeLanguage,
+          mode: "insensitive",
+        },
+        targetLanguage: {
+          equals: sourceSheet.targetLanguage,
+          mode: "insensitive",
+        },
+        targets: { equals: sourceSheet.targets },
+      },
+      select: { id: true },
+    });
+
+    await Promise.all(
+      siblingBands.map(async (sib) => {
+        const sibExisting = await prisma.sheetResult.findUnique({
+          where: {
+            userId_sheetId: { userId: sessionUser.id, sheetId: sib.id },
+          },
+          select: { isCompleted: true, result: true },
+        });
+        const sibPrev =
+          sibExisting?.result && typeof sibExisting.result === "object"
+            ? (sibExisting.result as Record<string, unknown>)
+            : {};
+        const sibCompleted = Boolean(sibExisting?.isCompleted || nowCompleted);
+        const sibPayload = {
+          ...sibPrev,
+          aiShared: Boolean(resultPayload.aiShared || sibPrev.aiShared),
+          aiReviewFinished: Boolean(
+            resultPayload.aiReviewFinished || sibPrev.aiReviewFinished,
+          ),
+          touch1Done: Boolean(resultPayload.touch1Done || sibPrev.touch1Done),
+          touch2Done: Boolean(resultPayload.touch2Done || sibPrev.touch2Done),
+          ...(sibCompleted
+            ? {
+                completedAt:
+                  (sibPrev.completedAt as string) || new Date().toISOString(),
+              }
+            : {}),
+        };
+
+        await prisma.sheetResult.upsert({
+          where: {
+            userId_sheetId: { userId: sessionUser.id, sheetId: sib.id },
+          },
+          update: { isCompleted: sibCompleted, result: sibPayload },
+          create: {
+            userId: sessionUser.id,
+            sheetId: sib.id,
+            isCompleted: sibCompleted,
+            photoVerified: false,
+            result: sibPayload,
+          },
+        });
+        revalidatePath(`/sheets/${sib.id}`);
+      }),
+    );
+  }
 
   revalidatePath("/sheets");
   revalidatePath(`/sheets/${input.sheetId}`);
