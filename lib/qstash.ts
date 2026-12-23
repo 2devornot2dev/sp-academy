@@ -2,8 +2,7 @@
 import { Client } from "@upstash/qstash";
 import type { LevelBand, VerbCategory } from "@prisma/client";
 
-export const APP_BASE_URL =
-  process.env.APP_BASE_URL || "https://spoonacademy.com";
+export const APP_BASE_URL = "https://spoonacademy.com";
 
 export const qstash = new Client({
   token: process.env.QSTASH_TOKEN!,

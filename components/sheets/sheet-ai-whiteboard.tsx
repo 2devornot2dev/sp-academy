@@ -27,6 +27,7 @@ import { playSfx } from "@/lib/sfx";
 import { useSheet } from "@/context/sheet-context";
 import { useSprite } from "@/context/sprite-context";
 import { Reveal } from "@/components/ui/misc/reveal";
+import { WhiteboardVerbArt } from "./whiteboard-verb-art";
 
 function buildMaskedSentence(fullSentence: string, targetVerb: string) {
   if (!fullSentence || !targetVerb) {
@@ -476,42 +477,54 @@ export function SheetAiWhiteboard() {
             )}
           </div>
 
-          {/* Forced 2-Line Sentence Break */}
-          <div className="my-auto py-2">
-            <div className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span>{masked.before}</span>
-                {revealAnswer ? (
-                  <span className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-400 border-b-emerald-600 bg-emerald-50 px-4 py-1 font-serif italic text-emerald-700 shadow-2xs">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                    {masked.blank}
-                  </span>
-                ) : (
-                  <span
-                    className={`inline-flex min-w-[110px] items-center justify-center rounded-2xl border-2 border-dashed bg-white px-4 py-1 shadow-inner ${
-                      isSecondVerbStep
-                        ? "border-purple-400 text-purple-600"
-                        : "border-sky-400 text-blue-600"
-                    }`}
-                  >
-                    ?
-                  </span>
+          {/* Balanced 2-Column Stage: Active Sentence Left | Typographic Verb Art Right */}
+          <div className="my-auto grid grid-cols-1 items-center gap-4 py-2 md:grid-cols-12">
+            <div className="md:col-span-6">
+              <div className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span>{masked.before}</span>
+                  {revealAnswer ? (
+                    <span className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-emerald-400 border-b-emerald-600 bg-emerald-50 px-4 py-1 font-serif italic text-emerald-700 shadow-2xs">
+                      <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                      {masked.blank}
+                    </span>
+                  ) : (
+                    <span
+                      className={`inline-flex min-w-[110px] items-center justify-center rounded-2xl border-2 border-dashed bg-white px-4 py-1 shadow-inner ${
+                        isSecondVerbStep
+                          ? "border-purple-400 text-purple-600"
+                          : "border-sky-400 text-blue-600"
+                      }`}
+                    >
+                      ?
+                    </span>
+                  )}
+                </div>
+
+                {masked.after?.trim() && (
+                  <div className="mt-1.5 block w-full text-slate-900">
+                    {masked.after.trim()}
+                  </div>
                 )}
               </div>
 
-              {masked.after?.trim() && (
-                <div className="mt-1.5 block w-full text-slate-900">
-                  {masked.after.trim()}
-                </div>
-              )}
+              <p className="mt-2 text-sm font-bold text-slate-500">
+                English Meaning:{" "}
+                <span className="italic text-slate-800">
+                  &ldquo;{displayedStep.translation}&rdquo;
+                </span>
+              </p>
             </div>
 
-            <p className="mt-2 text-sm font-bold text-slate-500">
-              English Meaning:{" "}
-              <span className="italic text-slate-800">
-                &ldquo;{displayedStep.translation}&rdquo;
-              </span>
-            </p>
+            <div className="hidden md:col-span-6 md:flex md:items-center md:justify-center">
+              <WhiteboardVerbArt
+                tables={tables}
+                isSecondVerbStep={isSecondVerbStep}
+                activeRowId={displayedStep.rowId || highlightedRowId}
+                revealAnswer={revealAnswer}
+                onPlayRow={(row, phrase) => void playRowAudio(row, phrase)}
+              />
+            </div>
           </div>
 
           {/* Bottom Controls Row */}
