@@ -62,6 +62,7 @@ function mixDrillQuestions<T extends { id: string; correctAnswer?: string }>(
 export function VerbPage2Drills() {
   const {
     sheet,
+    targetLangCode,
     verbIntros,
     verbIntroImageUrls,
     tables,
@@ -562,6 +563,13 @@ export function VerbPage2Drills() {
                 isPartialTouch ? correctScopedCount : submittedFullCount
               }
               isOnFinalBlank={remainingUnsolvedCount === 0}
+              targetLangCode={targetLangCode}
+              onSpeak={speakText}
+              onVoiceSolved={(qId, correctAnswer) => {
+                playSfx("correct");
+                setAnswer(qId, correctAnswer);
+                setEntryStatuses((prev) => ({ ...prev, [qId]: "correct" }));
+              }}
               onChangeAnswer={(value) =>
                 handleEntryChange(activeQuestion.id, value)
               }

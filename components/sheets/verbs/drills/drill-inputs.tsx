@@ -22,11 +22,11 @@ export type EntryStatus = "idle" | "correct" | "incorrect";
 
 export interface DrillQuestionItem {
   id: string;
-  prompt?: string;
-  translation?: string;
-  sectionTitle?: string;
-  correctAnswer?: string;
-  fullAnswerSentence?: string;
+  prompt?: string | null;
+  translation?: string | null;
+  sectionTitle?: string | null;
+  correctAnswer?: string | null;
+  fullAnswerSentence?: string | null;
 }
 
 interface DrillActiveCardProps {
