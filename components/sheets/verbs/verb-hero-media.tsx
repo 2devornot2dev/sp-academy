@@ -21,7 +21,6 @@ interface VerbHeroMediaProps {
 export function VerbHeroMedia({
   slides,
   activeSlideIdx,
-  syncedRowId,
   onSpeakText,
 }: VerbHeroMediaProps) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -32,21 +31,13 @@ export function VerbHeroMedia({
     [previewSlide],
   );
 
-  const defaultMatchIdx = useMemo(
+  const spotlightIdx = useMemo(
     () =>
       previewSlide
-        ? findMatchingRowIdx(previewSlide.rows, previewSlide.exampleTarget)
+        ? findMatchingRowIdx(previewRows, previewSlide.exampleTarget)
         : 0,
-    [previewSlide],
+    [previewSlide, previewRows],
   );
-
-  const spotlightIdx = useMemo(() => {
-    if (syncedRowId) {
-      const idx = previewRows.findIndex((r) => r.id === syncedRowId);
-      if (idx >= 0) return idx;
-    }
-    return defaultMatchIdx;
-  }, [syncedRowId, previewRows, defaultMatchIdx]);
 
   if (!previewSlide) return null;
 

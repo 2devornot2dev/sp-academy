@@ -107,8 +107,7 @@ export function SheetProvider({
       existingResultData.photoVerified,
   );
   const isPathLocked = Boolean(isVerbSheet && sheetAccess?.isPathLocked);
-  const maxUnlockedTouch: 0 | 1 | 2 | 3 =
-    sheetAccess?.maxUnlockedTouch ?? 3;
+  const maxUnlockedTouch: 0 | 1 | 2 | 3 = sheetAccess?.maxUnlockedTouch ?? 3;
   const isFullSheetUnlocked =
     !isVerbSheet || isFullyCompletedFromServer || maxUnlockedTouch === 3;
 
@@ -239,7 +238,16 @@ export function SheetProvider({
       isAiTimeExhausted,
   );
 
+  const isFreshFullTouch =
+    isVerbSheet &&
+    activeTouch === 3 &&
+    !isFullyCompletedFromServer &&
+    !initialAiReviewDone &&
+    !existingResultData.aiShared;
+
   const normalizedInitialAnswers = useMemo(() => {
+    if (isFreshFullTouch) return {};
+
     const raw = existingResultData.answers || {};
     const out: Record<string, string> = { ...raw };
     questions.forEach((q) => {
@@ -254,7 +262,7 @@ export function SheetProvider({
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [questions]);
+  }, [questions, isFreshFullTouch]);
 
   const [activeTabState, setActiveTabState] =
     useState<ActiveSlideTab>("PAGE_1");
@@ -564,7 +572,10 @@ export function SheetProvider({
     if (!step) return;
 
     playSfx("correct");
-    const updatedAnswers = { ...answers, [step.questionId]: step.correctAnswer };
+    const updatedAnswers = {
+      ...answers,
+      [step.questionId]: step.correctAnswer,
+    };
     setAnswers(updatedAnswers);
     setIsStepSolved(false);
 
