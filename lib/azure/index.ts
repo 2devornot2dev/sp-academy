@@ -5,6 +5,7 @@ export interface WordAssessment {
   word: string;
   accuracyScore: number;
   errorType: "None" | "Mispronunciation" | "Omission" | "Insertion" | string;
+  weakPhoneme?: string;
 }
 
 export interface PronunciationScore {
@@ -14,6 +15,10 @@ export interface PronunciationScore {
   completenessScore: number;
   recognizedText: string;
   words: WordAssessment[];
+  /** Blob URL of the learner's own mic recording for side-by-side playback */
+  recordedAudioUrl?: string;
+  /** True when Azure heard noise/speech it couldn't align to the target */
+  unintelligible?: boolean;
 }
 
 export interface AssessmentController {
@@ -30,6 +35,24 @@ interface SegmentCapture {
   words: WordAssessment[];
 }
 
+const LOCALE_FALLBACKS: Record<string, string> = {
+  fr: "fr-FR",
+  es: "es-ES",
+  de: "de-DE",
+  it: "it-IT",
+  pt: "pt-BR",
+  en: "en-US",
+  ja: "ja-JP",
+  ko: "ko-KR",
+  zh: "zh-CN",
+};
+
+function toAzureLocale(lang: string): string {
+  const clean = (lang || "fr-FR").trim();
+  if (clean.includes("-")) return clean;
+  return LOCALE_FALLBACKS[clean.toLowerCase()] || "fr-FR";
+}
+
 const cleanToken = (w: string) =>
   w
     .normalize("NFD")
@@ -38,13 +61,26 @@ const cleanToken = (w: string) =>
     .replace(/[^\p{L}\p{N}]/gu, "")
     .trim();
 
-/**
- * Merges 1 or more continuous Azure recognition segments back onto the reference text
- * so multi-sentence pages or mid-sentence pauses don't lose words or zero out scores.
- */
+function extractWeakestPhoneme(rawWord: any): string | undefined {
+  const phonemes = rawWord?.Phonemes;
+  if (!Array.isArray(phonemes) || phonemes.length === 0) return undefined;
+  let weakest: { p: string; score: number } | null = null;
+  for (const ph of phonemes) {
+    const score = ph?.PronunciationAssessment?.AccuracyScore;
+    const label = ph?.Phoneme;
+    if (typeof score === "number" && label && score < 65) {
+      if (!weakest || score < weakest.score) {
+        weakest = { p: label, score };
+      }
+    }
+  }
+  return weakest?.p;
+}
+
 function aggregateSegments(
   referenceText: string,
   segments: SegmentCapture[],
+  recordedAudioUrl?: string,
 ): PronunciationScore {
   if (segments.length === 1) {
     const seg = segments[0];
@@ -55,10 +91,10 @@ function aggregateSegments(
       completenessScore: Math.round(seg.completenessScore),
       recognizedText: seg.text,
       words: seg.words,
+      recordedAudioUrl,
     };
   }
 
-  // Collect all spoken (non-omitted) word scores across segments in order
   const spokenQueue: WordAssessment[] = [];
   for (const seg of segments) {
     for (const w of seg.words) {
@@ -68,7 +104,6 @@ function aggregateSegments(
     }
   }
 
-  // Align spoken words sequentially against the reference words
   const refTokens = referenceText.trim().split(/\s+/).filter(Boolean);
   const usedIndices = new Set<number>();
   const alignedWords: WordAssessment[] = [];
@@ -78,7 +113,6 @@ function aggregateSegments(
     const refKey = cleanToken(refWord);
     let matchedIdx = -1;
 
-    // Look ahead up to 4 spoken words for a token match
     for (
       let i = cursor;
       i < Math.min(spokenQueue.length, cursor + 5);
@@ -95,12 +129,12 @@ function aggregateSegments(
       alignedWords.push(spokenQueue[matchedIdx]);
       cursor = matchedIdx + 1;
     } else if (cursor < spokenQueue.length && !usedIndices.has(cursor)) {
-      // Fallback: consume next spoken attempt if learner mispronounced it
       usedIndices.add(cursor);
       alignedWords.push({
         word: refWord,
         accuracyScore: spokenQueue[cursor].accuracyScore,
         errorType: spokenQueue[cursor].errorType,
+        weakPhoneme: spokenQueue[cursor].weakPhoneme,
       });
       cursor++;
     } else {
@@ -127,8 +161,6 @@ function aggregateSegments(
   const avgFluency = Math.round(
     segments.reduce((sum, s) => sum + s.fluencyScore, 0) / segments.length,
   );
-
-  // Azure's weighted formula: 0.4 accuracy + 0.2 fluency + 0.4 completeness (approx)
   const overall = Math.round(
     avgAccuracy * 0.55 + avgFluency * 0.2 + completeness * 0.25,
   );
@@ -143,6 +175,7 @@ function aggregateSegments(
       .filter(Boolean)
       .join(" "),
     words: alignedWords,
+    recordedAudioUrl,
   };
 }
 
@@ -160,16 +193,10 @@ export const evaluatePronunciation = async (
     process.env.NEXT_PUBLIC_AZURE_SPEECH_REGION ||
     "eastus";
 
-  if (!token) {
-    throw new Error("Azure Speech token is missing.");
-  }
-
+  if (!token) throw new Error("Azure Speech token is missing.");
   const cleanRef = referenceText.trim();
-  if (!cleanRef) {
-    throw new Error("Reference text is missing.");
-  }
+  if (!cleanRef) throw new Error("Reference text is missing.");
 
-  // Acquire a WebRTC-processed MediaStream (same clean voice isolation as LiveKit)
   let mediaStream: MediaStream | null = null;
   let audioConfig: sdk.AudioConfig;
 
@@ -202,6 +229,75 @@ export const evaluatePronunciation = async (
     audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
   }
 
+  // Parallel local recording so the learner can replay their own voice
+  let recorder: MediaRecorder | null = null;
+  const audioChunks: Blob[] = [];
+  if (mediaStream && typeof MediaRecorder !== "undefined") {
+    try {
+      recorder = new MediaRecorder(mediaStream);
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) audioChunks.push(e.data);
+      };
+      recorder.start();
+    } catch {
+      recorder = null;
+    }
+  }
+
+  const finalizeRecordedAudio = (): Promise<string | undefined> =>
+    new Promise((res) => {
+      if (!recorder || recorder.state === "inactive") {
+        if (audioChunks.length > 0) {
+          res(
+            URL.createObjectURL(
+              new Blob(audioChunks, {
+                type: recorder?.mimeType || "audio/webm",
+              }),
+            ),
+          );
+        } else {
+          res(undefined);
+        }
+        return;
+      }
+
+      const timeout = setTimeout(() => {
+        if (audioChunks.length > 0) {
+          res(
+            URL.createObjectURL(
+              new Blob(audioChunks, {
+                type: recorder?.mimeType || "audio/webm",
+              }),
+            ),
+          );
+        } else {
+          res(undefined);
+        }
+      }, 250);
+
+      recorder.onstop = () => {
+        clearTimeout(timeout);
+        if (audioChunks.length > 0) {
+          res(
+            URL.createObjectURL(
+              new Blob(audioChunks, {
+                type: recorder?.mimeType || "audio/webm",
+              }),
+            ),
+          );
+        } else {
+          res(undefined);
+        }
+      };
+
+      try {
+        recorder.stop();
+      } catch {
+        clearTimeout(timeout);
+        res(undefined);
+      }
+    });
+
   return new Promise((resolve, reject) => {
     let settled = false;
     let isStopping = false;
@@ -216,37 +312,33 @@ export const evaluatePronunciation = async (
     const wordCount = refWords.length;
     const isShortCard = wordCount <= 5;
 
-    // Generous pause tolerance so learners can sound out unfamiliar words
     const INITIAL_SILENCE_MS = 7000;
-    const POST_SPEECH_SILENCE_MS = isShortCard ? 1300 : 2500;
+    const POST_SPEECH_SILENCE_MS = isShortCard ? 1200 : 2300;
     const MAX_RECORDING_MS = Math.min(45000, Math.max(12000, wordCount * 1500));
 
     let recognizer: sdk.SpeechRecognizer | null = null;
 
     const clearAllTimers = () => {
-      if (initialSilenceTimer) {
-        clearTimeout(initialSilenceTimer);
-        initialSilenceTimer = null;
-      }
-      if (postSpeechTimer) {
-        clearTimeout(postSpeechTimer);
-        postSpeechTimer = null;
-      }
-      if (maxDurationTimer) {
-        clearTimeout(maxDurationTimer);
-        maxDurationTimer = null;
-      }
+      if (initialSilenceTimer) clearTimeout(initialSilenceTimer);
+      if (postSpeechTimer) clearTimeout(postSpeechTimer);
+      if (maxDurationTimer) clearTimeout(maxDurationTimer);
+      initialSilenceTimer = null;
+      postSpeechTimer = null;
+      maxDurationTimer = null;
     };
 
     const releaseResources = () => {
       clearAllTimers();
+      if (recorder && recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {}
+      }
       if (mediaStream) {
         mediaStream.getTracks().forEach((track) => {
           try {
             track.stop();
-          } catch {
-            // ignore
-          }
+          } catch {}
         });
         mediaStream = null;
       }
@@ -255,43 +347,44 @@ export const evaluatePronunciation = async (
         recognizer = null;
         try {
           r.close();
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     };
 
-    const finishWithCurrentSegments = () => {
+    const finishWithCurrentSegments = async () => {
       if (settled) return;
       settled = true;
+
+      const recordedAudioUrl = await finalizeRecordedAudio();
       releaseResources();
 
       if (segments.length > 0) {
-        resolve(aggregateSegments(cleanRef, segments));
+        resolve(aggregateSegments(cleanRef, segments, recordedAudioUrl));
         return;
       }
 
       if (!heardAnySpeech) {
+        if (recordedAudioUrl) URL.revokeObjectURL(recordedAudioUrl);
         reject(
           "No audio detected — check that your mic is unmuted and try again.",
         );
         return;
       }
 
-      // Azure heard speech, but pronunciation was too far off to align cleanly
-      const fallbackWords: WordAssessment[] = refWords.map((w) => ({
-        word: w,
-        accuracyScore: 25,
-        errorType: "Mispronunciation",
-      }));
-
+      // Honest unintelligible result instead of a fake 25% score
       resolve({
-        pronunciationScore: 25,
-        accuracyScore: 25,
-        fluencyScore: 30,
+        pronunciationScore: 0,
+        accuracyScore: 0,
+        fluencyScore: 0,
         completenessScore: 0,
         recognizedText: "",
-        words: fallbackWords,
+        words: refWords.map((w) => ({
+          word: w,
+          accuracyScore: 0,
+          errorType: "Mispronunciation",
+        })),
+        recordedAudioUrl,
+        unintelligible: true,
       });
     };
 
@@ -302,26 +395,24 @@ export const evaluatePronunciation = async (
       onSpeechEnd?.();
 
       if (!recognizer) {
-        finishWithCurrentSegments();
+        void finishWithCurrentSegments();
         return;
       }
 
-      // Failsafe in case Azure's sessionStopped event hangs
       const safetyTimer = setTimeout(() => {
-        finishWithCurrentSegments();
+        void finishWithCurrentSegments();
       }, 2200);
 
       recognizer.stopContinuousRecognitionAsync(
         () => {
-          // Wait briefly for any in-flight `recognized` event to arrive, then resolve
           setTimeout(() => {
             clearTimeout(safetyTimer);
-            finishWithCurrentSegments();
+            void finishWithCurrentSegments();
           }, 250);
         },
         () => {
           clearTimeout(safetyTimer);
-          finishWithCurrentSegments();
+          void finishWithCurrentSegments();
         },
       );
     };
@@ -351,38 +442,35 @@ export const evaluatePronunciation = async (
         token,
         speechRegion,
       );
-      speechConfig.speechRecognitionLanguage = targetLanguage;
+      speechConfig.speechRecognitionLanguage = toAzureLocale(targetLanguage);
 
-      // Let Azure wait 1.5s–2s of silence before splitting segments in continuous mode
       speechConfig.setProperty(
         sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs,
-        isShortCard ? "1200" : "2000",
+        isShortCard ? "1100" : "2000",
       );
       speechConfig.setProperty(
         sdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs,
         String(INITIAL_SILENCE_MS),
       );
 
-      // Only enableMiscue on 4+ word sentences so short flashcards grade closeness kindly
-      const enableMiscue = wordCount >= 4;
+      // Enable miscue on 2+ words so omissions & wrong verbs are caught honestly
+      const enableMiscue = wordCount >= 2;
 
       const pronunciationAssessmentConfig =
         new sdk.PronunciationAssessmentConfig(
           cleanRef,
           sdk.PronunciationAssessmentGradingSystem.HundredMark,
-          sdk.PronunciationAssessmentGranularity.Word,
+          sdk.PronunciationAssessmentGranularity.Phoneme,
           enableMiscue,
         );
+      pronunciationAssessmentConfig.phonemeAlphabet = "IPA";
 
       recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
       pronunciationAssessmentConfig.applyTo(recognizer);
 
-      // Bias acoustic model toward the target vocabulary
-      const phraseList = sdk.PhraseListGrammar.fromRecognizer(recognizer);
-      if (wordCount <= 8) {
-        phraseList.addPhrase(cleanRef);
-      } else {
-        // For multi-sentence Book pages, add individual sentences so alignment stays sharp
+      // Only use phrase bias on long multi-sentence passages (never short drills where it fakes accuracy)
+      if (wordCount > 8) {
+        const phraseList = sdk.PhraseListGrammar.fromRecognizer(recognizer);
         cleanRef
           .split(/(?<=[.!?])\s+/)
           .filter(Boolean)
@@ -401,9 +489,7 @@ export const evaluatePronunciation = async (
         onSessionStarted?.();
 
         initialSilenceTimer = setTimeout(() => {
-          if (!heardAnySpeech && segments.length === 0) {
-            triggerStop();
-          }
+          if (!heardAnySpeech && segments.length === 0) triggerStop();
         }, INITIAL_SILENCE_MS);
 
         maxDurationTimer = setTimeout(() => {
@@ -448,6 +534,7 @@ export const evaluatePronunciation = async (
             word: w.Word,
             accuracyScore: w.PronunciationAssessment?.AccuracyScore ?? 0,
             errorType: w.PronunciationAssessment?.ErrorType ?? "None",
+            weakPhoneme: extractWeakestPhoneme(w),
           }));
 
           segments.push({
@@ -459,7 +546,6 @@ export const evaluatePronunciation = async (
             words,
           });
 
-          // Count how many non-omitted words we've captured across all segments so far
           const totalSpoken = segments.reduce(
             (acc, seg) =>
               acc +
@@ -469,16 +555,13 @@ export const evaluatePronunciation = async (
             0,
           );
 
-          // If they already finished the full reference phrase, wrap up quickly!
           if (totalSpoken >= wordCount) {
             schedulePostSpeechStop(350);
           } else {
             schedulePostSpeechStop(POST_SPEECH_SILENCE_MS);
           }
         } else if (event.result.reason === sdk.ResultReason.NoMatch) {
-          if (heardAnySpeech) {
-            schedulePostSpeechStop(1000);
-          }
+          if (heardAnySpeech) schedulePostSpeechStop(1000);
         }
       };
 
@@ -491,25 +574,18 @@ export const evaluatePronunciation = async (
             `Azure Error: ${event.errorDetails || event.errorCode || "Connection canceled"}`,
           );
         } else {
-          finishWithCurrentSegments();
+          void finishWithCurrentSegments();
         }
       };
 
       recognizer.sessionStopped = () => {
-        if (isStopping) {
-          finishWithCurrentSegments();
-        }
+        if (isStopping) void finishWithCurrentSegments();
       };
 
-      onControllerReady?.({
-        stop: triggerStop,
-        cancel: triggerCancel,
-      });
+      onControllerReady?.({ stop: triggerStop, cancel: triggerCancel });
 
       recognizer.startContinuousRecognitionAsync(
-        () => {
-          // Continuous recognition running
-        },
+        () => {},
         (err) => {
           if (settled) return;
           settled = true;

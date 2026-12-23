@@ -1,8 +1,22 @@
 "use client";
 
-import React from "react";
-import { AlertCircle, ArrowRight, Check, HelpCircle, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  HelpCircle,
+  Loader2,
+  Mic,
+  Square,
+  X,
+} from "lucide-react";
 import { Reveal } from "@/components/ui/misc/reveal";
+import { usePronunciation } from "@/context/pronunciation-context";
+import {
+  DrillPronunciationFeedback,
+  type DrillSpeechFeedback,
+} from "./drill-pronunciation-feedback";
 
 export type EntryStatus = "idle" | "correct" | "incorrect";
 
@@ -11,6 +25,8 @@ export interface DrillQuestionItem {
   prompt?: string;
   translation?: string;
   sectionTitle?: string;
+  correctAnswer?: string;
+  fullAnswerSentence?: string;
 }
 
 interface DrillActiveCardProps {
@@ -23,9 +39,46 @@ interface DrillActiveCardProps {
   isPartialTouch: boolean;
   progressCount: number;
   isOnFinalBlank: boolean;
+  targetLangCode: string;
+  onSpeak: (text: string, speed?: number) => void;
+  onVoiceSolved: (questionId: string, correctAnswer: string) => void;
   onChangeAnswer: (value: string) => void;
   onSubmit: () => void;
   onAskHint: () => void;
+}
+
+function foldWord(str: string) {
+  return (str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/’/g, "'")
+    .replace(/[^\p{L}\p{N}'\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function didSpeakTargetVerb(
+  recognizedText: string,
+  promptBeforeBlank: string,
+  correctAnswer: string,
+): boolean {
+  const corr = foldWord(correctAnswer);
+  const heard = foldWord(recognizedText);
+  if (!corr || !heard) return false;
+
+  const heardWords = heard.split(" ");
+  if (heardWords.includes(corr)) return true;
+
+  // Handle French elisions like "J'" + "ai" -> "j'ai"
+  const beforeTokens = foldWord(promptBeforeBlank).split(" ").filter(Boolean);
+  const lastBefore = beforeTokens[beforeTokens.length - 1] || "";
+  if (lastBefore.endsWith("'")) {
+    const elided = `${lastBefore}${corr}`;
+    if (heardWords.includes(elided)) return true;
+  }
+
+  return false;
 }
 
 export function DrillActiveCard({
@@ -38,11 +91,95 @@ export function DrillActiveCard({
   isPartialTouch,
   progressCount,
   isOnFinalBlank,
+  targetLangCode,
+  onSpeak,
+  onVoiceSolved,
   onChangeAnswer,
   onSubmit,
   onAskHint,
 }: DrillActiveCardProps) {
   const splitPrompt = (question.prompt || "").split(/_{2,}/);
+  const {
+    status: micStatus,
+    error: micError,
+    assessSpeech,
+    stopRecording,
+    cancelAssessment,
+    reset: resetPronunciation,
+  } = usePronunciation();
+
+  const [speechFeedback, setSpeechFeedback] =
+    useState<DrillSpeechFeedback | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const audioUrlRef = useRef<string | undefined>(undefined);
+
+  const targetSentence = useMemo(() => {
+    if (question.fullAnswerSentence) return question.fullAnswerSentence.trim();
+    const corr = (question.correctAnswer || "").trim();
+    if (!question.prompt || !corr) return "";
+    return question.prompt.replace(/_{2,}/, corr).replace(/\s+/g, " ").trim();
+  }, [question.fullAnswerSentence, question.prompt, question.correctAnswer]);
+
+  const clearFeedback = () => {
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = undefined;
+    }
+    setSpeechFeedback(null);
+    setLocalError(null);
+  };
+
+  // Clean up mic session & audio URL when switching drills
+  useEffect(() => {
+    cancelAssessment();
+    clearFeedback();
+    return () => {
+      cancelAssessment();
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = undefined;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question.id]);
+
+  const handleTrySpeak = async () => {
+    if (!targetSentence) return;
+
+    if (micStatus === "listening") {
+      stopRecording();
+      return;
+    }
+    if (micStatus === "analyzing") return;
+
+    clearFeedback();
+    resetPronunciation();
+
+    const result = await assessSpeech(targetSentence, targetLangCode);
+    if (!result) return;
+
+    audioUrlRef.current = result.recordedAudioUrl;
+
+    const corr = (question.correctAnswer || "").trim();
+    const verbMatched =
+      !result.unintelligible &&
+      didSpeakTargetVerb(result.recognizedText, splitPrompt[0] || "", corr);
+
+    const alreadySolved = status === "correct";
+    if (!alreadySolved && verbMatched && corr) {
+      onVoiceSolved(question.id, corr);
+    }
+
+    setSpeechFeedback({
+      result,
+      verbMatched,
+      isSolved: alreadySolved || verbMatched,
+    });
+  };
+
+  const isListening = micStatus === "listening";
+  const isAnalyzing = micStatus === "analyzing";
+  const activeMicError = localError || micError;
 
   return (
     <Reveal
@@ -83,18 +220,55 @@ export function DrillActiveCard({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onAskHint}
-          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3"
-        >
-          <HelpCircle
-            className={`h-3.5 w-3.5 ${
-              isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
-            }`}
-          />
-          <span>Hint</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {targetSentence && (
+            <button
+              type="button"
+              onClick={() => void handleTrySpeak()}
+              disabled={isAnalyzing}
+              className={`inline-flex items-center gap-1 rounded-xl border border-b-2 px-2.5 py-1 text-xs font-bold shadow-2xs transition sm:px-3 ${
+                isListening
+                  ? "animate-pulse border-rose-500 border-b-rose-700 bg-rose-500 text-white"
+                  : isAnalyzing
+                    ? "border-slate-200 border-b-slate-300 bg-slate-100 text-slate-500"
+                    : "border-slate-200 border-b-slate-300 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-600"
+              }`}
+              title={
+                status === "correct"
+                  ? "Practice saying this sentence"
+                  : "Say the full sentence to answer by voice"
+              }
+            >
+              {isAnalyzing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isListening ? (
+                <Square className="h-3 w-3 fill-current" />
+              ) : (
+                <Mic
+                  className={`h-3.5 w-3.5 ${
+                    isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
+                  }`}
+                />
+              )}
+              <span>
+                {isAnalyzing ? "Checking" : isListening ? "Stop" : "Try"}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onAskHint}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3"
+          >
+            <HelpCircle
+              className={`h-3.5 w-3.5 ${
+                isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
+              }`}
+            />
+            <span>Hint</span>
+          </button>
+        </div>
       </div>
 
       <div className="relative z-10 my-auto py-1">
@@ -140,7 +314,31 @@ export function DrillActiveCard({
           </p>
         )}
 
-        {status === "incorrect" && (
+        {isListening && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 ring-1 ring-rose-200">
+            <span className="h-2 w-2 animate-ping rounded-full bg-rose-500" />
+            <span>Say the full sentence out loud...</span>
+          </p>
+        )}
+
+        {!isListening && activeMicError && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{activeMicError}</span>
+          </p>
+        )}
+
+        {!isListening && speechFeedback && (
+          <DrillPronunciationFeedback
+            feedback={speechFeedback}
+            targetSentence={targetSentence}
+            onSpeakWord={onSpeak}
+            onRetry={() => void handleTrySpeak()}
+            onDismiss={clearFeedback}
+          />
+        )}
+
+        {status === "incorrect" && !speechFeedback && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span>
