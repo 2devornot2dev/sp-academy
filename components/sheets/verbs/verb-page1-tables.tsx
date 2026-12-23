@@ -22,7 +22,7 @@ import { VerbHeroMedia, type HeroMediaSlide } from "./verb-hero-media";
 import {
   buildSentenceSegments,
   findMatchingRowIdx,
-} from "./hero-media-utils";
+} from "./hero-media/utils";
 
 const baseName = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "");
 const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
