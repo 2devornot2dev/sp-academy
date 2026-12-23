@@ -129,7 +129,6 @@ export function DrillActiveCard({
     setLocalError(null);
   };
 
-  // Clean up mic session & audio URL when switching drills
   useEffect(() => {
     cancelAssessment();
     clearFeedback();
@@ -220,55 +219,18 @@ export function DrillActiveCard({
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {targetSentence && (
-            <button
-              type="button"
-              onClick={() => void handleTrySpeak()}
-              disabled={isAnalyzing}
-              className={`inline-flex items-center gap-1 rounded-xl border border-b-2 px-2.5 py-1 text-xs font-bold shadow-2xs transition sm:px-3 ${
-                isListening
-                  ? "animate-pulse border-rose-500 border-b-rose-700 bg-rose-500 text-white"
-                  : isAnalyzing
-                    ? "border-slate-200 border-b-slate-300 bg-slate-100 text-slate-500"
-                    : "border-slate-200 border-b-slate-300 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-600"
-              }`}
-              title={
-                status === "correct"
-                  ? "Practice saying this sentence"
-                  : "Say the full sentence to answer by voice"
-              }
-            >
-              {isAnalyzing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : isListening ? (
-                <Square className="h-3 w-3 fill-current" />
-              ) : (
-                <Mic
-                  className={`h-3.5 w-3.5 ${
-                    isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
-                  }`}
-                />
-              )}
-              <span>
-                {isAnalyzing ? "Checking" : isListening ? "Stop" : "Try"}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onAskHint}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3"
-          >
-            <HelpCircle
-              className={`h-3.5 w-3.5 ${
-                isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
-              }`}
-            />
-            <span>Hint</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onAskHint}
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3"
+        >
+          <HelpCircle
+            className={`h-3.5 w-3.5 ${
+              isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
+            }`}
+          />
+          <span>Hint</span>
+        </button>
       </div>
 
       <div className="relative z-10 my-auto py-1">
@@ -350,7 +312,7 @@ export function DrillActiveCard({
         )}
       </div>
 
-      <div className="relative z-10 flex items-center justify-between gap-3">
+      <div className="relative z-10 flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-slate-400 sm:text-xs">
           <span className="hidden sm:inline">
             Press <strong className="font-bold text-slate-600">Enter</strong> to
@@ -361,20 +323,53 @@ export function DrillActiveCard({
             : `${progressCount}/${scopedCount} checked`}
         </span>
 
-        <button
-          type="button"
-          onClick={onSubmit}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-2 px-4 py-2 text-xs font-black whitespace-nowrap text-white shadow-2xs transition hover:brightness-105 ${
-            isOnFinalBlank
-              ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
-              : isSecondQuestionVerb
-                ? "border-purple-900 bg-gradient-to-b from-purple-500 to-indigo-600"
-                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
-          }`}
-        >
-          <span>{isOnFinalBlank ? "Finish" : "Next"}</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {targetSentence && (
+            <button
+              type="button"
+              onClick={() => void handleTrySpeak()}
+              disabled={isAnalyzing}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-2 px-3.5 py-2 text-xs font-black whitespace-nowrap shadow-2xs transition hover:brightness-105 disabled:opacity-60 sm:px-4 ${
+                isListening
+                  ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-500 to-red-600 text-white"
+                  : isAnalyzing
+                    ? "border-slate-300 bg-slate-100 text-slate-500"
+                    : "border-orange-700 bg-gradient-to-b from-amber-400 to-orange-500 text-white"
+              }`}
+              title={
+                status === "correct"
+                  ? "Practice saying this sentence"
+                  : "Say the full sentence out loud"
+              }
+            >
+              {isAnalyzing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isListening ? (
+                <Square className="h-3 w-3 fill-current" />
+              ) : (
+                <Mic className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {isAnalyzing ? "Checking" : isListening ? "Stop" : "Try"}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onSubmit}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border-b-2 px-4 py-2 text-xs font-black whitespace-nowrap text-white shadow-2xs transition hover:brightness-105 ${
+              isOnFinalBlank
+                ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
+                : isSecondQuestionVerb
+                  ? "border-purple-900 bg-gradient-to-b from-purple-500 to-indigo-600"
+                  : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
+            }`}
+          >
+            <span>{isOnFinalBlank ? "Finish" : "Next"}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </Reveal>
   );

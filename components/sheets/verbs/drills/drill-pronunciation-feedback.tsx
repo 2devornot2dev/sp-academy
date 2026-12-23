@@ -95,15 +95,21 @@ export function DrillPronunciationFeedback({
       className={`mt-2.5 rounded-2xl border p-2.5 text-xs shadow-2xs transition ${
         allGood
           ? "border-emerald-200 bg-emerald-50/80"
-          : !verbMatched && !isSolved
-            ? "border-rose-200 bg-rose-50/80"
-            : "border-slate-200/90 bg-white/90"
+          : result.unintelligible
+            ? "border-amber-200 bg-amber-50/75"
+            : !verbMatched && !isSolved
+              ? "border-rose-200 bg-rose-50/80"
+              : "border-slate-200/90 bg-white/90"
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1.5">
           {/* Status + word-by-word chips (only reveal target words once verbMatched or already solved) */}
-          {verbMatched || isSolved ? (
+          {result.unintelligible ? (
+            <div className="flex items-center gap-1.5 font-bold text-amber-700">
+              <span>Didn’t catch that clearly</span>
+            </div>
+          ) : verbMatched || isSolved ? (
             <div className="flex flex-wrap items-center gap-1.5">
               {allGood && (
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
