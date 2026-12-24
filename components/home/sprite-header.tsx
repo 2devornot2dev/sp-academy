@@ -21,7 +21,6 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
   const isBossFocus = upcoming.focusType === "BOSS";
   const isConvoGate = isBossFocus && upcoming.href === "/conversation";
 
-  // 4-Message Conversational Sprite Bubble Carousel
   const topWord =
     wordSuperlatives.mostSpoken ||
     wordSuperlatives.mostSeen ||
@@ -35,7 +34,9 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
         content: (
           <>
             {greeting}, <strong>{user.firstName}</strong>! You&apos;ve reached{" "}
-            <strong className="text-blue-600">{languageCard.rankTitle}</strong>{" "}
+            <strong className="text-blue-600 dark:text-rose-400">
+              {languageCard.rankTitle}
+            </strong>{" "}
             with <strong>{languageCard.spoonsCompleted} Spoons</strong> &amp;{" "}
             <strong>{languageCard.bossesDefeated} Boss Crowns</strong>!
           </>
@@ -47,14 +48,17 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
           <>
             We&apos;re at{" "}
             <strong>Milestone {languageCard.currentMilestone}</strong>—knock out
-            1 quick <strong className="text-amber-600">3-Min AI Chat</strong> to
-            unlock Boss {languageCard.currentMilestone}!
+            1 quick{" "}
+            <strong className="text-amber-600 dark:text-amber-400">
+              3-Min AI Chat
+            </strong>{" "}
+            to unlock Boss {languageCard.currentMilestone}!
           </>
         ) : isBossFocus ? (
           <>
             <strong>Boss Stage {languageCard.currentMilestone}</strong> is
             unlocked! Jump in below to claim your{" "}
-            <strong className="text-amber-600">
+            <strong className="text-amber-600 dark:text-amber-400">
               {upcoming.nextBossReward}
             </strong>
             .
@@ -64,7 +68,11 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
             We&apos;re{" "}
             <strong>{languageCard.spoonsInCurrentCycle}/3 Spoons</strong> into{" "}
             <strong>Milestone {languageCard.currentMilestone}</strong>—up next
-            is <strong className="text-blue-600">{upcoming.title}</strong>!
+            is{" "}
+            <strong className="text-blue-600 dark:text-rose-400">
+              {upcoming.title}
+            </strong>
+            !
           </>
         ),
       },
@@ -73,8 +81,10 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
         content: topWord ? (
           <>
             Your signature {languageCard.languageLabel} word is{" "}
-            <strong className="text-indigo-600">« {topWord.word} »</strong> (
-            {topWord.subLabel})—with{" "}
+            <strong className="text-indigo-600 dark:text-indigo-300">
+              « {topWord.word} »
+            </strong>{" "}
+            ({topWord.subLabel})—with{" "}
             <strong>{languageCard.totalWordsBanked} words</strong> banked!
           </>
         ) : (
@@ -85,18 +95,6 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
           </>
         ),
       },
-    //   {
-    //     tag: "Coach Energy",
-    //     content: (
-    //       <>
-    //         My battery is charged at{" "}
-    //         <strong className="text-amber-600">
-    //           {sprite.energy}/{sprite.maxEnergy} ⚡
-    //         </strong>
-    //         —tap your next stage card below whenever you&apos;re ready to roll!
-    //       </>
-    //     ),
-    //   },
     ],
     [
       sprite.name,
@@ -170,7 +168,7 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
             title={`Tap to hear more from ${sprite.name}`}
             className="group relative shrink-0 focus:outline-none"
           >
-            <div className="h-14 w-14 sm:h-16 sm:w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-white border-b-sky-300 bg-slate-900 shadow-lg transition-transform duration-150 group-hover:scale-105 group-active:scale-95">
+            <div className="h-14 w-14 sm:h-16 sm:w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-white border-b-sky-300 bg-slate-900 shadow-lg transition-transform duration-150 group-hover:scale-105 group-active:scale-95 dark:border-zinc-700 dark:border-b-rose-600">
               <img
                 src={sprite.avatarUrl || "/sprite-m.png"}
                 alt={sprite.name}
@@ -183,37 +181,37 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
           <button
             type="button"
             onClick={cycleMessage}
-            className="relative flex-1 rounded-2xl border-2 border-b-4 border-white/95 border-b-slate-200 bg-white/95 px-3.5 py-2.5 sm:px-4 sm:py-3 text-left text-slate-900 shadow-lg backdrop-blur-md transition-all hover:bg-white active:translate-y-0.5"
+            className="relative flex-1 rounded-2xl border-2 border-b-4 border-white/95 border-b-slate-200 bg-white/95 px-3.5 py-2.5 sm:px-4 sm:py-3 text-left text-slate-900 shadow-lg backdrop-blur-md transition-all hover:bg-white active:translate-y-0.5 dark:border-zinc-700/80 dark:border-b-zinc-950 dark:bg-zinc-900/90 dark:text-zinc-100 dark:hover:bg-zinc-900"
           >
-            {/* Left Speech Bubble Tail pointing to Sprite */}
             <span
               aria-hidden="true"
-              className="absolute top-1/2 -left-2 h-3.5 w-3.5 -translate-y-1/2 rotate-45 rounded-xs bg-white/95"
+              className="absolute top-1/2 -left-2 h-3.5 w-3.5 -translate-y-1/2 rotate-45 rounded-xs bg-white/95 dark:bg-zinc-900/90"
             />
 
             <div className="relative z-10 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-black tracking-wider text-blue-600 uppercase">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black tracking-wider text-blue-600 uppercase dark:text-rose-400">
                 <span className="inline-flex items-end gap-0.5">
-                  <span className="h-2 w-0.5 animate-pulse rounded-full bg-blue-600" />
+                  <span className="h-2 w-0.5 animate-pulse rounded-full bg-blue-600 dark:bg-rose-400" />
                   <span
-                    className="h-3 w-0.5 animate-pulse rounded-full bg-sky-500"
+                    className="h-3 w-0.5 animate-pulse rounded-full bg-sky-500 dark:bg-amber-400"
                     style={{ animationDelay: "0.2s" }}
                   />
                   <span
-                    className="h-1.5 w-0.5 animate-pulse rounded-full bg-indigo-500"
+                    className="h-1.5 w-0.5 animate-pulse rounded-full bg-indigo-500 dark:bg-rose-300"
                     style={{ animationDelay: "0.4s" }}
                   />
                 </span>
                 {activeSpriteMsg.tag}
               </span>
 
-              {/* 4 Progress Dots */}
               <div className="flex items-center gap-1">
                 {spriteMessages.map((_, idx) => (
                   <span
                     key={idx}
                     className={`h-1.5 rounded-full transition-all duration-300 ${
-                      idx === msgIdx ? "w-4 bg-blue-600" : "w-1.5 bg-slate-200"
+                      idx === msgIdx
+                        ? "w-4 bg-blue-600 dark:bg-rose-400"
+                        : "w-1.5 bg-slate-200 dark:bg-zinc-700"
                     }`}
                   />
                 ))}
@@ -228,7 +226,7 @@ export function SpriteHeader({ data }: SpriteHeaderProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.2 }}
-                  className="text-xs sm:text-sm font-bold leading-snug text-slate-700"
+                  className="text-xs sm:text-sm font-bold leading-snug text-slate-700 dark:text-zinc-200"
                 >
                   {activeSpriteMsg.content}
                 </motion.p>
