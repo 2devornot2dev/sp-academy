@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { SpoonLogo } from "../ui/misc/logo";
 
 interface SidebarProps {
   pathname: string;
@@ -479,21 +480,17 @@ export const Sidebar = ({
           />
         )}
 
-        <div className="relative flex h-11 w-full items-center justify-center overflow-hidden rounded-2xl bg-white/70 py-1 ring-1 ring-slate-200/60 dark:bg-zinc-900/80 dark:ring-zinc-800">
-          <Image
-            src="/logo1-up.png"
-            width={1000}
-            height={1000}
-            alt="SPOON Logo"
-            priority
-            quality={100}
+     <div className="relative flex h-11 w-full items-center justify-center overflow-hidden rounded-2xl bg-white/70 py-1 ring-1 ring-slate-200/60 dark:bg-zinc-900/80 dark:ring-zinc-800">
+          <div
             className={cn(
-              "absolute h-auto w-[150px] max-w-none object-contain transition-[opacity,transform]",
+              "absolute flex items-center justify-center whitespace-nowrap transition-[opacity,transform]",
               sidebarOpen
                 ? "scale-100 opacity-100 delay-200 duration-200 ease-out"
                 : "pointer-events-none scale-90 opacity-0 delay-0 duration-75 ease-in",
             )}
-          />
+          >
+            <SpoonLogo className="text-xl" />
+          </div>
 
           <Image
             src="/logo1-min.png"
