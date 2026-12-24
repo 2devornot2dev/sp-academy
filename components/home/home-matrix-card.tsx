@@ -19,7 +19,6 @@ type SuperlativeWithTop3 = WordSuperlativeItem & {
 };
 
 function CardWordMarquee({ words }: { words: string[] }) {
-  // Repeat enough times so even short words like "je" fill the card width seamlessly
   const baseWords = words.length > 0 ? words : ["word"];
   const repeated = Array.from(
     { length: 8 },
@@ -88,7 +87,7 @@ export function HomeMatrixCard({
   const badges = getBadges(languageCard);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2.5 rounded-2xl sm:rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-3.5 sm:p-4 shadow-sm lg:overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200">
+    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2.5 rounded-2xl sm:rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-3.5 sm:p-4 shadow-sm lg:overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-700">
       <style>{`
         @keyframes matrixScrollLeft {
           0% { transform: translate3d(0, 0, 0); }
@@ -108,17 +107,17 @@ export function HomeMatrixCard({
       <div className="flex flex-col">
         <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-sm font-black text-slate-900">
+            <h3 className="text-sm font-black text-slate-900 dark:text-zinc-100">
               Word Matrix Signatures
             </h3>
-            <p className="truncate text-[11px] font-semibold text-slate-400">
+            <p className="truncate text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
               {languageCard.totalWordsBanked} active words tracked across your
               lessons
             </p>
           </div>
           <Link
             href="/learning-hub"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border-2 border-b-[3px] border-slate-200 bg-slate-50 px-2.5 py-1 sm:px-3 text-[11px] sm:text-xs font-black text-blue-600 transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50 active:translate-y-0.5 active:border-b-0"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border-2 border-b-[3px] border-slate-200 bg-slate-50 px-2.5 py-1 sm:px-3 text-[11px] sm:text-xs font-black text-blue-600 transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50 active:translate-y-0.5 active:border-b-0 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-rose-400 dark:hover:border-rose-500/50 dark:hover:bg-zinc-700"
           >
             <span>Learning Hub</span>
             <ChevronRight className="h-3.5 w-3.5" />
@@ -143,15 +142,12 @@ export function HomeMatrixCard({
               <Link
                 key={id}
                 href="/matrix"
-                className={`group relative flex min-h-[112px] sm:min-h-[118px] flex-col justify-between gap-1.5 overflow-hidden rounded-2xl border-b-[5px] border-black/20 p-2.5 sm:p-3 text-white shadow-[0_6px_16px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.3)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${cardClass}`}
+                className={`group relative flex min-h-[112px] sm:min-h-[118px] flex-col justify-between gap-1.5 overflow-hidden rounded-2xl border-b-[5px] border-black/20 p-2.5 sm:p-3 text-white shadow-[0_6px_16px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.3)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 dark:border-black/40 ${cardClass}`}
               >
-                {/* Animated word scroll background */}
                 <CardWordMarquee words={bgWords} />
 
-                {/* Watermark icon */}
                 <Icon className="pointer-events-none absolute -right-3 -bottom-3 z-[1] h-20 w-20 sm:-bottom-4 sm:h-24 sm:w-24 text-white/10 transition-transform duration-300 group-hover:scale-110" />
 
-                {/* Top row: 1st place hero + right icon */}
                 <div className="relative z-10 flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -181,7 +177,6 @@ export function HomeMatrixCard({
                   </div>
                 </div>
 
-                {/* Bottom row: 2nd & 3rd place podium pills */}
                 <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {runnersUp.length > 0 ? (
                     runnersUp.map((entry, idx) => {
@@ -223,9 +218,9 @@ export function HomeMatrixCard({
       </div>
 
       {/* Recent Badges Strip */}
-      <div className="shrink-0 border-t border-slate-100 pt-2">
+      <div className="shrink-0 border-t border-slate-100 pt-2 dark:border-zinc-800">
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[11px] font-black tracking-wider text-slate-400 uppercase">
+          <span className="text-[11px] font-black tracking-wider text-slate-400 uppercase dark:text-zinc-500">
             Recent Badges ({badges.filter((b) => b.unlocked).length}/
             {badges.length})
           </span>
@@ -278,10 +273,10 @@ export function HomeMatrixCard({
                   {b.emoji}
                 </text>
               </svg>
-              <span className="mt-0.5 w-full truncate text-[10px] sm:text-[11px] font-black leading-tight text-slate-800">
+              <span className="mt-0.5 w-full truncate text-[10px] sm:text-[11px] font-black leading-tight text-slate-800 dark:text-zinc-200">
                 {b.title}
               </span>
-              <span className="text-[9px] font-bold text-slate-400">
+              <span className="text-[9px] font-bold text-slate-400 dark:text-zinc-500">
                 {b.sub}
               </span>
             </div>
