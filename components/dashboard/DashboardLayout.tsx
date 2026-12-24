@@ -70,6 +70,11 @@ export default function DashboardLayout({
     }
   }, [pathname]);
 
+    useEffect(() => {
+    const saved = localStorage.getItem("spoon_track");
+    document.documentElement.classList.toggle("dark", saved === "HARD");
+  }, []);
+
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -133,16 +138,16 @@ export default function DashboardLayout({
         onOpenNotifications={() => setShowNotifications(true)}
       />
 
-      <div className="relative flex h-dvh w-full min-w-0 flex-1 flex-col overflow-hidden bg-white">
+      <div className="relative flex h-dvh w-full min-w-0 flex-1 flex-col overflow-hidden bg-white transition-colors duration-300 dark:bg-zinc-950">
         {/* Fixed GPU-translated mobile header (zero layout shift on scrollRef) */}
         <header
-          className={`fixed top-0 inset-x-0 z-40 flex h-12 items-center justify-between border-b border-slate-200/80 bg-white/95 px-3.5 backdrop-blur-md transition-transform duration-200 ease-out will-change-transform md:hidden ${
+          className={`fixed top-0 inset-x-0 z-40 flex h-12 items-center justify-between border-b border-slate-200/80 bg-white/95 px-3.5 backdrop-blur-md transition-transform duration-200 ease-out will-change-transform md:hidden dark:border-zinc-800 dark:bg-zinc-950/95 ${
             hideMobileHeader
               ? "-translate-y-full pointer-events-none"
               : "translate-y-0"
           }`}
         >
-          <SidebarTrigger className="h-8 w-8 rounded-xl border border-b-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" />
+          <SidebarTrigger className="h-8 w-8 rounded-xl border border-b-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800" />
 
           <Image
             src="/logo1-up.png"

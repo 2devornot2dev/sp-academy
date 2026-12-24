@@ -62,12 +62,12 @@ interface SidebarProps {
 }
 
 const ICON_TILE_THEMES = [
-  "border-sky-200 bg-sky-50 text-blue-600 group-hover/navitem:border-blue-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-sky-400 group-hover/navitem:to-blue-600 group-hover/navitem:text-white",
-  "border-teal-200 bg-teal-50 text-teal-600 group-hover/navitem:border-teal-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-teal-400 group-hover/navitem:to-emerald-600 group-hover/navitem:text-white",
-  "border-amber-200 bg-amber-50 text-amber-600 group-hover/navitem:border-orange-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-amber-300 group-hover/navitem:to-orange-500 group-hover/navitem:text-slate-950",
-  "border-indigo-200 bg-indigo-50 text-indigo-600 group-hover/navitem:border-indigo-800 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-indigo-400 group-hover/navitem:to-indigo-600 group-hover/navitem:text-white",
-  "border-emerald-200 bg-emerald-50 text-emerald-600 group-hover/navitem:border-emerald-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-emerald-400 group-hover/navitem:to-emerald-600 group-hover/navitem:text-white",
-  "border-purple-200 bg-purple-50 text-purple-600 group-hover/navitem:border-purple-800 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-violet-500 group-hover/navitem:to-purple-700 group-hover/navitem:text-white",
+  "border-sky-200 bg-sky-50 text-blue-600 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 group-hover/navitem:border-blue-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-sky-400 group-hover/navitem:to-blue-600 group-hover/navitem:text-white",
+  "border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 group-hover/navitem:border-teal-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-teal-400 group-hover/navitem:to-emerald-600 group-hover/navitem:text-white",
+  "border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 group-hover/navitem:border-orange-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-amber-300 group-hover/navitem:to-orange-500 group-hover/navitem:text-slate-950",
+  "border-indigo-200 bg-indigo-50 text-indigo-600 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 group-hover/navitem:border-indigo-800 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-indigo-400 group-hover/navitem:to-indigo-600 group-hover/navitem:text-white",
+  "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 group-hover/navitem:border-emerald-700 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-emerald-400 group-hover/navitem:to-emerald-600 group-hover/navitem:text-white",
+  "border-purple-200 bg-purple-50 text-purple-600 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300 group-hover/navitem:border-purple-800 group-hover/navitem:bg-gradient-to-b group-hover/navitem:from-violet-500 group-hover/navitem:to-purple-700 group-hover/navitem:text-white",
 ];
 
 export const Sidebar = ({
@@ -123,7 +123,7 @@ export const Sidebar = ({
     });
   };
 
-const handleSendHelp = async (e: React.FormEvent) => {
+  const handleSendHelp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!helpSubject.trim() || !helpMessage.trim() || helpSending) return;
     setHelpSending(true);
@@ -151,7 +151,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
   return (
     <ShadcnSidebar
       collapsible="icon"
-      className="border-r border-slate-200/80 bg-slate-50/70"
+      className="border-r border-slate-200/80 bg-slate-50/70 transition-colors duration-300 dark:border-zinc-800 dark:bg-zinc-950"
     >
       {/* =====================================================================
           1. TOP: 3D TACTILE USER PROFILE CARD & PUSH-DOWN ACCORDION
@@ -167,8 +167,8 @@ const handleSendHelp = async (e: React.FormEvent) => {
                   className={cn(
                     "group flex w-full items-center gap-3 rounded-2xl border-2 border-b-4 p-2.5 text-left transition-all duration-150 outline-none select-none active:translate-y-0.5 active:border-b-2",
                     isInlineMenuOpen
-                      ? "border-sky-400 border-b-blue-600 bg-white shadow-md"
-                      : "border-slate-200/90 border-b-slate-300 bg-white shadow-2xs hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-sm",
+                      ? "border-sky-400 border-b-blue-600 bg-white shadow-md dark:border-rose-500/70 dark:border-b-rose-700 dark:bg-zinc-900"
+                      : "border-slate-200/90 border-b-slate-300 bg-white shadow-2xs hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-sm dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900 dark:hover:border-rose-500/50",
                   )}
                 >
                   <div className="relative shrink-0 pb-[3px]">
@@ -189,25 +189,26 @@ const handleSendHelp = async (e: React.FormEvent) => {
                     </Avatar>
 
                     {unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white ring-2 ring-white">
+                      <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white ring-2 ring-white dark:ring-zinc-900">
                         {unreadCount}
                       </span>
                     )}
                   </div>
 
                   <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-xs font-black text-slate-900">
+                    <span className="truncate text-xs font-black text-slate-900 dark:text-zinc-100">
                       {user?.name || "Loading..."}
                     </span>
-                    <span className="mt-0.5 truncate text-[11px] font-semibold text-slate-400">
+                    <span className="mt-0.5 truncate text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
                       {user?.email || ""}
                     </span>
                   </div>
 
                   <div
                     className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition-transform duration-300",
-                      isInlineMenuOpen && "rotate-180 bg-sky-100 text-blue-600",
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition-transform duration-300 dark:bg-zinc-800 dark:text-zinc-400",
+                      isInlineMenuOpen &&
+                        "rotate-180 bg-sky-100 text-blue-600 dark:bg-rose-500/20 dark:text-rose-300",
                     )}
                   >
                     <ChevronDown className="size-3.5" />
@@ -224,21 +225,21 @@ const handleSendHelp = async (e: React.FormEvent) => {
                   )}
                 >
                   <div className="overflow-hidden">
-                    <div className="flex flex-col gap-1 rounded-2xl border-2 border-slate-200/80 bg-white p-2 shadow-sm">
+                    <div className="flex flex-col gap-1 rounded-2xl border-2 border-slate-200/80 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                       <button
                         type="button"
                         onClick={() => {
                           onOpenNotifications?.();
                           setIsInlineMenuOpen(false);
                         }}
-                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-extrabold text-slate-700 transition-colors hover:bg-sky-50 hover:text-blue-700"
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-extrabold text-slate-700 transition-colors hover:bg-sky-50 hover:text-blue-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-white"
                       >
                         <span className="flex items-center gap-2.5">
                           <Bell className="size-4 text-sky-500" />
                           <span>Notifications</span>
                         </span>
                         {unreadCount > 0 && (
-                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-600">
+                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-600 dark:bg-rose-500/20 dark:text-rose-300">
                             {unreadCount}
                           </span>
                         )}
@@ -247,18 +248,18 @@ const handleSendHelp = async (e: React.FormEvent) => {
                       <Link
                         href="/account"
                         onClick={() => setIsInlineMenuOpen(false)}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-700 transition-colors hover:bg-sky-50 hover:text-blue-700"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-700 transition-colors hover:bg-sky-50 hover:text-blue-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-white"
                       >
-                        <Settings className="size-4 text-indigo-500" />
+                        <Settings className="size-4 text-indigo-500 dark:text-indigo-400" />
                         <span>Settings &amp; Account</span>
                       </Link>
 
-                      <div className="my-0.5 h-px bg-slate-100" />
+                      <div className="my-0.5 h-px bg-slate-100 dark:bg-zinc-800" />
 
                       <button
                         type="button"
                         onClick={handleSignOut}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-extrabold text-rose-600 transition-colors hover:bg-rose-50"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-extrabold text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                       >
                         <LogOut className="size-4 text-rose-500" />
                         <span>Sign out</span>
@@ -290,7 +291,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
                 />
 
                 <DropdownMenuContent
-                  className="w-56 rounded-2xl border-2 border-slate-200/80 p-1.5 shadow-xl"
+                  className="w-56 rounded-2xl border-2 border-slate-200/80 p-1.5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
                   side="right"
                   align="start"
                   sideOffset={12}
@@ -308,10 +309,10 @@ const handleSendHelp = async (e: React.FormEvent) => {
                           </AvatarFallback>
                         </Avatar>
                         <div className="grid flex-1 text-left leading-tight">
-                          <span className="truncate text-xs font-black text-slate-900">
+                          <span className="truncate text-xs font-black text-slate-900 dark:text-zinc-100">
                             {user?.name || "User"}
                           </span>
-                          <span className="truncate text-[11px] font-semibold text-slate-400">
+                          <span className="truncate text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
                             {user?.email || ""}
                           </span>
                         </div>
@@ -319,32 +320,32 @@ const handleSendHelp = async (e: React.FormEvent) => {
                     </DropdownMenuLabel>
                   </DropdownMenuGroup>
 
-                  <DropdownMenuSeparator />
+                  <DropdownMenuSeparator className="dark:bg-zinc-800" />
 
                   <DropdownMenuGroup>
                     <DropdownMenuItem
                       onClick={() => onOpenNotifications?.()}
-                      className="cursor-pointer gap-2 rounded-xl font-bold text-slate-700"
+                      className="cursor-pointer gap-2 rounded-xl font-bold text-slate-700 dark:text-zinc-200 dark:focus:bg-zinc-800"
                     >
                       <Bell className="size-4 text-sky-500" />
                       <span>Notifications</span>
                     </DropdownMenuItem>
 
                     <DropdownMenuItem
-                      className="cursor-pointer gap-2 rounded-xl font-bold text-slate-700"
+                      className="cursor-pointer gap-2 rounded-xl font-bold text-slate-700 dark:text-zinc-200 dark:focus:bg-zinc-800"
                       render={
                         <Link
                           href={settingItems[0]?.href || "/account"}
                           onClick={() => isMobile && setOpenMobile(false)}
                         >
-                          <Settings className="size-4 text-indigo-500" />
+                          <Settings className="size-4 text-indigo-500 dark:text-indigo-400" />
                           <span>Settings &amp; Account</span>
                         </Link>
                       }
                     />
                   </DropdownMenuGroup>
 
-                  <DropdownMenuSeparator />
+                  <DropdownMenuSeparator className="dark:bg-zinc-800" />
 
                   <DropdownMenuItem
                     onClick={handleSignOut}
@@ -366,8 +367,8 @@ const handleSendHelp = async (e: React.FormEvent) => {
           ===================================================================== */}
       <SidebarContent className="overflow-x-hidden px-2">
         <SidebarGroup>
-          <SidebarGroupLabel className="px-2 py-3 text-[11px] font-black tracking-widest text-slate-400 uppercase">
-            <Sparkles className="mr-1.5 inline h-3 w-3 text-emerald-500" />
+          <SidebarGroupLabel className="px-2 py-3 text-[11px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
+            <Sparkles className="mr-1.5 inline h-3 w-3 text-emerald-500 dark:text-rose-400" />
             Navigation
           </SidebarGroupLabel>
 
@@ -386,8 +387,8 @@ const handleSendHelp = async (e: React.FormEvent) => {
                       className={cn(
                         "group/navitem flex h-auto items-center gap-3.5 rounded-2xl p-2 transition-all duration-150 select-none group-data-[collapsible=icon]:justify-center",
                         isActive
-                          ? "border-b-4 border-teal-800/80 bg-gradient-to-r from-primary via-secondary to-accent text-white shadow-md shadow-sky-500/20 active:translate-y-0.5 active:border-b-0"
-                          : "border-2 border-transparent text-slate-600 hover:-translate-y-0.5 hover:border-slate-200 hover:border-b-4 hover:border-b-slate-300 hover:bg-white hover:text-slate-900 hover:shadow-2xs active:translate-y-0.5 active:border-b-2",
+                          ? "border-b-4 border-teal-800/80 bg-gradient-to-r from-primary via-secondary to-accent text-white shadow-md shadow-sky-500/20 active:translate-y-0.5 active:border-b-0 dark:border-rose-950 dark:from-rose-600 dark:via-red-600 dark:to-amber-600 dark:shadow-rose-900/40"
+                          : "border-2 border-transparent text-slate-600 hover:-translate-y-0.5 hover:border-slate-200 hover:border-b-4 hover:border-b-slate-300 hover:bg-white hover:text-slate-900 hover:shadow-2xs active:translate-y-0.5 active:border-b-2 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:border-b-zinc-950 dark:hover:bg-zinc-900 dark:hover:text-zinc-100",
                       )}
                       render={
                         <Link
@@ -411,7 +412,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
                                 "truncate text-sm transition-transform duration-200 ease-out group-hover/navitem:translate-x-0.5",
                                 isActive
                                   ? "font-black text-white drop-shadow-2xs"
-                                  : "font-extrabold text-slate-700 group-hover/navitem:text-slate-900",
+                                  : "font-extrabold text-slate-700 group-hover/navitem:text-slate-900 dark:text-zinc-300 dark:group-hover/navitem:text-white",
                               )}
                             >
                               {navItem.label}
@@ -438,7 +439,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => isMobile && setOpenMobile(false)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-indigo-200 border-b-indigo-300 bg-indigo-50/90 py-2.5 text-xs font-black text-indigo-700 transition hover:-translate-y-0.5 hover:bg-indigo-100"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-indigo-200 border-b-indigo-300 bg-indigo-50/90 py-2.5 text-xs font-black text-indigo-700 transition hover:-translate-y-0.5 hover:bg-indigo-100 dark:border-indigo-500/30 dark:border-b-indigo-700/60 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
             title="Community & Help (Skool)"
           >
             <LifeBuoy className="h-4 w-4 shrink-0" />
@@ -457,10 +458,10 @@ const handleSendHelp = async (e: React.FormEvent) => {
               setIsHelpOpen(true);
               if (isMobile) setOpenMobile(false);
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white py-2.5 text-xs font-black text-slate-700 transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/50"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white py-2.5 text-xs font-black text-slate-700 transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/50 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-zinc-700 dark:hover:bg-zinc-800"
             title="Help & Support"
           >
-            <LifeBuoy className="h-4 w-4 shrink-0 text-blue-600" />
+            <LifeBuoy className="h-4 w-4 shrink-0 text-blue-600 dark:text-sky-400" />
             {sidebarOpen && <span>Help &amp; Support</span>}
           </button>
         )}
@@ -478,7 +479,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
           />
         )}
 
-        <div className="relative flex h-11 w-full items-center justify-center overflow-hidden rounded-2xl bg-white/70 py-1 ring-1 ring-slate-200/60">
+        <div className="relative flex h-11 w-full items-center justify-center overflow-hidden rounded-2xl bg-white/70 py-1 ring-1 ring-slate-200/60 dark:bg-zinc-900/80 dark:ring-zinc-800">
           <Image
             src="/logo1-up.png"
             width={1000}
@@ -516,19 +517,19 @@ const handleSendHelp = async (e: React.FormEvent) => {
       {isHelpOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-md rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-6 shadow-2xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs dark:bg-black/70">
+            <div className="w-full max-w-md rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <LifeBuoy className="h-5 w-5 text-blue-600" />
-                  <h3 className="text-base font-black text-slate-900">
+                  <LifeBuoy className="h-5 w-5 text-blue-600 dark:text-sky-400" />
+                  <h3 className="text-base font-black text-slate-900 dark:text-zinc-100">
                     Need Help?
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsHelpOpen(false)}
-                  className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -536,7 +537,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
 
               {helpStatus === "sent" ? (
                 <div className="space-y-4 py-3 text-center">
-                  <p className="text-sm font-bold text-emerald-700">
+                  <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
                     Message sent! We&rsquo;ll get back to your email shortly.
                   </p>
                   <button
@@ -555,7 +556,7 @@ const handleSendHelp = async (e: React.FormEvent) => {
                     placeholder="Subject (e.g. Mic issue on Spoon 1)"
                     value={helpSubject}
                     onChange={(e) => setHelpSubject(e.target.value)}
-                    className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-900 focus:border-sky-400 focus:outline-none"
+                    className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-900 focus:border-sky-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                   <textarea
                     required
@@ -563,10 +564,10 @@ const handleSendHelp = async (e: React.FormEvent) => {
                     placeholder="Tell us what happened..."
                     value={helpMessage}
                     onChange={(e) => setHelpMessage(e.target.value)}
-                    className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-900 focus:border-sky-400 focus:outline-none"
+                    className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-900 focus:border-sky-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                   {helpStatus === "error" && (
-                    <p className="text-xs font-bold text-rose-600">
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
                       Could not send right now—email hello@spoonacademy.com
                       directly.
                     </p>
