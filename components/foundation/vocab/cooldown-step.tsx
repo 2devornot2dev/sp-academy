@@ -44,47 +44,51 @@ const HIGHLIGHT_STYLES: Record<
 > = {
   amber: {
     promptPill:
-      "rounded-md bg-amber-100 px-1.5 py-0.5 font-black text-amber-900 ring-1 ring-amber-300",
+      "rounded-md bg-amber-100 px-1.5 py-0.5 font-black text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/40",
     replacedPill:
-      "rounded-lg bg-amber-50 px-1.5 py-0.5 text-amber-800 line-through decoration-amber-500 decoration-2 ring-1 ring-amber-200",
+      "rounded-lg bg-amber-50 px-1.5 py-0.5 text-amber-800 line-through decoration-amber-500 decoration-2 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30",
     bankTile:
-      "border-amber-400 border-b-amber-500 bg-amber-50 text-amber-950 shadow-2xs hover:-translate-y-0.5 hover:border-amber-500 hover:bg-amber-100/80 active:translate-y-0.5 active:border-b-2",
+      "border-amber-400 border-b-amber-500 bg-amber-50 text-amber-950 shadow-2xs hover:-translate-y-0.5 hover:border-amber-500 hover:bg-amber-100/80 active:translate-y-0.5 active:border-b-2 dark:border-amber-500/50 dark:border-b-amber-700 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25",
     placedTile:
       "border-amber-600 bg-gradient-to-b from-amber-400 to-amber-500 text-slate-950 shadow-sm",
-    badge: "bg-amber-100 text-amber-900 ring-amber-300",
+    badge:
+      "bg-amber-100 text-amber-900 ring-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/40",
   },
   violet: {
     promptPill:
-      "rounded-md bg-violet-100 px-1.5 py-0.5 font-black text-violet-900 ring-1 ring-violet-300",
+      "rounded-md bg-violet-100 px-1.5 py-0.5 font-black text-violet-900 ring-1 ring-violet-300 dark:bg-violet-500/20 dark:text-violet-300 dark:ring-violet-500/40",
     replacedPill:
-      "rounded-lg bg-violet-50 px-1.5 py-0.5 text-violet-800 line-through decoration-violet-500 decoration-2 ring-1 ring-violet-200",
+      "rounded-lg bg-violet-50 px-1.5 py-0.5 text-violet-800 line-through decoration-violet-500 decoration-2 ring-1 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30",
     bankTile:
-      "border-violet-400 border-b-violet-500 bg-violet-50 text-violet-950 shadow-2xs hover:-translate-y-0.5 hover:border-violet-500 hover:bg-violet-100/80 active:translate-y-0.5 active:border-b-2",
+      "border-violet-400 border-b-violet-500 bg-violet-50 text-violet-950 shadow-2xs hover:-translate-y-0.5 hover:border-violet-500 hover:bg-violet-100/80 active:translate-y-0.5 active:border-b-2 dark:border-violet-500/50 dark:border-b-violet-700 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25",
     placedTile:
       "border-violet-700 bg-gradient-to-b from-violet-400 to-violet-600 text-white shadow-sm",
-    badge: "bg-violet-100 text-violet-900 ring-violet-300",
+    badge:
+      "bg-violet-100 text-violet-900 ring-violet-300 dark:bg-violet-500/20 dark:text-violet-300 dark:ring-violet-500/40",
   },
   teal: {
     promptPill:
-      "rounded-md bg-teal-100 px-1.5 py-0.5 font-black text-teal-900 ring-1 ring-teal-300",
+      "rounded-md bg-teal-100 px-1.5 py-0.5 font-black text-teal-900 ring-1 ring-teal-300 dark:bg-teal-500/20 dark:text-teal-300 dark:ring-teal-500/40",
     replacedPill:
-      "rounded-lg bg-teal-50 px-1.5 py-0.5 text-teal-800 line-through decoration-teal-500 decoration-2 ring-1 ring-teal-200",
+      "rounded-lg bg-teal-50 px-1.5 py-0.5 text-teal-800 line-through decoration-teal-500 decoration-2 ring-1 ring-teal-200 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-500/30",
     bankTile:
-      "border-teal-400 border-b-teal-500 bg-teal-50 text-teal-950 shadow-2xs hover:-translate-y-0.5 hover:border-teal-500 hover:bg-teal-100/80 active:translate-y-0.5 active:border-b-2",
+      "border-teal-400 border-b-teal-500 bg-teal-50 text-teal-950 shadow-2xs hover:-translate-y-0.5 hover:border-teal-500 hover:bg-teal-100/80 active:translate-y-0.5 active:border-b-2 dark:border-teal-500/50 dark:border-b-teal-700 dark:bg-teal-500/15 dark:text-teal-200 dark:hover:bg-teal-500/25",
     placedTile:
       "border-teal-700 bg-gradient-to-b from-teal-400 to-teal-600 text-white shadow-sm",
-    badge: "bg-teal-100 text-teal-900 ring-teal-300",
+    badge:
+      "bg-teal-100 text-teal-900 ring-teal-300 dark:bg-teal-500/20 dark:text-teal-300 dark:ring-teal-500/40",
   },
   rose: {
     promptPill:
-      "rounded-md bg-rose-100 px-1.5 py-0.5 font-black text-rose-900 ring-1 ring-rose-300",
+      "rounded-md bg-rose-100 px-1.5 py-0.5 font-black text-rose-900 ring-1 ring-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/40",
     replacedPill:
-      "rounded-lg bg-rose-50 px-1.5 py-0.5 text-rose-800 line-through decoration-rose-500 decoration-2 ring-1 ring-rose-200",
+      "rounded-lg bg-rose-50 px-1.5 py-0.5 text-rose-800 line-through decoration-rose-500 decoration-2 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30",
     bankTile:
-      "border-rose-400 border-b-rose-500 bg-rose-50 text-rose-950 shadow-2xs hover:-translate-y-0.5 hover:border-rose-500 hover:bg-rose-100/80 active:translate-y-0.5 active:border-b-2",
+      "border-rose-400 border-b-rose-500 bg-rose-50 text-rose-950 shadow-2xs hover:-translate-y-0.5 hover:border-rose-500 hover:bg-rose-100/80 active:translate-y-0.5 active:border-b-2 dark:border-rose-500/50 dark:border-b-rose-700 dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25",
     placedTile:
       "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm",
-    badge: "bg-rose-100 text-rose-900 ring-rose-300",
+    badge:
+      "bg-rose-100 text-rose-900 ring-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/40",
   },
 };
 
@@ -128,10 +132,6 @@ const shuffle = (arr: string[], seed: number) =>
 
 const hasLetters = (s: string) => /[\p{L}\p{N}]/u.test(s);
 
-/**
- * Automatically finds what changed between baseSentence and expectedSentence
- * when `highlights` is missing or incomplete in older DB records.
- */
 function inferDiffHighlight(
   baseSentence: string,
   expectedSentence: string
@@ -185,11 +185,6 @@ function inferDiffHighlight(
   };
 }
 
-/**
- * Coalesces word-by-word expectedChunks (e.g. ["la", "clé", "n'ouvre", "pas", "la", "porte"])
- * into 2 to 3 natural phrase chunks (e.g. ["La clé", "n'ouvre pas", "la porte"]),
- * keeping the swapped `targetTerm` intact as a single tile!
- */
 function buildCoalescedPhraseChunks(
   rawExpectedChunks: string[] | undefined,
   expectedSentence: string,
@@ -198,7 +193,6 @@ function buildCoalescedPhraseChunks(
   const cleanSentence = capFirst(stripEdgePunct(expectedSentence));
   const words = cleanSentence.split(/\s+/).filter(Boolean);
 
-  // If LLM already sent 2-3 phrase chunks that include multi-word phrases, just ensure first chunk is capitalized
   if (
     Array.isArray(rawExpectedChunks) &&
     rawExpectedChunks.length >= 2 &&
@@ -323,7 +317,6 @@ export function CooldownStep({
   const isBuilder = item.mechanic === "variable_shift";
   const isMultipleChoice = !isBuilder;
 
-  // Normalize highlights (supports both camelCase & snake_case, and auto-infers diff if missing!)
   const highlights: HighlightLink[] = useMemo(() => {
     const raw = Array.isArray(item.highlights) ? item.highlights : [];
     const mapped: HighlightLink[] = raw
@@ -344,7 +337,6 @@ export function CooldownStep({
       return [inferred];
     }
 
-    // Backfill replacedTerm if LLM omitted it
     if (mapped.length > 0 && !mapped[0].replacedTerm && inferred?.replacedTerm) {
       mapped[0] = {
         ...mapped[0],
@@ -359,7 +351,6 @@ export function CooldownStep({
     return mapped;
   }, [item]);
 
-  // Always produce 2-3 clean phrase chunks (even on older 6-word lessons in DB)
   const expectedChunks = useMemo(() => {
     if (!isBuilder) return [] as string[];
     const rawChunks = item.expectedChunks || item.expected_chunks;
@@ -387,7 +378,6 @@ export function CooldownStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIndex]);
 
-  // Build a clean 3-to-5 tile phrase bank (expected phrase chunks + replacedTerm distractor)
   const bank = useMemo(() => {
     if (!isBuilder) return [] as string[];
 
@@ -395,7 +385,6 @@ export function CooldownStep({
     const seen = new Set(answer.map(normalize));
     const distractors: string[] = [];
 
-    // 1. Always include the replacedTerm from the baseSentence as the main contrast distractor
     for (const h of highlights) {
       if (h.replacedTerm) {
         const cleanRep = stripEdgePunct(h.replacedTerm);
@@ -407,7 +396,6 @@ export function CooldownStep({
       }
     }
 
-    // 2. Pull any extra distractors from item.chunkBank that aren't sub-fragments of expectedChunks
     const rawBank: string[] = item.chunkBank || item.chunk_bank || [];
     const expectedFullNorm = normalize(answer.join(" "));
     for (const cand of rawBank) {
@@ -579,15 +567,13 @@ export function CooldownStep({
 
   return (
     <div className="flex h-full flex-col justify-between overflow-y-auto p-4 sm:p-8 md:p-10 animate-in fade-in duration-500">
-      {/* =====================================================================
-          1. TOP HEADER & SEGMENTED DRILL TRACKER
-          ===================================================================== */}
-      <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:gap-4 border-b border-slate-100 pb-3.5 sm:pb-5 sm:flex-row sm:items-center sm:justify-between shrink-0">
+      {/* 1. TOP HEADER & SEGMENTED DRILL TRACKER */}
+      <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:gap-4 border-b border-slate-100 pb-3.5 sm:pb-5 sm:flex-row sm:items-center sm:justify-between shrink-0 dark:border-zinc-800">
         <div>
-          <span className="text-[10px] sm:text-[11px] font-black tracking-wider text-blue-600 uppercase">
+          <span className="text-[10px] sm:text-[11px] font-black tracking-wider text-blue-600 uppercase dark:text-sky-400">
             Cooldown Drill {currentIndex + 1} of {data.length}
           </span>
-          <h2 className="mt-0.5 text-xl sm:text-3xl font-black tracking-tight text-slate-900 capitalize">
+          <h2 className="mt-0.5 text-xl sm:text-3xl font-black tracking-tight text-slate-900 capitalize dark:text-zinc-100">
             {titleLabel}
           </h2>
         </div>
@@ -604,7 +590,7 @@ export function CooldownStep({
                     ? "w-8 sm:w-10 bg-gradient-to-r from-sky-400 to-blue-600 shadow-2xs"
                     : isDone
                       ? "w-5 sm:w-6 bg-emerald-500"
-                      : "w-5 sm:w-6 bg-slate-200"
+                      : "w-5 sm:w-6 bg-slate-200 dark:bg-zinc-800"
                 }`}
               />
             );
@@ -612,12 +598,10 @@ export function CooldownStep({
         </div>
       </div>
 
-      {/* =====================================================================
-          2. MAIN DRILL STAGE
-          ===================================================================== */}
+      {/* 2. MAIN DRILL STAGE */}
       <div className="mx-auto my-auto flex w-full max-w-3xl flex-1 flex-col justify-center">
         {item.mechanic === "video_spotlight" && item.videoS3Key && (
-          <div className="relative mb-4 sm:mb-6 flex aspect-video max-h-[240px] sm:max-h-[300px] w-full items-center justify-center overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-950 shadow-lg ring-1 ring-slate-200">
+          <div className="relative mb-4 sm:mb-6 flex aspect-video max-h-[240px] sm:max-h-[300px] w-full items-center justify-center overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-950 shadow-lg ring-1 ring-slate-200 dark:ring-zinc-800">
             {videoUrl ? (
               <video
                 key={item.videoS3Key}
@@ -637,28 +621,26 @@ export function CooldownStep({
         )}
 
         {/* Context & Instruction Prompt Card */}
-        <div className="mb-4 sm:mb-6 flex items-start gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl bg-slate-50 p-3.5 sm:p-6 ring-1 ring-slate-200/80">
+        <div className="mb-4 sm:mb-6 flex items-start gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl bg-slate-50 p-3.5 sm:p-6 ring-1 ring-slate-200/80 dark:bg-zinc-950/70 dark:ring-zinc-800">
           <div className="flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-sm">
             <Zap className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
           </div>
 
           <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
-            <p className="text-xs sm:text-base font-semibold leading-relaxed text-slate-600">
+            <p className="text-xs sm:text-base font-semibold leading-relaxed text-slate-600 dark:text-zinc-300">
               {renderHighlightedPrompt(item.contextNative, highlights)}
             </p>
-            <p className="text-sm sm:text-lg font-black text-slate-900">
+            <p className="text-sm sm:text-lg font-black text-slate-900 dark:text-zinc-100">
               {renderHighlightedPrompt(item.instructionNative, highlights)}
             </p>
           </div>
         </div>
 
-        {/* =================================================================
-            A. SENTENCE BUILDER (variable_shift)
-            ================================================================= */}
+        {/* A. SENTENCE BUILDER (variable_shift) */}
         {isBuilder && (
           <>
-            <div className="mb-4 sm:mb-5 rounded-2xl sm:rounded-3xl border-2 border-slate-200/80 bg-white p-3.5 sm:p-5 text-center shadow-xs">
-              <p className="mb-2 text-[10px] font-black tracking-widest text-slate-400 uppercase">
+            <div className="mb-4 sm:mb-5 rounded-2xl sm:rounded-3xl border-2 border-slate-200/80 bg-white p-3.5 sm:p-5 text-center shadow-xs dark:border-zinc-800 dark:bg-zinc-950/70">
+              <p className="mb-2 text-[10px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
                 Base Sentence • Tap any word to hear
               </p>
               <div className="flex flex-wrap items-center justify-center gap-x-1.5 sm:gap-x-2 gap-y-1.5">
@@ -669,7 +651,7 @@ export function CooldownStep({
                     const hl = getBaseWordHighlight(token);
                     const hlClass = hl
                       ? getColorStyle(hl.color).replacedPill
-                      : "rounded-lg px-1.5 py-0.5 text-slate-900 hover:bg-sky-50 hover:text-blue-600";
+                      : "rounded-lg px-1.5 py-0.5 text-slate-900 hover:bg-sky-50 hover:text-blue-600 dark:text-zinc-100 dark:hover:bg-sky-500/15 dark:hover:text-sky-300";
 
                     return hasLetters(token) ? (
                       <WordTap
@@ -680,7 +662,7 @@ export function CooldownStep({
                     ) : (
                       <span
                         key={i}
-                        className="text-lg sm:text-2xl font-black text-slate-900"
+                        className="text-lg sm:text-2xl font-black text-slate-900 dark:text-zinc-100"
                       >
                         {token}
                       </span>
@@ -697,7 +679,7 @@ export function CooldownStep({
                   className={`ml-1.5 sm:ml-2 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border-b-[3px] transition-all active:translate-y-0.5 active:border-b-0 ${
                     activeWord === item.baseSentence
                       ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
-                      : "border-sky-200 bg-sky-50 text-blue-600 hover:bg-sky-100"
+                      : "border-sky-200 bg-sky-50 text-blue-600 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                   }`}
                 >
                   <Volume2 size={16} />
@@ -705,7 +687,7 @@ export function CooldownStep({
               </div>
 
               {highlights.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-2.5 sm:pt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-2.5 sm:pt-3 dark:border-zinc-800">
                   {highlights.map((h, i) => {
                     const style = getColorStyle(h.color);
                     const cueLabel =
@@ -739,14 +721,14 @@ export function CooldownStep({
             <div
               className={`mb-4 sm:mb-5 flex min-h-[68px] sm:min-h-[84px] flex-wrap items-center justify-center gap-2 sm:gap-2.5 rounded-2xl sm:rounded-3xl border-2 border-dashed p-3 sm:p-4 transition-colors ${
                 status === "correct"
-                  ? "border-emerald-400 bg-emerald-50/60"
+                  ? "border-emerald-400 bg-emerald-50/60 dark:border-emerald-500/60 dark:bg-emerald-950/40"
                   : status === "incorrect"
-                    ? "border-rose-300 bg-rose-50/40"
-                    : "border-slate-300 bg-slate-50/70"
+                    ? "border-rose-300 bg-rose-50/40 dark:border-rose-500/60 dark:bg-rose-950/40"
+                    : "border-slate-300 bg-slate-50/70 dark:border-zinc-700 dark:bg-zinc-950/50"
               }`}
             >
               {placedWords.length === 0 && (
-                <span className="w-full text-center text-xs sm:text-sm font-bold text-slate-400">
+                <span className="w-full text-center text-xs sm:text-sm font-bold text-slate-400 dark:text-zinc-500">
                   Tap the phrase tiles below in order to build the adapted sentence...
                 </span>
               )}
@@ -802,12 +784,12 @@ export function CooldownStep({
                     disabled={used || status === "correct"}
                     className={`rounded-xl sm:rounded-2xl border-2 border-b-4 px-3 py-1.5 sm:px-4 sm:py-2.5 text-sm sm:text-lg font-black transition-all ${
                       used
-                        ? "cursor-not-allowed border-slate-200/60 bg-slate-100 text-transparent select-none"
+                        ? "cursor-not-allowed border-slate-200/60 bg-slate-100 text-transparent select-none dark:border-zinc-800 dark:bg-zinc-800/50"
                         : activeWord === word
-                          ? "-translate-y-0.5 border-blue-600 bg-sky-50 text-blue-800 shadow-sm"
+                          ? "-translate-y-0.5 border-blue-600 bg-sky-50 text-blue-800 shadow-sm dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200"
                           : hl
                             ? getColorStyle(hl.color).bankTile
-                            : "border-slate-200 border-b-slate-300 bg-white text-slate-800 shadow-2xs hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2"
+                            : "border-slate-200 border-b-slate-300 bg-white text-slate-800 shadow-2xs hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-sky-500/60 dark:hover:bg-zinc-700"
                     }`}
                   >
                     {word}
@@ -827,7 +809,7 @@ export function CooldownStep({
                     setFeedbackMsg("");
                   }}
                   disabled={selected.length === 0}
-                  className="inline-flex items-center gap-1.5 sm:gap-2 rounded-2xl border-2 border-b-4 border-slate-300 bg-white px-4 py-3 sm:px-5 text-xs sm:text-sm font-black text-slate-700 transition-all hover:bg-slate-50 active:translate-y-0.5 active:border-b-2 disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 sm:gap-2 rounded-2xl border-2 border-b-4 border-slate-300 bg-white px-4 py-3 sm:px-5 text-xs sm:text-sm font-black text-slate-700 transition-all hover:bg-slate-50 active:translate-y-0.5 active:border-b-2 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                 >
                   <RotateCcw size={15} />
                   <span>Reset</span>
@@ -837,7 +819,7 @@ export function CooldownStep({
                   type="button"
                   onClick={handleBuilderSubmit}
                   disabled={selected.length === 0}
-                  className="flex-1 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-base font-black text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:pointer-events-none disabled:border-b-0 disabled:bg-slate-200 disabled:from-transparent disabled:to-transparent disabled:text-slate-400 disabled:shadow-none"
+                  className="flex-1 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-6 py-3 sm:px-8 sm:py-3.5 text-sm sm:text-base font-black text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:pointer-events-none disabled:border-b-0 disabled:bg-slate-200 disabled:from-transparent disabled:to-transparent disabled:text-slate-400 disabled:shadow-none dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
                 >
                   Check Answer
                 </button>
@@ -846,9 +828,7 @@ export function CooldownStep({
           </>
         )}
 
-        {/* =================================================================
-            B. MULTIPLE CHOICE
-            ================================================================= */}
+        {/* B. MULTIPLE CHOICE */}
         {isMultipleChoice && (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-4">
             {item.options?.map((opt: string, idx: number) => {
@@ -866,12 +846,12 @@ export function CooldownStep({
                     isSelectedCorrect
                       ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25"
                       : isTriedWrong
-                        ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-700 opacity-65"
+                        ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-700 opacity-65 dark:border-rose-500/50 dark:bg-rose-950/40 dark:text-rose-300"
                         : status === "correct"
-                          ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+                          ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-500"
                           : activeWord === opt
-                            ? "-translate-y-0.5 border-blue-500 bg-sky-50 text-blue-900 shadow-md"
-                            : "border-slate-200 border-b-slate-300 bg-white text-slate-800 shadow-xs hover:-translate-y-1 hover:border-sky-400 hover:bg-sky-50/40 hover:shadow-md active:translate-y-0.5 active:border-b-2"
+                            ? "-translate-y-0.5 border-blue-500 bg-sky-50 text-blue-900 shadow-md dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200"
+                            : "border-slate-200 border-b-slate-300 bg-white text-slate-800 shadow-xs hover:-translate-y-1 hover:border-sky-400 hover:bg-sky-50/40 hover:shadow-md active:translate-y-0.5 active:border-b-2 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-sky-500/60 dark:hover:bg-zinc-700"
                   }`}
                 >
                   <span>{opt}</span>
@@ -881,7 +861,7 @@ export function CooldownStep({
                     </span>
                   )}
                   {isTriedWrong && (
-                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-600">
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-600 dark:text-rose-400">
                       <XCircle size={13} /> Try another
                     </span>
                   )}
@@ -892,17 +872,15 @@ export function CooldownStep({
         )}
       </div>
 
-      {/* =====================================================================
-          3. ZERO-SHIFT FOOTER
-          ===================================================================== */}
-      <div className="mt-4 sm:mt-6 flex min-h-[68px] sm:min-h-[80px] shrink-0 flex-col items-center justify-between gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl bg-slate-50 p-3.5 sm:flex-row sm:px-6 ring-1 ring-slate-200/80">
+      {/* 3. ZERO-SHIFT FOOTER */}
+      <div className="mt-4 sm:mt-6 flex min-h-[68px] sm:min-h-[80px] shrink-0 flex-col items-center justify-between gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl bg-slate-50 p-3.5 sm:flex-row sm:px-6 ring-1 ring-slate-200/80 dark:bg-zinc-950/80 dark:ring-zinc-800">
         <div className="flex items-center gap-2.5 sm:gap-3 text-center sm:text-left">
           {status === "correct" ? (
             <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs">
               <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           ) : status === "incorrect" ? (
-            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
               <XCircle className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           ) : null}
@@ -910,10 +888,10 @@ export function CooldownStep({
           <p
             className={`text-xs sm:text-base font-extrabold ${
               status === "correct"
-                ? "text-emerald-800"
+                ? "text-emerald-800 dark:text-emerald-300"
                 : status === "incorrect"
-                  ? "text-rose-700"
-                  : "text-slate-400"
+                  ? "text-rose-700 dark:text-rose-300"
+                  : "text-slate-400 dark:text-zinc-500"
             }`}
           >
             {feedbackMsg ||
@@ -930,7 +908,7 @@ export function CooldownStep({
           className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-2xl px-6 py-3.5 sm:px-8 sm:py-4 text-sm sm:text-base font-black transition-all ${
             status === "correct"
               ? "border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-              : "cursor-not-allowed bg-slate-200/80 text-slate-400"
+              : "cursor-not-allowed bg-slate-200/80 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500"
           }`}
         >
           {status !== "correct" && <Lock size={15} />}

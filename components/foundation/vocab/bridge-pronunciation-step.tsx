@@ -28,10 +28,10 @@ const MAX_REQUIRED_ATTEMPTS = 2;
 
 const tone = (score: number, omitted: boolean) => {
   if (omitted || score < 60)
-    return "text-rose-700 bg-rose-100/90 ring-1 ring-rose-300";
+    return "text-rose-700 bg-rose-100/90 ring-1 ring-rose-300 dark:text-rose-300 dark:bg-rose-500/20 dark:ring-rose-500/40";
   if (score < 80)
-    return "text-amber-800 bg-amber-100/90 ring-1 ring-amber-300";
-  return "text-emerald-800 bg-emerald-100/90 ring-1 ring-emerald-300";
+    return "text-amber-800 bg-amber-100/90 ring-1 ring-amber-300 dark:text-amber-300 dark:bg-amber-500/20 dark:ring-amber-500/40";
+  return "text-emerald-800 bg-emerald-100/90 ring-1 ring-emerald-300 dark:text-emerald-300 dark:bg-emerald-500/20 dark:ring-emerald-500/40";
 };
 
 function LiveWaveform({
@@ -166,7 +166,7 @@ function LiveWaveform({
             barRefs.current[i] = el;
           }}
           style={{ height: "6px", opacity: 0.35 }}
-          className="w-1.5 rounded-full bg-indigo-600 transition-[height,opacity] duration-75 ease-out"
+          className="w-1.5 rounded-full bg-indigo-600 transition-[height,opacity] duration-75 ease-out dark:bg-rose-400"
         />
       ))}
     </div>
@@ -275,10 +275,10 @@ export function BridgePronunciationStep({
     <div className="flex h-full flex-col justify-between overflow-y-auto p-4 sm:p-8 md:p-10 animate-in fade-in duration-500">
       {/* 1. Header */}
       <div className="mb-4 sm:mb-6 text-center">
-        <h2 className="text-xl sm:text-4xl font-black tracking-tight text-slate-900">
+        <h2 className="text-xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-zinc-100">
           Final Pronunciation Check
         </h2>
-        <p className="mt-1 text-xs sm:text-base font-medium text-slate-500">
+        <p className="mt-1 text-xs sm:text-base font-medium text-slate-500 dark:text-zinc-400">
           Say the phrase out loud—tap any word to hear it or retry as many times
           as you like.
         </p>
@@ -286,21 +286,21 @@ export function BridgePronunciationStep({
 
       {/* 2. Target Phrase Stage Card */}
       <div
-        className={`relative mb-4 sm:mb-6 overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] bg-white p-5 sm:p-10 text-center transition-all duration-300 ${
+        className={`relative mb-4 sm:mb-6 overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] bg-white p-5 sm:p-10 text-center transition-all duration-300 dark:bg-zinc-950/70 ${
           isListening
             ? "border-indigo-500 ring-4 ring-indigo-500/10"
             : isAnalyzing
-              ? "border-amber-400 bg-amber-50/10"
+              ? "border-amber-400 bg-amber-50/10 dark:border-amber-500 dark:bg-amber-950/20"
               : hasPassedScore
                 ? "border-emerald-500 shadow-lg shadow-emerald-500/10"
                 : score
-                  ? "border-amber-400"
-                  : "border-slate-200 shadow-sm"
+                  ? "border-amber-400 dark:border-amber-500"
+                  : "border-slate-200 shadow-sm dark:border-zinc-800"
         }`}
       >
-        <Mic className="pointer-events-none absolute top-1/2 left-1/2 size-28 sm:size-36 -translate-x-1/2 -translate-y-1/2 text-slate-100/70" />
+        <Mic className="pointer-events-none absolute top-1/2 left-1/2 size-28 sm:size-36 -translate-x-1/2 -translate-y-1/2 text-slate-100/70 dark:text-zinc-800/40" />
 
-        <p className="relative z-10 mb-4 sm:mb-6 flex flex-wrap justify-center gap-x-2 gap-y-1.5 sm:gap-x-2.5 sm:gap-y-2 text-xl sm:text-4xl font-black leading-snug text-slate-900">
+        <p className="relative z-10 mb-4 sm:mb-6 flex flex-wrap justify-center gap-x-2 gap-y-1.5 sm:gap-x-2.5 sm:gap-y-2 text-xl sm:text-4xl font-black leading-snug text-slate-900 dark:text-zinc-100">
           {tokens.map((token, i) => {
             const r = resultFor(token);
             return (
@@ -324,7 +324,7 @@ export function BridgePronunciationStep({
                     ? `${tone(r.score, r.omitted)} ${
                         r.omitted ? "line-through decoration-2" : ""
                       }`
-                    : "hover:bg-sky-50 hover:text-blue-600"
+                    : "hover:bg-sky-50 hover:text-blue-600 dark:hover:bg-sky-500/15 dark:hover:text-sky-300"
                 }`}
               >
                 {token}
@@ -344,14 +344,14 @@ export function BridgePronunciationStep({
             className={`inline-flex items-center gap-2 rounded-xl border-b-[3px] px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-extrabold transition-all disabled:opacity-50 ${
               activeWord === data.referenceText
                 ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
             }`}
           >
             <Volume2 size={15} /> Listen to Phrase
           </button>
 
           {focusSound && (
-            <div className="inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-extrabold text-purple-700">
+            <div className="inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-extrabold text-purple-700 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300">
               <Ear size={15} /> Focus Sound: {focusSound.sound}
             </div>
           )}
@@ -390,7 +390,7 @@ export function BridgePronunciationStep({
               )}
             </button>
 
-            <p className="text-center text-[11px] sm:text-xs font-semibold text-slate-400">
+            <p className="text-center text-[11px] sm:text-xs font-semibold text-slate-400 dark:text-zinc-500">
               {score && !hasPassedScore
                 ? "Tap any red/orange word above to hear it, then tap Try Again!"
                 : "Recording stops and grades automatically when you pause"}
@@ -399,14 +399,14 @@ export function BridgePronunciationStep({
         )}
 
         {isListening && (
-          <div className="flex w-full max-w-md flex-col items-center rounded-3xl border-2 border-indigo-200 bg-indigo-50/60 px-5 py-4 sm:px-6 sm:py-5 animate-in fade-in zoom-in-95 duration-200">
+          <div className="flex w-full max-w-md flex-col items-center rounded-3xl border-2 border-indigo-200 bg-indigo-50/60 px-5 py-4 sm:px-6 sm:py-5 animate-in fade-in zoom-in-95 duration-200 dark:border-indigo-500/30 dark:bg-indigo-950/30">
             <LiveWaveform onPhaseChange={setVoicePhase} />
 
             <div className="mt-3 flex items-center gap-2 text-xs sm:text-sm font-extrabold">
               {voicePhase === "waiting" && (
                 <>
                   <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-indigo-500" />
-                  <span className="text-indigo-900">
+                  <span className="text-indigo-900 dark:text-indigo-200">
                     Speak the phrase clearly now...
                   </span>
                 </>
@@ -415,7 +415,7 @@ export function BridgePronunciationStep({
               {voicePhase === "speaking" && (
                 <>
                   <span className="h-2.5 w-2.5 animate-ping rounded-full bg-emerald-500" />
-                  <span className="text-emerald-700">
+                  <span className="text-emerald-700 dark:text-emerald-300">
                     Hearing you — pause when you&apos;re done
                   </span>
                 </>
@@ -425,9 +425,9 @@ export function BridgePronunciationStep({
                 <>
                   <Sparkles
                     size={16}
-                    className="animate-spin text-indigo-600"
+                    className="animate-spin text-indigo-600 dark:text-indigo-400"
                   />
-                  <span className="text-indigo-700">
+                  <span className="text-indigo-700 dark:text-indigo-300">
                     Got it! Scoring your pronunciation...
                   </span>
                 </>
@@ -437,7 +437,7 @@ export function BridgePronunciationStep({
             <button
               type="button"
               onClick={cancelAssessment}
-              className="mt-3 inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-bold text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
+              className="mt-3 inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-bold text-slate-500 hover:bg-slate-200/60 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             >
               <X size={14} /> Cancel
             </button>
@@ -445,12 +445,15 @@ export function BridgePronunciationStep({
         )}
 
         {isAnalyzing && (
-          <div className="flex w-full max-w-md flex-col items-center rounded-3xl border-2 border-amber-200 bg-amber-50/60 px-6 py-5 text-center animate-in fade-in duration-200">
-            <Loader2 size={28} className="mb-2 animate-spin text-amber-600" />
-            <p className="text-sm sm:text-base font-extrabold text-slate-900">
+          <div className="flex w-full max-w-md flex-col items-center rounded-3xl border-2 border-amber-200 bg-amber-50/60 px-6 py-5 text-center animate-in fade-in duration-200 dark:border-amber-500/30 dark:bg-amber-950/30">
+            <Loader2
+              size={28}
+              className="mb-2 animate-spin text-amber-600 dark:text-amber-400"
+            />
+            <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-zinc-100">
               Analyzing your pronunciation...
             </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
+            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-zinc-400">
               Grading word accuracy and syllable stress
             </p>
           </div>
@@ -459,20 +462,20 @@ export function BridgePronunciationStep({
 
       {/* 4. Score Breakdown Card */}
       {overallScore !== null && !isBusy && (
-        <div className="mb-4 sm:mb-6 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-slate-50/80 p-4 sm:p-5 animate-in slide-in-from-bottom-3">
+        <div className="mb-4 sm:mb-6 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-slate-50/80 p-4 sm:p-5 animate-in slide-in-from-bottom-3 dark:border-zinc-800 dark:bg-zinc-950/70">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-indigo-500" />
-              <span className="text-sm font-black text-slate-900">
+              <Activity className="h-5 w-5 text-indigo-500 dark:text-indigo-400" />
+              <span className="text-sm font-black text-slate-900 dark:text-zinc-100">
                 Accuracy Score:
               </span>
               <span
                 className={`text-lg font-black ${
                   overallScore >= 80
-                    ? "text-emerald-600"
+                    ? "text-emerald-600 dark:text-emerald-400"
                     : overallScore >= PASSING_SCORE
-                      ? "text-amber-600"
-                      : "text-rose-600"
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-rose-600 dark:text-rose-400"
                 }`}
               >
                 {overallScore}%
@@ -480,18 +483,18 @@ export function BridgePronunciationStep({
             </div>
 
             {hasPassedScore ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                 <CheckCircle2 size={14} /> Passed!
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900 dark:bg-amber-500/20 dark:text-amber-300">
                 Aim for {PASSING_SCORE}%+ (Attempt {attemptsCount}/
                 {MAX_REQUIRED_ATTEMPTS})
               </span>
             )}
           </div>
 
-          <div className="mt-3 flex flex-wrap justify-center gap-3 sm:gap-4 border-t border-slate-200/70 pt-3 text-[11px] sm:text-xs font-bold text-slate-500">
+          <div className="mt-3 flex flex-wrap justify-center gap-3 sm:gap-4 border-t border-slate-200/70 pt-3 text-[11px] sm:text-xs font-bold text-slate-500 dark:border-zinc-800 dark:text-zinc-400">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> 80%+
               Great
@@ -509,7 +512,7 @@ export function BridgePronunciationStep({
       )}
 
       {error && !isBusy && (
-        <div className="mb-4 sm:mb-6 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:p-4 text-xs sm:text-sm font-bold text-rose-700">
+        <div className="mb-4 sm:mb-6 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:p-4 text-xs sm:text-sm font-bold text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-300">
           <div className="flex items-center gap-2.5">
             <AlertCircle size={18} className="shrink-0" />
             <p>{error}</p>
@@ -525,7 +528,7 @@ export function BridgePronunciationStep({
       )}
 
       {/* 5. Footer CTA */}
-      <div className="mt-auto flex justify-end border-t border-slate-100 pt-4 sm:pt-5">
+      <div className="mt-auto flex justify-end border-t border-slate-100 pt-4 sm:pt-5 dark:border-zinc-800">
         <button
           type="button"
           onClick={handleNext}
@@ -533,7 +536,7 @@ export function BridgePronunciationStep({
           className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl px-8 py-3.5 sm:px-10 sm:py-4 text-sm sm:text-base font-black transition-all ${
             !isBusy && canContinue
               ? "border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-              : "cursor-not-allowed bg-slate-200/80 text-slate-400"
+              : "cursor-not-allowed bg-slate-200/80 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500"
           }`}
         >
           {!canContinue && <Lock size={15} />}

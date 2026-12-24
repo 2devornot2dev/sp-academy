@@ -40,8 +40,10 @@ function parseWordLinguistics(rawWord: string): {
     return {
       symbol: "♂",
       label: "Masculine",
-      badgeClass: "bg-sky-100 text-blue-700 ring-sky-200",
-      articleClass: "bg-sky-100 text-blue-700 border-sky-200",
+      badgeClass:
+        "bg-sky-100 text-blue-700 ring-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:ring-sky-500/30",
+      articleClass:
+        "bg-sky-100 text-blue-700 border-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/30",
       article: trimmed.slice(0, spaceIdx),
       noun: trimmed.slice(spaceIdx + 1),
     };
@@ -56,8 +58,10 @@ function parseWordLinguistics(rawWord: string): {
     return {
       symbol: "♀",
       label: "Feminine",
-      badgeClass: "bg-rose-100 text-rose-700 ring-rose-200",
-      articleClass: "bg-rose-100 text-rose-700 border-rose-200",
+      badgeClass:
+        "bg-rose-100 text-rose-700 ring-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/30",
+      articleClass:
+        "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30",
       article: trimmed.slice(0, spaceIdx),
       noun: trimmed.slice(spaceIdx + 1),
     };
@@ -67,8 +71,10 @@ function parseWordLinguistics(rawWord: string): {
     return {
       symbol: "⚡",
       label: "Vowel Link (l')",
-      badgeClass: "bg-violet-100 text-purple-700 ring-violet-200",
-      articleClass: "bg-violet-100 text-purple-700 border-violet-200",
+      badgeClass:
+        "bg-violet-100 text-purple-700 ring-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:ring-violet-500/30",
+      articleClass:
+        "bg-violet-100 text-purple-700 border-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:border-violet-500/30",
       article: trimmed.slice(0, 2),
       noun: trimmed.slice(2),
     };
@@ -84,8 +90,10 @@ function parseWordLinguistics(rawWord: string): {
     return {
       symbol: "✦",
       label: "Plural",
-      badgeClass: "bg-amber-100 text-amber-800 ring-amber-200",
-      articleClass: "bg-amber-100 text-amber-800 border-amber-200",
+      badgeClass:
+        "bg-amber-100 text-amber-800 ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30",
+      articleClass:
+        "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30",
       article: trimmed.slice(0, spaceIdx),
       noun: trimmed.slice(spaceIdx + 1),
     };
@@ -94,8 +102,10 @@ function parseWordLinguistics(rawWord: string): {
   return {
     symbol: "★",
     label: "Key Expression",
-    badgeClass: "bg-slate-100 text-slate-600 ring-slate-200",
-    articleClass: "bg-slate-100 text-slate-700 border-slate-200",
+    badgeClass:
+      "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700",
+    articleClass:
+      "bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
     article: null,
     noun: trimmed,
   };
@@ -230,14 +240,14 @@ export function VocabMomentStep({
           ===================================================================== */}
       <div className="space-y-2.5 sm:space-y-4 text-center">
         <div>
-          <h2 className="text-lg font-black tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="text-lg font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
             {allMatched
               ? "Vocabulary Locked In! 🎉"
               : allHeard
                 ? "Picture & Word Match"
                 : "New Scene Vocabulary"}
           </h2>
-          <p className="hidden sm:block mt-1 text-sm font-semibold text-slate-500 md:text-base">
+          <p className="hidden sm:block mt-1 text-sm font-semibold text-slate-500 md:text-base dark:text-zinc-400">
             {allMatched
               ? "You've unlocked and connected every word. Tap any card to listen again or start your drills."
               : allHeard
@@ -246,18 +256,18 @@ export function VocabMomentStep({
           </p>
         </div>
 
-        {/* Sticky Direction Banner: Pinned on mobile scroll + Large & prominent on desktop */}
+        {/* Sticky Direction Banner */}
         <div
           className={`sticky top-0 z-20 mx-auto flex w-full max-w-2xl items-center justify-center gap-3 sm:gap-4 rounded-2xl border-2 border-b-4 px-3.5 py-2.5 sm:px-6 sm:py-4 shadow-md backdrop-blur-md transition-colors ${
             allMatched
-              ? "border-emerald-300 border-b-emerald-400 bg-emerald-50/95"
+              ? "border-emerald-300 border-b-emerald-400 bg-emerald-50/95 dark:border-emerald-500/40 dark:border-b-emerald-700 dark:bg-emerald-950/60"
               : allHeard
-                ? "border-amber-300 border-b-amber-400 bg-amber-50/95"
-                : "border-sky-200 border-b-sky-300 bg-sky-50/95"
+                ? "border-amber-300 border-b-amber-400 bg-amber-50/95 dark:border-amber-500/40 dark:border-b-amber-700 dark:bg-amber-950/50"
+                : "border-sky-200 border-b-sky-300 bg-sky-50/95 dark:border-sky-500/40 dark:border-b-sky-700 dark:bg-sky-950/50"
           }`}
         >
           {allHeard && !allMatched && activeQuizImageUrl ? (
-            <div className="h-12 w-14 sm:h-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border-2 border-amber-400 bg-white shadow-xs">
+            <div className="h-12 w-14 sm:h-16 sm:w-20 shrink-0 overflow-hidden rounded-xl border-2 border-amber-400 bg-white shadow-xs dark:bg-zinc-900">
               <img
                 src={activeQuizImageUrl}
                 alt={activeQuizItem?.gloss || "Target"}
@@ -287,21 +297,21 @@ export function VocabMomentStep({
           <div className="min-w-0 flex-1 text-left">
             {!allHeard ? (
               <>
-                <p className="text-[11px] sm:text-xs font-black tracking-wider text-blue-700 uppercase">
+                <p className="text-[11px] sm:text-xs font-black tracking-wider text-blue-700 uppercase dark:text-sky-300">
                   Step 1 of 2 • Audio Discovery ({heardIndices.size}/
                   {totalWords})
                 </p>
-                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug">
+                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug dark:text-zinc-100">
                   Tap all {totalWords} cards below to hear their pronunciation
                 </p>
               </>
             ) : !allMatched && activeQuizItem ? (
               <>
-                <p className="text-[11px] sm:text-xs font-black tracking-wider text-amber-800 uppercase">
+                <p className="text-[11px] sm:text-xs font-black tracking-wider text-amber-800 uppercase dark:text-amber-300">
                   Step 2 of 2 • Match Meaning ({matchedIndices.size + 1} of{" "}
                   {totalWords})
                 </p>
-                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug">
+                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug dark:text-zinc-100">
                   Tap the card that means:{" "}
                   <span className="inline-block rounded-xl bg-amber-300/90 px-2.5 py-0.5 font-black text-slate-950 ring-1 ring-amber-400">
                     &ldquo;{activeQuizItem.gloss}&rdquo;
@@ -310,10 +320,10 @@ export function VocabMomentStep({
               </>
             ) : (
               <>
-                <p className="text-[11px] sm:text-xs font-black tracking-wider text-emerald-700 uppercase">
+                <p className="text-[11px] sm:text-xs font-black tracking-wider text-emerald-700 uppercase dark:text-emerald-300">
                   Step 2 of 2 Complete • {totalWords}/{totalWords} Mastered
                 </p>
-                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug">
+                <p className="text-sm font-black text-slate-900 sm:text-lg md:text-xl leading-snug dark:text-zinc-100">
                   All words locked in! Begin your Cooldown Drills below.
                 </p>
               </>
@@ -323,8 +333,7 @@ export function VocabMomentStep({
       </div>
 
       {/* =====================================================================
-          2. RESPONSIVE CARDS GRID (Compact Horizontal Rows on Mobile so all 3
-             fit on 1 screen without scrolling; Vertical Showcase Cards on Desktop)
+          2. RESPONSIVE CARDS GRID
           ===================================================================== */}
       <div className="my-auto py-2.5 sm:py-4">
         <div className="grid grid-cols-1 gap-2.5 sm:gap-4 md:grid-cols-3">
@@ -345,14 +354,14 @@ export function VocabMomentStep({
                 onClick={() => handleCardTap(idx, item)}
                 className={`group relative flex min-w-0 flex-row items-center gap-3 overflow-hidden rounded-2xl p-3 text-left transition-all duration-200 focus:outline-none md:flex-col md:justify-between md:rounded-3xl md:p-5 md:text-center ${
                   isWrongShake
-                    ? "translate-x-1 border-2 border-b-[5px] md:border-b-[6px] border-rose-400 bg-rose-50/70"
+                    ? "translate-x-1 border-2 border-b-[5px] md:border-b-[6px] border-rose-400 bg-rose-50/70 dark:border-rose-500 dark:bg-rose-950/50"
                     : isMatched
-                      ? "border-2 border-b-[5px] md:border-b-[6px] border-emerald-500 bg-gradient-to-b from-emerald-50/80 via-white to-white shadow-md shadow-emerald-500/10"
+                      ? "border-2 border-b-[5px] md:border-b-[6px] border-emerald-500 bg-gradient-to-b from-emerald-50/80 via-white to-white shadow-md shadow-emerald-500/10 dark:border-emerald-500/70 dark:from-emerald-950/50 dark:via-zinc-900 dark:to-zinc-900"
                       : isSpeakingThis
-                        ? "-translate-y-0.5 border-2 border-b-[5px] md:border-b-[6px] border-blue-600 bg-gradient-to-b from-sky-50 via-white to-white shadow-lg shadow-blue-500/15"
+                        ? "-translate-y-0.5 border-2 border-b-[5px] md:border-b-[6px] border-blue-600 bg-gradient-to-b from-sky-50 via-white to-white shadow-lg shadow-blue-500/15 dark:border-sky-400 dark:from-sky-950/50 dark:via-zinc-900 dark:to-zinc-900"
                         : isHeard && !allHeard
-                          ? "border-2 border-b-[5px] md:border-b-[6px] border-sky-400 bg-gradient-to-b from-sky-50/60 via-white to-white shadow-sm"
-                          : "border-2 border-b-[5px] md:border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-xs hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md active:translate-y-0.5 active:border-b-2"
+                          ? "border-2 border-b-[5px] md:border-b-[6px] border-sky-400 bg-gradient-to-b from-sky-50/60 via-white to-white shadow-sm dark:border-sky-500/60 dark:from-sky-950/40 dark:via-zinc-900 dark:to-zinc-900"
+                          : "border-2 border-b-[5px] md:border-b-[6px] border-slate-200 border-b-slate-300 bg-white shadow-xs hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md active:translate-y-0.5 active:border-b-2 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-950/70 dark:hover:border-sky-500/60"
                 }`}
               >
                 {/* DESKTOP TOP ROW: Gender Icon Badge + Status Pill */}
@@ -370,20 +379,20 @@ export function VocabMomentStep({
                       Matched
                     </span>
                   ) : isHeard ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-extrabold text-blue-700">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-extrabold text-blue-700 dark:bg-sky-500/20 dark:text-sky-300">
                       <Check className="h-3 w-3 stroke-[3]" />
                       Heard
                     </span>
                   ) : (
-                    <span className="animate-pulse rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                    <span className="animate-pulse rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                       Tap to Hear
                     </span>
                   )}
                 </div>
 
-                {/* VISUAL THUMBNAIL (Compact square on mobile left; full banner on desktop) */}
+                {/* VISUAL THUMBNAIL */}
                 {imageUrl ? (
-                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 shadow-inner md:mb-3.5 md:h-36 md:w-full md:rounded-2xl">
+                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 shadow-inner md:mb-3.5 md:h-36 md:w-full md:rounded-2xl dark:border-zinc-800 dark:bg-zinc-800">
                     <img
                       src={imageUrl}
                       alt={item.word}
@@ -397,7 +406,7 @@ export function VocabMomentStep({
                           ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
                           : isSpeakingThis
                             ? "scale-110 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                            : "border-slate-300 bg-white/95 text-blue-600 group-hover:border-blue-800 group-hover:bg-gradient-to-b group-hover:from-sky-400 group-hover:to-blue-600 group-hover:text-white"
+                            : "border-slate-300 bg-white/95 text-blue-600 group-hover:border-blue-800 group-hover:bg-gradient-to-b group-hover:from-sky-400 group-hover:to-blue-600 group-hover:text-white dark:border-zinc-950 dark:bg-zinc-900/95 dark:text-sky-400"
                       }`}
                     >
                       <Volume2
@@ -416,7 +425,7 @@ export function VocabMomentStep({
                             ? "scale-110 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-lg"
                             : isHeard
                               ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
-                              : "border-sky-200 bg-sky-50 text-blue-600 group-hover:border-blue-800 group-hover:bg-gradient-to-b group-hover:from-sky-400 group-hover:to-blue-600 group-hover:text-white"
+                              : "border-sky-200 bg-sky-50 text-blue-600 group-hover:border-blue-800 group-hover:bg-gradient-to-b group-hover:from-sky-400 group-hover:to-blue-600 group-hover:text-white dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300"
                       }`}
                     >
                       <Volume2
@@ -444,12 +453,12 @@ export function VocabMomentStep({
                         Matched
                       </span>
                     ) : isHeard ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[9px] font-extrabold text-blue-700">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[9px] font-extrabold text-blue-700 dark:bg-sky-500/20 dark:text-sky-300">
                         <Check className="h-2.5 w-2.5 stroke-[3]" />
                         Heard
                       </span>
                     ) : (
-                      <span className="animate-pulse rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold text-amber-800">
+                      <span className="animate-pulse rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                         Tap to Hear
                       </span>
                     )}
@@ -464,27 +473,27 @@ export function VocabMomentStep({
                         {ling.article}
                       </span>
                     )}
-                    <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl md:text-2xl">
+                    <h3 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl md:text-2xl dark:text-zinc-100">
                       {ling.noun}
                     </h3>
                   </div>
 
                   {/* Meaning & Memory Hook Slot */}
-                  <div className="w-full rounded-xl md:rounded-2xl bg-slate-50 px-2.5 py-1.5 md:px-3 md:py-2.5 ring-1 ring-slate-200/70">
+                  <div className="w-full rounded-xl md:rounded-2xl bg-slate-50 px-2.5 py-1.5 md:px-3 md:py-2.5 ring-1 ring-slate-200/70 dark:bg-zinc-900/90 dark:ring-zinc-800">
                     {hideGlossForQuiz ? (
-                      <span className="inline-flex items-center gap-1.5 py-0.5 text-xs font-extrabold text-blue-600">
+                      <span className="inline-flex items-center gap-1.5 py-0.5 text-xs font-extrabold text-blue-600 dark:text-sky-400">
                         <HelpCircle className="h-3.5 w-3.5 shrink-0" />
                         Tap to match meaning
                       </span>
                     ) : (
                       <div className="space-y-0.5 md:space-y-1">
-                        <p className="text-xs font-black text-slate-800 sm:text-sm md:text-base">
+                        <p className="text-xs font-black text-slate-800 sm:text-sm md:text-base dark:text-zinc-100">
                           &ldquo;{item.gloss}&rdquo;
                         </p>
                         {item.labelHint &&
                           item.labelHint.toLowerCase() !==
                             item.gloss?.toLowerCase() && (
-                            <div className="flex w-full items-start md:justify-center gap-1 text-[10px] md:text-[11px] leading-snug font-bold text-slate-500">
+                            <div className="flex w-full items-start md:justify-center gap-1 text-[10px] md:text-[11px] leading-snug font-bold text-slate-500 dark:text-zinc-400">
                               <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" />
                               <span className="line-clamp-1 md:line-clamp-none break-words">
                                 {item.labelHint}
@@ -504,7 +513,7 @@ export function VocabMomentStep({
       {/* =====================================================================
           3. CLEAN FOOTER CTA
           ===================================================================== */}
-      <div className="flex justify-center border-t border-slate-100 pt-3 sm:pt-5">
+      <div className="flex justify-center border-t border-slate-100 pt-3 sm:pt-5 dark:border-zinc-800">
         <button
           type="button"
           disabled={!allMatched}
@@ -512,7 +521,7 @@ export function VocabMomentStep({
           className={`inline-flex w-full items-center justify-center gap-2.5 rounded-2xl px-10 py-3.5 text-sm font-black transition-all sm:w-auto sm:text-base ${
             allMatched
               ? "border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-              : "cursor-not-allowed bg-slate-200/80 text-slate-400"
+              : "cursor-not-allowed bg-slate-200/80 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500"
           }`}
         >
           {!allMatched && <Lock className="h-4 w-4" />}
