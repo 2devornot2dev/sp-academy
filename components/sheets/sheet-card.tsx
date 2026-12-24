@@ -92,16 +92,16 @@ export function SheetCard({
       <button
         type="button"
         onClick={onSelect}
-        className={`group flex w-full flex-col justify-between rounded-2xl border-2 border-b-4 bg-white p-3.5 text-left transition-all duration-150 ${
+        className={`group flex w-full flex-col justify-between rounded-2xl border-2 border-b-4 p-3.5 text-left transition-all duration-150 ${
           isSelected
             ? isBook
-              ? "border-purple-500 border-b-purple-700 bg-purple-50/30 ring-4 ring-purple-500/15"
-              : "border-blue-500 border-b-blue-700 bg-sky-50/30 ring-4 ring-sky-500/15"
+              ? "border-purple-500 border-b-purple-700 bg-purple-50/30 ring-4 ring-purple-500/15 dark:border-purple-400 dark:border-b-purple-700 dark:bg-purple-950/35 dark:ring-purple-500/20"
+              : "border-emerald-500 border-b-emerald-700 bg-emerald-50/30 ring-4 ring-emerald-500/15 dark:border-emerald-400 dark:border-b-emerald-700 dark:bg-emerald-950/35 dark:ring-emerald-500/20"
             : isCompleted
-              ? "border-emerald-200 border-b-emerald-400 hover:-translate-y-0.5 hover:border-emerald-400"
+              ? "border-emerald-200 border-b-emerald-400 bg-white hover:-translate-y-0.5 hover:border-emerald-400 dark:border-emerald-500/35 dark:border-b-emerald-700 dark:bg-zinc-900 dark:hover:border-emerald-400"
               : isLockedByPrev
-                ? "border-slate-200 bg-slate-50/70 opacity-70"
-                : "border-slate-200 border-b-slate-300 hover:-translate-y-0.5 hover:border-blue-300"
+                ? "border-slate-200 bg-slate-50/70 opacity-70 dark:border-zinc-800 dark:bg-zinc-950/70"
+                : "border-slate-200 border-b-slate-300 bg-white hover:-translate-y-0.5 hover:border-emerald-300 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-900 dark:hover:border-emerald-500/50"
         }`}
       >
         {/* Top Row: Category + Tense Left | Status Right */}
@@ -110,8 +110,8 @@ export function SheetCard({
             <span
               className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${
                 isBook
-                  ? "bg-purple-100 text-purple-700"
-                  : "bg-sky-100 text-blue-700"
+                  ? "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300"
+                  : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
               }`}
             >
               {isBook ? (
@@ -121,44 +121,44 @@ export function SheetCard({
               )}
               <span>{category}</span>
             </span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase">
+            <span className="text-[10px] font-bold text-slate-400 uppercase dark:text-zinc-500">
               {tense}
             </span>
           </div>
 
           {isCompleted ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-600">
+            <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {typeof dispScore === "number" && typeof dispTotal === "number"
                 ? `${dispScore}/${dispTotal}`
                 : "Done"}
             </span>
           ) : isPending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500 dark:text-amber-400" />
           ) : isLockedByPrev ? (
-            <Lock className="h-3.5 w-3.5 text-slate-400" />
+            <Lock className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" />
           ) : (
-            <Clock className="h-3.5 w-3.5 text-sky-500" />
+            <Clock className="h-3.5 w-3.5 text-teal-500 dark:text-teal-400" />
           )}
         </div>
 
         {/* Middle Row: Clean Serif Headline + Meanings */}
         <div className="mt-2.5 w-full">
-          <h3 className="truncate font-serif text-lg font-black italic tracking-tight text-slate-900">
+          <h3 className="truncate font-serif text-lg font-black italic tracking-tight text-slate-900 dark:text-zinc-100">
             {headline}
           </h3>
           {meanings.length > 0 && (
-            <p className="truncate text-[11px] font-medium italic text-slate-400">
+            <p className="truncate text-[11px] font-medium italic text-slate-400 dark:text-zinc-500">
               &ldquo;{meanings.join(" & ")}&rdquo;
             </p>
           )}
         </div>
 
         {/* Bottom Micro-Status Dots */}
-        <div className="mt-2.5 flex w-full items-center justify-between border-t border-slate-100 pt-2 text-[10px] font-bold">
+        <div className="mt-2.5 flex w-full items-center justify-between border-t border-slate-100 pt-2 text-[10px] font-bold dark:border-zinc-800">
           {!isBook ? (
             isLockedByPrev ? (
-              <span className="inline-flex items-center gap-1 text-slate-400">
+              <span className="inline-flex items-center gap-1 text-slate-400 dark:text-zinc-500">
                 <Lock className="h-3 w-3" />
                 <span>
                   {milestoneIndex > 22
@@ -170,7 +170,9 @@ export function SheetCard({
               <div className="flex items-center gap-2.5">
                 <span
                   className={`inline-flex items-center gap-0.5 ${
-                    touch1Done ? "text-emerald-600" : "text-slate-300"
+                    touch1Done
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-300 dark:text-zinc-600"
                   }`}
                 >
                   <Check className="h-3 w-3 stroke-[3]" />
@@ -178,7 +180,9 @@ export function SheetCard({
                 </span>
                 <span
                   className={`inline-flex items-center gap-0.5 ${
-                    touch2Done ? "text-emerald-600" : "text-slate-300"
+                    touch2Done
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-300 dark:text-zinc-600"
                   }`}
                 >
                   <Check className="h-3 w-3 stroke-[3]" />
@@ -186,7 +190,9 @@ export function SheetCard({
                 </span>
                 <span
                   className={`inline-flex items-center gap-0.5 ${
-                    isCompleted ? "text-emerald-600" : "text-slate-300"
+                    isCompleted
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-300 dark:text-zinc-600"
                   }`}
                 >
                   <Camera className="h-3 w-3" />
@@ -198,7 +204,9 @@ export function SheetCard({
             <div className="flex items-center gap-2.5">
               <span
                 className={`inline-flex items-center gap-0.5 ${
-                  drillsDone ? "text-emerald-600" : "text-slate-300"
+                  drillsDone
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-slate-300 dark:text-zinc-600"
                 }`}
               >
                 <Check className="h-3 w-3 stroke-[3]" />
@@ -206,7 +214,9 @@ export function SheetCard({
               </span>
               <span
                 className={`inline-flex items-center gap-0.5 ${
-                  aiDone ? "text-indigo-600" : "text-slate-300"
+                  aiDone
+                    ? "text-indigo-600 dark:text-indigo-400"
+                    : "text-slate-300 dark:text-zinc-600"
                 }`}
               >
                 <Headphones className="h-3 w-3" />
@@ -214,7 +224,9 @@ export function SheetCard({
               </span>
               <span
                 className={`inline-flex items-center gap-0.5 ${
-                  photoDone ? "text-emerald-600" : "text-slate-300"
+                  photoDone
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-slate-300 dark:text-zinc-600"
                 }`}
               >
                 <Camera className="h-3 w-3" />
@@ -224,7 +236,13 @@ export function SheetCard({
           )}
 
           {isSelected && (
-            <span className="text-[10px] font-black text-blue-600 uppercase">
+            <span
+              className={`text-[10px] font-black uppercase ${
+                isBook
+                  ? "text-purple-600 dark:text-purple-300"
+                  : "text-emerald-600 dark:text-emerald-400"
+              }`}
+            >
               Viewing
             </span>
           )}
