@@ -96,25 +96,6 @@
   text-wrap: balance;
 }
 
-@layer utilities {
-  :root {
-    --background: #ffffff;
-    --foreground: #171717;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background: #ffffff;
-      --foreground: #171717;
-    }
-  }
-
-  body {
-    color: var(--foreground);
-    background: var(--background);
-    font-family: Arial, Helvetica, sans-serif;
-  }
-}
 
 @layer base {
   :root {
@@ -637,6 +618,10 @@ html {
 /* Default (Spoon Ocean) */
 .animate-bg {
   @apply animate-[gradient_6s_ease_infinite] bg-linear-to-r from-sky-400 via-emerald-400 to-violet-400 bg-size-[300%_300%];
+}
+
+.dark .animate-bg {
+  @apply animate-[gradient_6s_ease_infinite] bg-linear-to-r from-zinc-950 via-rose-950 to-slate-900 bg-size-[300%_300%];
 }
 
 /* Shared pseudo-element base for Stars / Bubbles / Galaxy */

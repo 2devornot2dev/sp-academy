@@ -93,6 +93,22 @@ export default function FoundationHubPage({
     standardTrack?.lessons.filter((l) => Boolean(l.completedAt)).length || 0;
   const hardModeUnlocked = !isTrial && completedStandardSpoonsCount >= 30;
   const isHardView = activeTrack === "HARD" && hardModeUnlocked;
+  // Restore last chosen track without SSR hydration mismatch
+  useEffect(() => {
+    const saved = localStorage.getItem("spoon_track");
+    if (saved === "HARD" && hardModeUnlocked) setActiveTrack("HARD");
+    if (saved === "STANDARD") setActiveTrack("STANDARD");
+  }, [hardModeUnlocked]);
+
+  // Flip the whole app between Light (Standard) and Dark (Hard Mode)
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isHardView);
+  }, [isHardView]);
+
+  const handleSwitchTrack = (track: "STANDARD" | "HARD") => {
+    setActiveTrack(track);
+    localStorage.setItem("spoon_track", track);
+  };
 
   const currentTrackData = isHardView && hardTrack ? hardTrack : standardTrack;
 
@@ -319,7 +335,7 @@ export default function FoundationHubPage({
     currentFocus?.data.orderIndex ?? completedLessonsCount + 1;
 
   return (
-    <div className="min-h-screen bg-slate-100/80 font-sans text-slate-900 selection:bg-indigo-100">
+    <div className="min-h-screen bg-slate-100/80 font-sans text-slate-900 transition-colors duration-300 selection:bg-indigo-100 dark:bg-zinc-950 dark:text-zinc-100 dark:selection:bg-rose-900/50">
       <DashboardHeader
         name={user?.firstName || generationData?.firstName}
         lang={{
@@ -397,7 +413,7 @@ export default function FoundationHubPage({
                   displayTitles={displayTitles}
                   isHardView={isHardView}
                   hardModeUnlocked={hardModeUnlocked}
-                  onSwitchTrack={setActiveTrack}
+                  onSwitchTrack={handleSwitchTrack}
                 />
 
                 {/* WHILE BAKING ACTION BAR */}
@@ -520,7 +536,7 @@ export default function FoundationHubPage({
                   roadmap={roadmap}
                   displayTitles={displayTitles}
                   activeTrack={activeTrack}
-                  setActiveTrack={setActiveTrack}
+                  setActiveTrack={handleSwitchTrack}
                 />
               </div>
             )}
