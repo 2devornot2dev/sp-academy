@@ -49,10 +49,10 @@ const HARD_SHEET_NODE_3D_STYLE = {
     "border-2 border-b-[5px] border-emerald-300 border-b-emerald-900 bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 shadow-lg shadow-emerald-500/35",
   done: "border-2 border-b-4 border-emerald-400/60 border-b-emerald-900 bg-gradient-to-b from-emerald-500 to-teal-700 text-white shadow-sm",
   locked:
-    "border-2 border-b-4 border-slate-700 border-b-slate-900 bg-slate-800 text-slate-500",
+    "border-2 border-b-4 border-zinc-700 border-b-zinc-950 bg-zinc-800 text-zinc-500",
   pedestalActive: "bg-emerald-400/40",
   pedestalDone: "bg-emerald-600/40",
-  pedestalLocked: "bg-slate-800",
+  pedestalLocked: "bg-zinc-800",
   halo: "bg-emerald-400/35",
   labelColor: "text-emerald-300",
 } as const;
@@ -100,9 +100,7 @@ export function LearningPathMiniCards({
   const activeOrderIndex = currentFocus?.data.orderIndex ?? 1;
   const milestoneNum = Math.ceil(activeOrderIndex / 3);
 
-  // Use the exact same current-milestone pivot logic as MilestonesSlimCard
   const roadmapItems = roadmap?.items ?? [];
-  const totalMilestones = roadmap?.totalMilestones ?? roadmapItems.length;
   const getRoadmapStatus = (item: RoadmapMilestoneItem) =>
     isHardView ? item.hardStatus : item.standardStatus;
 
@@ -177,7 +175,6 @@ export function LearningPathMiniCards({
   };
 
   const mapNodes: MapNode[] = [];
-
   let hasUnitSheets = false;
 
   unitSpoonNumbers.forEach((dbSpoonNum, idx) => {
@@ -282,16 +279,14 @@ export function LearningPathMiniCards({
   const trackProgressPct = Math.round(
     (currentIdx / Math.max(1, mapNodes.length - 1)) * 100,
   );
-
-  // Half a column: puts the track's ends on the first and last node centers
   const trackInset = `${50 / mapNodes.length}%`;
 
   return (
     <div
       className={`flex h-full flex-col justify-between gap-5 overflow-hidden rounded-3xl border-2 border-b-[5px] p-5 shadow-sm transition-all duration-500 sm:p-6 ${
         isHardView
-          ? "border-rose-500/35 border-b-rose-950 bg-slate-950 text-white shadow-2xl shadow-rose-950/30"
-          : "border-slate-200/90 border-b-slate-300 bg-white text-slate-900"
+          ? "border-zinc-800 border-b-zinc-950 bg-zinc-900 text-zinc-100"
+          : "border-slate-200/90 border-b-slate-300 bg-white text-slate-900 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900 dark:text-zinc-100"
       }`}
     >
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -315,7 +310,7 @@ export function LearningPathMiniCards({
                 className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${
                   isHardView
                     ? "bg-rose-500/20 text-rose-300"
-                    : "bg-blue-50 text-blue-700"
+                    : "bg-blue-50 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300"
                 }`}
               >
                 {isHardView
@@ -323,11 +318,10 @@ export function LearningPathMiniCards({
                   : `Milestone ${titleMilestoneNum}`}
               </span>
 
-              {/* 4-Color Legend: Blue Spoon · Amber Vocab · Emerald Sheet · Purple Boss */}
               <div className="hidden items-center gap-2 text-[10px] font-extrabold md:flex">
                 <span
                   className={`inline-flex items-center gap-1 ${
-                    isHardView ? "text-rose-400" : "text-blue-600"
+                    isHardView ? "text-rose-400" : "text-blue-600 dark:text-sky-400"
                   }`}
                 >
                   <span
@@ -339,7 +333,7 @@ export function LearningPathMiniCards({
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 ${
-                    isHardView ? "text-fuchsia-400" : "text-amber-600"
+                    isHardView ? "text-fuchsia-400" : "text-amber-600 dark:text-amber-400"
                   }`}
                 >
                   <span
@@ -350,14 +344,14 @@ export function LearningPathMiniCards({
                   Vocab
                 </span>
                 {hasUnitSheets && (
-                  <span className="inline-flex items-center gap-1 text-emerald-600">
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
                     Sheet
                   </span>
                 )}
                 <span
                   className={`inline-flex items-center gap-1 ${
-                    isHardView ? "text-amber-300" : "text-purple-600"
+                    isHardView ? "text-amber-300" : "text-purple-600 dark:text-purple-400"
                   }`}
                 >
                   <span
@@ -373,7 +367,9 @@ export function LearningPathMiniCards({
             {milestoneTopic && (
               <h3
                 className={`mt-1 truncate text-sm font-black tracking-tight sm:text-base ${
-                  isHardView ? "text-white" : "text-slate-900"
+                  isHardView
+                    ? "text-zinc-100"
+                    : "text-slate-900 dark:text-zinc-100"
                 }`}
                 title={milestoneTopic}
               >
@@ -381,7 +377,7 @@ export function LearningPathMiniCards({
               </h3>
             )}
 
-            <p className="truncate text-[11px] font-semibold text-slate-400">
+            <p className="truncate text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
               {isHardView
                 ? "Master Parts IV, V & VI in Hard Mode to challenge the Hard Boss"
                 : hasUnitSheets
@@ -395,8 +391,8 @@ export function LearningPathMiniCards({
           <div
             className={`inline-flex shrink-0 items-center gap-1 self-start rounded-2xl p-1 sm:self-center ${
               isHardView
-                ? "border border-white/10 bg-slate-900"
-                : "border border-slate-200 bg-slate-100"
+                ? "border border-zinc-800 bg-zinc-950"
+                : "border border-slate-200 bg-slate-100 dark:border-zinc-800 dark:bg-zinc-950"
             }`}
           >
             <button
@@ -405,7 +401,7 @@ export function LearningPathMiniCards({
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-black whitespace-nowrap transition ${
                 !isHardView
                   ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                  : "text-slate-400 hover:text-white"
+                  : "text-zinc-400 hover:text-white"
               }`}
             >
               <Shield className="h-3 w-3" />
@@ -418,7 +414,7 @@ export function LearningPathMiniCards({
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-black whitespace-nowrap transition ${
                 isHardView
                   ? "border-b-2 border-red-950 bg-gradient-to-r from-rose-500 via-red-600 to-amber-500 text-white shadow-md shadow-rose-500/30"
-                  : "text-rose-600 hover:bg-rose-50"
+                  : "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
               }`}
             >
               <Flame className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
@@ -427,7 +423,7 @@ export function LearningPathMiniCards({
           </div>
         ) : (
           <div
-            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-slate-50 px-3.5 py-1.5 text-[11px] font-black text-slate-600 ring-1 ring-slate-200/80"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-slate-50 px-3.5 py-1.5 text-[11px] font-black text-slate-600 ring-1 ring-slate-200/80 dark:bg-zinc-950 dark:text-zinc-300 dark:ring-zinc-800"
             title="Unlock Hard Mode Gauntlet at Spoon 30!"
           >
             <Flame className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
@@ -435,7 +431,7 @@ export function LearningPathMiniCards({
               Hard Mode: {completedStandardSpoonsCount}/{HARD_MODE_UNLOCK_SPOON}{" "}
               Spoons
             </span>
-            <div className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200">
+            <div className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-blue-500 via-amber-400 to-purple-600"
                 style={{ width: `${hardModePct}%` }}
@@ -446,14 +442,14 @@ export function LearningPathMiniCards({
       </div>
 
       {isHardView && !hardTrack ? (
-        <div className="relative overflow-hidden rounded-3xl border-2 border-rose-500/40 bg-gradient-to-br from-rose-950/60 via-slate-900 to-amber-950/40 p-7 text-center shadow-inner">
+        <div className="relative overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950/70 p-7 text-center shadow-inner">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-b-4 border-rose-900 bg-gradient-to-b from-rose-500 to-red-700 text-white shadow-lg">
             <Flame className="h-7 w-7 fill-amber-300 text-amber-300" />
           </div>
           <h4 className="text-xl font-black text-white sm:text-2xl">
             Ready for Hard Mode (Parts IV, V &amp; VI)?
           </h4>
-          <p className="mx-auto mt-1.5 max-w-lg text-xs font-medium leading-relaxed text-slate-300 sm:text-sm">
+          <p className="mx-auto mt-1.5 max-w-lg text-xs font-medium leading-relaxed text-zinc-400 sm:text-sm">
             You conquered all 30 Standard Spoons! Hard Mode starts back at{" "}
             <strong className="text-amber-300">Hard Spoon IV</strong>—revisiting
             each unit for{" "}
@@ -485,8 +481,8 @@ export function LearningPathMiniCards({
         <div
           className={`relative overflow-x-auto rounded-2xl border px-4 pt-10 pb-5 transition-colors duration-500 ${
             isHardView
-              ? "border-rose-500/25 bg-gradient-to-b from-slate-900 via-rose-950/35 to-slate-900"
-              : "border-slate-200/70 bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-emerald-50/20"
+              ? "border-zinc-800 bg-zinc-950/60"
+              : "border-slate-200/70 bg-gradient-to-b from-slate-50/90 via-sky-50/25 to-emerald-50/20 dark:border-zinc-800 dark:bg-zinc-950/60 dark:bg-none"
           }`}
         >
           <div
@@ -494,10 +490,9 @@ export function LearningPathMiniCards({
               hasUnitSheets ? "min-w-[680px]" : "min-w-[540px]"
             }`}
           >
-            {/* top-8 = middle of the h-16 node slot */}
             <div
               className={`pointer-events-none absolute top-8 h-2.5 -translate-y-1/2 rounded-full shadow-inner ${
-                isHardView ? "bg-slate-800" : "bg-slate-200/80"
+                isHardView ? "bg-zinc-800" : "bg-slate-200/80 dark:bg-zinc-800"
               }`}
               style={{ left: trackInset, right: trackInset }}
             >
@@ -544,7 +539,6 @@ export function LearningPathMiniCards({
                       />
                     )}
 
-                    {/* Same-height slot so every node shares one center line */}
                     <div className="flex h-16 items-center justify-center">
                       <div
                         className={`relative z-10 flex items-center justify-center font-black transition-all duration-150 ${sizeClasses} ${buttonStyle} ${
@@ -573,15 +567,15 @@ export function LearningPathMiniCards({
                         )}
 
                         {node.isDone ? (
-                          <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs ring-2 ring-white">
+                          <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs ring-2 ring-white dark:ring-zinc-900">
                             <Check className="h-3 w-3 stroke-[3.5]" />
                           </span>
                         ) : !node.isCurrent ? (
                           <span
                             className={`absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full shadow-xs ring-1 ${
                               isHardView
-                                ? "bg-slate-900 text-slate-500 ring-slate-700"
-                                : "bg-white text-slate-400 ring-slate-200"
+                                ? "bg-zinc-900 text-zinc-500 ring-zinc-700"
+                                : "bg-white text-slate-400 ring-slate-200 dark:bg-zinc-900 dark:text-zinc-500 dark:ring-zinc-700"
                             }`}
                           >
                             <Lock className="h-2.5 w-2.5" />
@@ -601,7 +595,7 @@ export function LearningPathMiniCards({
                         node.isCurrent
                           ? isHardView
                             ? "font-black text-white"
-                            : "font-black text-slate-900"
+                            : "font-black text-slate-900 dark:text-white"
                           : styles.labelColor
                       }`}
                       title={node.subLabel}
@@ -624,7 +618,7 @@ export function LearningPathMiniCards({
                               ? "bg-rose-500 text-white"
                               : isSheet
                                 ? "bg-emerald-600 text-white"
-                                : "bg-slate-900 text-amber-300"
+                                : "bg-slate-900 text-amber-300 dark:bg-zinc-800"
                           }`}
                         >
                           Active
@@ -652,7 +646,6 @@ export function LearningPathMiniCards({
         </div>
       )}
 
-      {/* 5 Daily 3-Min AI Convos */}
       <DailyConvoTiles
         completedToday={(data as any)?.dailyFreestyleCount ?? 0}
         dailyMax={5}

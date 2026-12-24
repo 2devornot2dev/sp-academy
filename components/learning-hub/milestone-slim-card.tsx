@@ -96,16 +96,16 @@ export function MilestonesSlimCard({
           key={item.id}
           className={`flex items-center justify-between gap-2 rounded-2xl border-2 border-dashed px-2.5 py-2 text-xs ${
             isHardView
-              ? "border-slate-800 bg-slate-900/50 text-slate-500"
-              : "border-slate-300/80 bg-gradient-to-r from-slate-100/80 via-slate-50 to-indigo-50/40 text-slate-500"
+              ? "border-zinc-800 bg-zinc-950/60 text-zinc-500"
+              : "border-slate-300/80 bg-gradient-to-r from-slate-100/80 via-slate-50 to-indigo-50/40 text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:bg-none dark:text-zinc-500"
           }`}
         >
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${
                 isHardView
-                  ? "border-slate-800 bg-slate-900 text-slate-500"
-                  : "border-slate-200 bg-white text-slate-400"
+                  ? "border-zinc-800 bg-zinc-900 text-zinc-500"
+                  : "border-slate-200 bg-white text-slate-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-500"
               }`}
             >
               <Lock className="h-3 w-3" />
@@ -115,8 +115,8 @@ export function MilestonesSlimCard({
           <span
             className={`shrink-0 rounded-lg px-1.5 py-0.5 text-[9px] font-black uppercase ${
               isHardView
-                ? "bg-slate-800 text-slate-500"
-                : "bg-white text-slate-400 ring-1 ring-slate-200"
+                ? "bg-zinc-800 text-zinc-500"
+                : "bg-white text-slate-400 ring-1 ring-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:ring-zinc-700"
             }`}
           >
             Locked
@@ -129,10 +129,10 @@ export function MilestonesSlimCard({
       ? "border-purple-400 border-b-purple-900 bg-gradient-to-r from-violet-600 via-purple-700 to-indigo-900"
       : isActive
         ? isHardView
-          ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-slate-900"
+          ? "border-rose-500 border-b-rose-900 bg-gradient-to-r from-rose-600 via-red-700 to-zinc-950"
           : "border-sky-400 border-b-blue-800 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-700"
         : isHardView
-          ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-slate-900"
+          ? "border-rose-800/60 border-b-rose-950 bg-gradient-to-r from-rose-700 via-red-800 to-zinc-950"
           : "border-blue-500/50 border-b-indigo-900 bg-gradient-to-r from-blue-600 via-indigo-700 to-slate-900";
 
     const scrimGradient = isBossReady
@@ -213,8 +213,8 @@ export function MilestonesSlimCard({
       <div
         className={`rounded-3xl border-2 border-b-[5px] p-4 shadow-sm transition-colors sm:p-5 ${
           isHardView
-            ? "border-rose-500/35 border-b-rose-950 bg-slate-950 text-white"
-            : "border-slate-200/90 border-b-slate-300 bg-white text-slate-900"
+            ? "border-zinc-800 border-b-zinc-950 bg-zinc-900 text-zinc-100"
+            : "border-slate-200/90 border-b-slate-300 bg-white text-slate-900 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900 dark:text-zinc-100"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -235,12 +235,14 @@ export function MilestonesSlimCard({
             <div>
               <h3
                 className={`text-xs font-black tracking-wider uppercase ${
-                  isHardView ? "text-rose-200" : "text-slate-900"
+                  isHardView
+                    ? "text-zinc-100"
+                    : "text-slate-900 dark:text-zinc-100"
                 }`}
               >
                 {isHardView ? "Hard Mode Milestones" : "Course Milestones"}
               </h3>
-              <p className="text-[11px] font-bold text-slate-400">
+              <p className="text-[11px] font-bold text-slate-400 dark:text-zinc-500">
                 {subtitleText}
               </p>
             </div>
@@ -249,8 +251,8 @@ export function MilestonesSlimCard({
           <span
             className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
               isHardView
-                ? "bg-rose-500/20 text-rose-300"
-                : "bg-sky-50 text-blue-700"
+                ? "bg-zinc-800 text-zinc-300"
+                : "bg-sky-50 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300"
             }`}
           >
             {pct}%
@@ -259,7 +261,7 @@ export function MilestonesSlimCard({
 
         <div
           className={`mt-3 h-2 w-full overflow-hidden rounded-full ${
-            isHardView ? "bg-slate-800" : "bg-slate-100"
+            isHardView ? "bg-zinc-800" : "bg-slate-100 dark:bg-zinc-800"
           }`}
         >
           <div
@@ -280,8 +282,8 @@ export function MilestonesSlimCard({
             onClick={() => setModalOpen(true)}
             className={`inline-flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-b-[3px] py-2 text-xs font-black transition active:translate-y-0.5 active:border-b-0 ${
               isHardView
-                ? "border-white/15 bg-slate-900 text-white hover:bg-slate-800"
-                : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white hover:text-blue-600"
+                ? "border-zinc-700 border-b-zinc-950 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white hover:text-blue-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-700"
             }`}
           >
             <span>View All {total} Milestones</span>
@@ -290,7 +292,7 @@ export function MilestonesSlimCard({
 
           <Link
             href="/dashboard#milestones"
-            className="hidden rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-slate-400 hover:text-blue-600 sm:inline-block"
+            className="hidden rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-slate-400 hover:text-blue-600 sm:inline-block dark:text-zinc-500 dark:hover:text-rose-400"
           >
             Dashboard
           </Link>
@@ -301,25 +303,25 @@ export function MilestonesSlimCard({
       {modalOpen && (
         <div
           onClick={() => setModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs dark:bg-black/75"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white shadow-2xl"
+            className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-zinc-800">
               <div>
-                <h3 className="text-base font-black text-slate-900">
+                <h3 className="text-base font-black text-slate-900 dark:text-zinc-100">
                   {isHardView ? "Hard Mode Roadmap" : "Full Course Milestones"}
                 </h3>
-                <p className="text-xs font-bold text-slate-400">
+                <p className="text-xs font-bold text-slate-400 dark:text-zinc-500">
                   {subtitleText}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-xl bg-slate-100 p-2 text-slate-600 hover:bg-slate-200"
+                className="rounded-xl bg-slate-100 p-2 text-slate-600 hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
               >
                 <X className="h-4 w-4" />
               </button>
