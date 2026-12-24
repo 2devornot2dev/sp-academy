@@ -107,7 +107,6 @@ export default function FreestyleWrapper({
   const [isReviewReady, setIsReviewReady] = useState(false);
   const [incompleteReason, setIncompleteReason] = useState<string | null>(null);
 
-  // 1. Cooldown Countdown Timer
   useEffect(() => {
     if (!cooldownSessionId || cooldownSecondsLeft <= 0) return;
     const timer = setInterval(() => {
@@ -116,7 +115,6 @@ export default function FreestyleWrapper({
     return () => clearInterval(timer);
   }, [cooldownSessionId, cooldownSecondsLeft]);
 
-  // 2. Background Poll to detect when `spoon-freestyle-review` finishes
   useEffect(() => {
     if (!cooldownSessionId || isReviewReady) return;
 
@@ -146,22 +144,22 @@ export default function FreestyleWrapper({
   const trialCapReached = isTrial && reviewsCount >= 1;
   if (trialCapReached || dailySessionsMax <= 0) {
     return (
-      <div className="flex min-h-full w-full flex-1 items-center justify-center bg-slate-50 p-4 sm:p-8">
-        <div className="w-full max-w-xl rounded-[2rem] border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white p-6 text-center shadow-xl sm:p-10">
+      <div className="flex min-h-full w-full flex-1 items-center justify-center bg-slate-50 p-4 sm:p-8 dark:bg-zinc-950">
+        <div className="w-full max-w-xl rounded-[2rem] border-2 border-b-[6px] border-slate-200 border-b-slate-300 bg-white p-6 text-center shadow-xl sm:p-10 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border-b-4 border-amber-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-md">
             <Bot className="h-8 w-8" />
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-black tracking-wider text-amber-800 uppercase">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-black tracking-wider text-amber-800 uppercase dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
             <Lock className="h-3 w-3" />
             Beta Founder Feature
           </span>
 
-          <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
             Unlock Daily AI Conversations
           </h2>
 
-          <p className="mx-auto mt-2.5 max-w-md text-sm font-semibold leading-relaxed text-slate-500">
+          <p className="mx-auto mt-2.5 max-w-md text-sm font-semibold leading-relaxed text-slate-500 dark:text-zinc-400">
             Your Free Trial includes Milestone 1 (Spoons 1–3, Vocab Bridges, and
             Boss Stage 1). Upgrade to Beta Founder ($35/mo) for 5 daily 3-min
             live AI voice sprints, full reviews, and Repair Arcades.
@@ -170,7 +168,7 @@ export default function FreestyleWrapper({
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/pricing"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-4 text-sm font-black text-white shadow-lg shadow-blue-500/25 transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:text-base"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-4 text-sm font-black text-white shadow-lg shadow-blue-500/25 transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:text-base dark:border-rose-950 dark:from-rose-500 dark:to-red-700 dark:shadow-rose-900/40"
             >
               <Sparkles className="h-4 w-4" />
               <span>Unlock Beta Founder</span>
@@ -178,7 +176,7 @@ export default function FreestyleWrapper({
             </Link>
             <Link
               href="/learning-hub"
-              className="inline-flex items-center justify-center rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-6 py-3.5 text-sm font-black text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center justify-center rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-6 py-3.5 text-sm font-black text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               Back to Learning Hub
             </Link>
@@ -283,7 +281,7 @@ export default function FreestyleWrapper({
         openingLine: fd.openingLine,
         starterHintTarget: fd.starterHintTarget,
         starterHintNative: fd.starterHintNative,
-        bookContext: fd.bookContext || null, // <-- passes the 8 page imageUrls to FreestyleChat
+        bookContext: fd.bookContext || null,
       } as any);
     } catch (err: any) {
       setIncompleteReason(
@@ -326,7 +324,7 @@ export default function FreestyleWrapper({
   };
 
   return (
-    <div className="relative flex min-h-full w-full flex-1 flex-col bg-slate-100">
+    <div className="relative flex min-h-full w-full flex-1 flex-col bg-slate-100 transition-colors duration-300 dark:bg-zinc-950">
       <AnimatePresence mode="wait">
         {/* 1. COOLDOWN HUB */}
         {!activeSession && cooldownSessionId && (
@@ -363,9 +361,9 @@ export default function FreestyleWrapper({
           >
             {incompleteReason && (
               <div className="mx-auto max-w-7xl px-6 pt-4 lg:px-8">
-                <div className="flex items-center justify-between gap-4 rounded-2xl border-2 border-rose-300 bg-rose-50 px-5 py-3.5 text-rose-950 shadow-sm">
+                <div className="flex items-center justify-between gap-4 rounded-2xl border-2 border-rose-300 bg-rose-50 px-5 py-3.5 text-rose-950 shadow-sm dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-100">
                   <div className="flex items-center gap-3">
-                    <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600" />
+                    <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
                     <p className="text-xs font-bold sm:text-sm">
                       <strong className="font-black uppercase">
                         Session Not Counted:{" "}
@@ -376,7 +374,7 @@ export default function FreestyleWrapper({
                   <button
                     type="button"
                     onClick={() => setIncompleteReason(null)}
-                    className="shrink-0 rounded-xl bg-rose-200/70 px-3 py-1 text-xs font-black text-rose-900 hover:bg-rose-200"
+                    className="shrink-0 rounded-xl bg-rose-200/70 px-3 py-1 text-xs font-black text-rose-900 hover:bg-rose-200 dark:bg-rose-500/25 dark:text-rose-200 dark:hover:bg-rose-500/35"
                   >
                     Dismiss
                   </button>

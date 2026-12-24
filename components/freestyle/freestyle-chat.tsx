@@ -221,7 +221,6 @@ function LiveFreestyleChatInner({
   );
   const flowStreakRef = useRef(0);
 
-  // Live Book Image Pop-Up State (for "What happens in this image?")
   const [activeBookImage, setActiveBookImage] = useState<
     (BookImageAttachment & { described?: boolean; dismissed?: boolean }) | null
   >(null);
@@ -444,7 +443,6 @@ function LiveFreestyleChatInner({
     ],
   );
 
-  // Subscribe to LiveKit's built-in lk.transcription text stream for real-time user + AI text
   useEffect(() => {
     if (!room || typeof (room as any).registerTextStreamHandler !== "function") {
       return;
@@ -493,11 +491,10 @@ function LiveFreestyleChatInner({
     };
   }, [room, localParticipant?.identity, checkLiveGoals]);
 
-useDataChannel("spoon-meta", (msg) => {
+  useDataChannel("spoon-meta", (msg) => {
     try {
       const payload = JSON.parse(new TextDecoder().decode(msg.payload));
 
-      // 0A. Live Book Page Image Pop-Up ("What happens in this image?")
       if (payload.type === "SHOW_BOOK_IMAGE") {
         const pageNum = Number(payload.pageNumber || 1);
         const bookPages = Array.isArray(session?.bookContext?.pages)
@@ -536,7 +533,6 @@ useDataChannel("spoon-meta", (msg) => {
         return;
       }
 
-      // 0B. Real-time streaming partial/final STT words while user speaks
       if (payload.type === "USER_TRANSCRIPT_STREAM" && payload.text) {
         const liveText = String(payload.text).trim();
         setStreamingUserTurn({
@@ -547,7 +543,6 @@ useDataChannel("spoon-meta", (msg) => {
         return;
       }
 
-      // 1. Assistant message arrived
       if (payload.type === "AGENT_TURN") {
         setStreamingAgentTurn(null);
         const aiText = payload.text || "";
@@ -582,7 +577,6 @@ useDataChannel("spoon-meta", (msg) => {
         }
       }
 
-      // 2. User spoke -> Azure Pronunciation + Micro-Wins + Notepad
       if (payload.type === "TURN_META" && payload.role === "user") {
         setStreamingUserTurn(null);
         const text = (payload.originalText || payload.text || "").trim();
@@ -673,7 +667,6 @@ useDataChannel("spoon-meta", (msg) => {
           });
         }
 
-        // Attach the active book image to this user response turn in the saved transcript
         const imageForThisTurn = pendingBookImageRef.current;
         if (imageForThisTurn) {
           pendingBookImageRef.current = null;
@@ -828,12 +821,10 @@ useDataChannel("spoon-meta", (msg) => {
 
       <RoomAudioRenderer />
 
-      {/* =========================================================
-          LEFT / MAIN STAGE (Zero-scroll single-screen fit on mobile!)
-      ========================================================= */}
-      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-2xl sm:rounded-[2rem]">
+      {/* LEFT / MAIN STAGE */}
+      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-2xl sm:rounded-[2rem] dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
         {/* 1. Clean Dark Arena Header */}
-        <div className="relative shrink-0 overflow-hidden border-b border-slate-200 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 px-3.5 py-2.5 text-white sm:px-6 sm:py-3.5">
+        <div className="relative shrink-0 overflow-hidden border-b border-slate-200 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 px-3.5 py-2.5 text-white sm:px-6 sm:py-3.5 dark:border-zinc-800">
           <div className="pointer-events-none absolute -top-12 right-10 h-32 w-32 rounded-full bg-sky-500/20 blur-2xl" />
 
           <div className="relative z-10 flex items-center justify-between gap-2.5">
@@ -870,11 +861,11 @@ useDataChannel("spoon-meta", (msg) => {
           </div>
         </div>
 
-        {/* 2. Single-Line Horizontal-Scroll Target Phrases Strip on Mobile */}
+        {/* 2. Target Phrases Strip */}
         {requiredChunks.length > 0 && (
-          <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-slate-200/80 bg-gradient-to-r from-sky-50/70 via-indigo-50/40 to-emerald-50/50 px-3 py-1.5 sm:flex-wrap sm:px-6 sm:py-2.5 [&::-webkit-scrollbar]:hidden">
-            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] sm:text-[11px] font-black tracking-wider text-indigo-900 uppercase">
-              <Target className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-indigo-600" />
+          <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-slate-200/80 bg-gradient-to-r from-sky-50/70 via-indigo-50/40 to-emerald-50/50 px-3 py-1.5 sm:flex-wrap sm:px-6 sm:py-2.5 [&::-webkit-scrollbar]:hidden dark:border-zinc-800 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-950">
+            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] sm:text-[11px] font-black tracking-wider text-indigo-900 uppercase dark:text-zinc-300">
+              <Target className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-indigo-600 dark:text-rose-400" />
               ({matchedChunks.size}/{requiredChunks.length}):
             </span>
 
@@ -897,8 +888,8 @@ useDataChannel("spoon-meta", (msg) => {
                     isHit
                       ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-2xs"
                       : isNextGoal
-                        ? "border-blue-700 bg-white text-blue-700 ring-2 ring-sky-300/60 shadow-2xs"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-sky-300"
+                        ? "border-blue-700 bg-white text-blue-700 ring-2 ring-sky-300/60 shadow-2xs dark:border-rose-500 dark:bg-rose-500/15 dark:text-rose-200 dark:ring-rose-500/30"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-sky-500/50"
                   }`}
                 >
                   {isHit ? (
@@ -906,14 +897,16 @@ useDataChannel("spoon-meta", (msg) => {
                   ) : (
                     <Volume2
                       size={11}
-                      className="text-blue-500 transition-transform group-hover:scale-110"
+                      className="text-blue-500 transition-transform group-hover:scale-110 dark:text-sky-400"
                     />
                   )}
                   <span>{chunk}</span>
                   {meaning && (
                     <span
                       className={`hidden xl:inline text-[10px] font-semibold ${
-                        isHit ? "text-emerald-100" : "text-slate-400"
+                        isHit
+                          ? "text-emerald-100"
+                          : "text-slate-400 dark:text-zinc-400"
                       }`}
                     >
                       • {meaning}
@@ -925,7 +918,7 @@ useDataChannel("spoon-meta", (msg) => {
           </div>
         )}
 
-        {/* Floating Micro-Win Spark Celebration Banner */}
+        {/* Floating Micro-Win Spark Toast */}
         {activeSparkToast && (
           <div className="pointer-events-none absolute top-24 left-1/2 z-30 -translate-x-1/2 animate-in fade-in zoom-in-95 slide-in-from-top-3 duration-200">
             <div className="inline-flex items-center gap-2 rounded-2xl border-2 border-b-4 border-amber-600 bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-400 px-4 py-1.5 sm:px-5 sm:py-2 text-slate-950 shadow-xl">
@@ -942,17 +935,15 @@ useDataChannel("spoon-meta", (msg) => {
           </div>
         )}
 
-        {/* =================================================================
-            3. SINGLE STAGE VIEW
-        ================================================================= */}
-        <div className="relative flex min-h-0 flex-1 flex-col justify-between overflow-y-auto bg-slate-50/60 p-3 sm:p-6">
+        {/* 3. SINGLE STAGE VIEW */}
+        <div className="relative flex min-h-0 flex-1 flex-col justify-between overflow-y-auto bg-slate-50/60 p-3 sm:p-6 dark:bg-zinc-950/80">
           <div className="my-auto flex flex-col items-center text-center">
             {/* Living Tutor Portrait */}
             <div className="relative mb-2.5 sm:mb-5">
               <div
                 className={`pointer-events-none absolute -inset-3 sm:-inset-4 rounded-[2rem] sm:rounded-[2.5rem] blur-xl transition-all duration-500 ${
                   agentState === "speaking"
-                    ? "animate-pulse bg-sky-400/45"
+                    ? "animate-pulse bg-sky-400/45 dark:bg-rose-500/40"
                     : effectiveMood === "happy"
                       ? "bg-emerald-400/50"
                       : effectiveMood === "mad"
@@ -979,7 +970,7 @@ useDataChannel("spoon-meta", (msg) => {
                           ? "border-amber-400"
                           : effectiveMood === "thinking"
                             ? "border-indigo-400"
-                            : "border-sky-400"
+                            : "border-sky-400 dark:border-rose-500"
                   }`}
                 />
               </AnimatePresence>
@@ -999,7 +990,7 @@ useDataChannel("spoon-meta", (msg) => {
                       ? "border-rose-500 border-b-rose-800"
                       : effectiveMood === "sad"
                         ? "border-amber-400 border-b-orange-700"
-                        : "border-sky-400 border-b-blue-800"
+                        : "border-sky-400 border-b-blue-800 dark:border-rose-500 dark:border-b-rose-900"
                 }`}
               >
                 <img
@@ -1045,7 +1036,7 @@ useDataChannel("spoon-meta", (msg) => {
                         ? "border-rose-950 bg-rose-500 text-white"
                         : effectiveMood === "sad"
                           ? "border-orange-800 bg-amber-300 text-slate-950"
-                          : "border-blue-900 bg-sky-400 text-slate-950"
+                          : "border-blue-900 bg-sky-400 text-slate-950 dark:border-rose-950 dark:bg-rose-500 dark:text-white"
                 }`}
               >
                 {effectiveMood === "happy"
@@ -1060,7 +1051,7 @@ useDataChannel("spoon-meta", (msg) => {
               </motion.span>
             </div>
 
-            {/* Live Book Scene Pop-Up Card ("What happens in this image?") */}
+            {/* Live Book Scene Pop-Up Card */}
             <AnimatePresence>
               {activeBookImage && !activeBookImage.dismissed && (
                 <motion.div
@@ -1112,12 +1103,12 @@ useDataChannel("spoon-meta", (msg) => {
               )}
             </AnimatePresence>
 
-            {/* Tutor's Live or Latest Spoken Line Card */}
-            <div className="mt-1.5 w-full max-w-2xl rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] border-slate-200 border-b-slate-300 bg-white px-3.5 py-2.5 sm:px-6 sm:py-5 shadow-md">
+            {/* Tutor's Spoken Line Card */}
+            <div className="mt-1.5 w-full max-w-2xl rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] border-slate-200 border-b-slate-300 bg-white px-3.5 py-2.5 sm:px-6 sm:py-5 shadow-md dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
               {displayedAiText ? (
                 <>
                   <div className="flex items-center justify-center gap-2">
-                    <p className="text-sm sm:text-2xl font-black leading-snug text-slate-900">
+                    <p className="text-sm sm:text-2xl font-black leading-snug text-slate-900 dark:text-zinc-100">
                       &ldquo;{displayedAiText}&rdquo;
                     </p>
                     {!streamingAgentTurn && latestAiMessage?.text && (
@@ -1127,20 +1118,20 @@ useDataChannel("spoon-meta", (msg) => {
                           handlePlayPhraseAudio(latestAiMessage.text)
                         }
                         title="Replay tutor audio"
-                        className="inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-sky-200 bg-sky-50 text-blue-600 transition hover:bg-sky-100"
+                        className="inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border-2 border-b-[3px] border-sky-200 bg-sky-50 text-blue-600 transition hover:bg-sky-100 dark:border-sky-500/30 dark:border-b-sky-700 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                       >
                         <Volume2 size={15} />
                       </button>
                     )}
                   </div>
                   {!streamingAgentTurn && latestAiMessage?.translation && (
-                    <p className="mt-1 sm:mt-2 text-[11px] sm:text-sm font-bold text-slate-500">
+                    <p className="mt-1 sm:mt-2 text-[11px] sm:text-sm font-bold text-slate-500 dark:text-zinc-400">
                       {latestAiMessage.translation}
                     </p>
                   )}
                 </>
               ) : (
-                <p className="text-xs sm:text-base font-extrabold text-slate-600">
+                <p className="text-xs sm:text-base font-extrabold text-slate-600 dark:text-zinc-400">
                   {agentState === "connecting"
                     ? `Connecting voice room with ${tutorName}...`
                     : `${tutorName} is listening! Greet ${tutorName} to begin.`}
@@ -1148,7 +1139,7 @@ useDataChannel("spoon-meta", (msg) => {
               )}
             </div>
 
-            {/* User's Live Streaming OR Latest Spoken Turn Pill */}
+            {/* User's Spoken Turn Pill */}
             {(streamingUserTurn || latestUserMessage) && (
               <div className="mt-2 sm:mt-4 flex items-center justify-center gap-2 sm:gap-3 animate-in fade-in duration-200">
                 <div className="rounded-2xl border-b-4 border-indigo-800 bg-gradient-to-b from-indigo-500 to-indigo-600 px-3.5 py-1.5 sm:px-5 sm:py-2.5 text-xs sm:text-base font-bold text-white shadow-md">
@@ -1175,17 +1166,17 @@ useDataChannel("spoon-meta", (msg) => {
             )}
           </div>
 
-          {/* Bottom Group: Compact Suggested Reply + Live Notepad */}
+          {/* Bottom Group: Mobile Suggested Reply + Live Notepad */}
           <div className="mt-2.5 sm:mt-4 space-y-2 sm:space-y-3 shrink-0">
             {(suggestions?.starter ||
               session?.starterHintTarget ||
               currentGoalChunk) && (
-              <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/85 px-3 py-1.5 lg:hidden">
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/85 px-3 py-1.5 lg:hidden dark:border-amber-500/30 dark:bg-amber-950/40">
                 <div className="min-w-0 flex-1">
-                  <span className="block text-[9px] font-black tracking-wider text-amber-700 uppercase">
+                  <span className="block text-[9px] font-black tracking-wider text-amber-700 uppercase dark:text-amber-300">
                     Suggested Reply
                   </span>
-                  <p className="truncate text-xs font-black text-slate-900">
+                  <p className="truncate text-xs font-black text-slate-900 dark:text-zinc-100">
                     &ldquo;
                     {suggestions?.starter ||
                       session?.starterHintTarget ||
@@ -1203,7 +1194,7 @@ useDataChannel("spoon-meta", (msg) => {
                         "",
                     )
                   }
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-black text-blue-600"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-black text-blue-600 dark:border-sky-500/30 dark:bg-zinc-900 dark:text-sky-300"
                 >
                   <Volume2 size={12} />
                   <span>Hear</span>
@@ -1211,22 +1202,22 @@ useDataChannel("spoon-meta", (msg) => {
               </div>
             )}
 
-            {/* Compact Mobile / Full Desktop Live Notepad */}
-            <div className="overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[4px] sm:border-b-[5px] border-amber-200 border-b-amber-300 bg-gradient-to-r from-amber-50/90 via-white to-sky-50/50 p-3 sm:p-5 sm:min-h-[124px] shadow-sm">
+            {/* Live Notepad */}
+            <div className="overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[4px] sm:border-b-[5px] border-amber-200 border-b-amber-300 bg-gradient-to-r from-amber-50/90 via-white to-sky-50/50 p-3 sm:p-5 sm:min-h-[124px] shadow-sm dark:border-amber-500/30 dark:border-b-amber-800 dark:from-amber-950/30 dark:via-zinc-900 dark:to-zinc-950">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-lg sm:rounded-xl border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950">
                     <PenTool className="h-3 w-3 sm:h-4 sm:w-4" />
                   </span>
-                  <span className="text-[10px] sm:text-xs font-black tracking-wider text-slate-900 uppercase">
+                  <span className="text-[10px] sm:text-xs font-black tracking-wider text-slate-900 uppercase dark:text-zinc-100">
                     {tutorName}&apos;s Live Notepad
                   </span>
                   {activeNote && (
                     <span
                       className={`rounded-lg px-2 py-0.5 text-[9px] sm:text-[10px] font-black uppercase ${
                         activeNote.hasCorrection
-                          ? "border border-rose-200 bg-rose-100 text-rose-800"
-                          : "border border-emerald-200 bg-emerald-100 text-emerald-800"
+                          ? "border border-rose-200 bg-rose-100 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-300"
+                          : "border border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300"
                       }`}
                     >
                       {activeNote.hasCorrection
@@ -1238,14 +1229,14 @@ useDataChannel("spoon-meta", (msg) => {
 
                 <div className="flex items-center gap-2">
                   {isAnalyzingNote && (
-                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-amber-700">
+                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-amber-700 dark:text-amber-300">
                       <Loader2 className="h-3 w-3 animate-spin" />
                       Jotting...
                     </span>
                   )}
 
                   {notepadNotes.length > 1 && (
-                    <div className="flex items-center gap-1 rounded-xl border border-amber-200 bg-white px-2 py-0.5 text-[10px] sm:text-[11px] font-black text-slate-700">
+                    <div className="flex items-center gap-1 rounded-xl border border-amber-200 bg-white px-2 py-0.5 text-[10px] sm:text-[11px] font-black text-slate-700 dark:border-amber-500/30 dark:bg-zinc-900 dark:text-zinc-200">
                       <button
                         type="button"
                         disabled={noteIdx === 0}
@@ -1280,20 +1271,22 @@ useDataChannel("spoon-meta", (msg) => {
                     <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-base">
                       {activeNote.hasCorrection && (
                         <>
-                          <span className="font-bold text-rose-500 line-through">
+                          <span className="font-bold text-rose-500 line-through dark:text-rose-400">
                             &ldquo;{activeNote.userSaid}&rdquo;
                           </span>
-                          <span className="font-black text-slate-400">➜</span>
+                          <span className="font-black text-slate-400 dark:text-zinc-500">
+                            ➜
+                          </span>
                         </>
                       )}
-                      <span className="font-black text-emerald-700">
+                      <span className="font-black text-emerald-700 dark:text-emerald-400">
                         &ldquo;{activeNote.nativeWay}&rdquo;
                       </span>
                     </div>
-                    <p className="line-clamp-2 text-[11px] sm:text-sm font-semibold leading-snug text-slate-600">
+                    <p className="line-clamp-2 text-[11px] sm:text-sm font-semibold leading-snug text-slate-600 dark:text-zinc-300">
                       💡 {activeNote.quickWhy}
                       {activeNote.nativeTranslation && (
-                        <span className="ml-1 font-medium text-slate-400">
+                        <span className="ml-1 font-medium text-slate-400 dark:text-zinc-500">
                           ({activeNote.nativeTranslation})
                         </span>
                       )}
@@ -1310,7 +1303,7 @@ useDataChannel("spoon-meta", (msg) => {
                   </button>
                 </div>
               ) : (
-                <p className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-sm font-semibold text-slate-500">
+                <p className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-sm font-semibold text-slate-500 dark:text-zinc-400">
                   Speak a sentence and {tutorName} will jot live phrasing tips
                   here!
                 </p>
@@ -1320,18 +1313,18 @@ useDataChannel("spoon-meta", (msg) => {
         </div>
 
         {/* 4. Single-Row Bottom Control Bar */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2.5 sm:px-6 sm:py-4">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2.5 sm:px-6 sm:py-4 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <span
               className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                 agentState === "listening"
                   ? "animate-ping bg-emerald-500"
                   : agentState === "speaking"
-                    ? "animate-pulse bg-indigo-500"
+                    ? "animate-pulse bg-indigo-500 dark:bg-rose-500"
                     : "bg-amber-400"
               }`}
             />
-            <span className="truncate text-[11px] sm:text-sm font-extrabold text-slate-700">
+            <span className="truncate text-[11px] sm:text-sm font-extrabold text-slate-700 dark:text-zinc-200">
               {streamingUserTurn && !streamingUserTurn.isFinal
                 ? `Hearing: "${streamingUserTurn.text}"`
                 : agentState === "listening"
@@ -1345,7 +1338,7 @@ useDataChannel("spoon-meta", (msg) => {
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <TrackToggle
               source={Track.Source.Microphone}
-              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-2 sm:px-4 text-xs font-black text-slate-700 shadow-2xs hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-2 sm:px-4 text-xs font-black text-slate-700 shadow-2xs hover:bg-slate-50 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               <span>Mic</span>
             </TrackToggle>
@@ -1356,7 +1349,7 @@ useDataChannel("spoon-meta", (msg) => {
               className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-4 px-3.5 py-2 sm:px-6 sm:py-2.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 disabled:opacity-50 ${
                 allChunksCompleted
                   ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 shadow-emerald-500/25"
-                  : "border-slate-950 bg-slate-900 hover:bg-slate-800"
+                  : "border-slate-950 bg-slate-900 hover:bg-slate-800 dark:border-black dark:bg-zinc-800 dark:hover:bg-zinc-700"
               }`}
             >
               <span>
@@ -1372,51 +1365,49 @@ useDataChannel("spoon-meta", (msg) => {
         </div>
       </div>
 
-      {/* =========================================================
-          RIGHT SIDECAR: DYNAMIC LIVE COACHING DECK (Desktop lg+ only)
-      ========================================================= */}
-      <div className="relative z-10 hidden lg:flex w-88 shrink-0 flex-col justify-between overflow-y-auto rounded-[2rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-6 shadow-2xl">
+      {/* RIGHT SIDECAR: LIVE COACHING DECK */}
+      <div className="relative z-10 hidden lg:flex w-88 shrink-0 flex-col justify-between overflow-y-auto rounded-[2rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
         <div className="space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-zinc-800">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl border-b-2 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 shadow-2xs">
                 <Sparkles className="h-4 w-4" />
               </span>
               <div>
-                <h3 className="text-sm font-black tracking-wide text-slate-900 uppercase">
+                <h3 className="text-sm font-black tracking-wide text-slate-900 uppercase dark:text-zinc-100">
                   Live Coaching Deck
                 </h3>
-                <p className="text-[10px] font-bold text-slate-400">
+                <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500">
                   Real-time cues &amp; speech sparks
                 </p>
               </div>
             </div>
 
             {isHintUpdating && (
-              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-rose-400" />
             )}
           </div>
 
-          <div className="rounded-2xl border-2 border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50/40 p-4 shadow-2xs">
-            <div className="flex items-center gap-2 text-[10px] font-black tracking-widest text-blue-600 uppercase">
+          <div className="rounded-2xl border-2 border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50/40 p-4 shadow-2xs dark:border-sky-500/30 dark:from-sky-950/30 dark:via-zinc-950 dark:to-zinc-900">
+            <div className="flex items-center gap-2 text-[10px] font-black tracking-widest text-blue-600 uppercase dark:text-sky-300">
               <Compass className="h-3.5 w-3.5" />
               <span>Your Next Move</span>
             </div>
-            <p className="mt-1.5 text-sm font-extrabold leading-relaxed text-slate-800">
+            <p className="mt-1.5 text-sm font-extrabold leading-relaxed text-slate-800 dark:text-zinc-200">
               {coachingTip}
             </p>
 
             {currentGoalChunk && (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-white px-3 py-2">
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-white px-3 py-2 dark:border-indigo-500/30 dark:bg-zinc-900">
                 <div className="min-w-0">
-                  <span className="block text-[9px] font-black tracking-wider text-indigo-500 uppercase">
+                  <span className="block text-[9px] font-black tracking-wider text-indigo-500 uppercase dark:text-indigo-300">
                     Active Target Phrase
                   </span>
-                  <span className="block truncate text-xs font-black text-slate-900">
+                  <span className="block truncate text-xs font-black text-slate-900 dark:text-zinc-100">
                     « {currentGoalChunk} »
                   </span>
                   {currentGoalTranslation && (
-                    <span className="block truncate text-[11px] font-semibold text-slate-500">
+                    <span className="block truncate text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
                       {currentGoalTranslation}
                     </span>
                   )}
@@ -1435,7 +1426,7 @@ useDataChannel("spoon-meta", (msg) => {
 
           <div>
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1 text-[10px] font-black tracking-widest text-amber-600 uppercase">
+              <span className="flex items-center gap-1 text-[10px] font-black tracking-widest text-amber-600 uppercase dark:text-amber-400">
                 <Lightbulb className="h-3.5 w-3.5" />
                 <span>Example Reply Lifeline</span>
               </span>
@@ -1451,7 +1442,7 @@ useDataChannel("spoon-meta", (msg) => {
                         "",
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-black text-blue-600 hover:bg-sky-100"
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-black text-blue-600 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                 >
                   <Volume2 size={11} />
                   <span>Hear It</span>
@@ -1461,7 +1452,7 @@ useDataChannel("spoon-meta", (msg) => {
                   <button
                     type="button"
                     onClick={() => setRevealReply((prev) => !prev)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-black text-slate-600 hover:bg-slate-100"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-black text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                   >
                     {revealReply ? <EyeOff size={11} /> : <Eye size={11} />}
                     <span>{revealReply ? "Hide" : "Peek"}</span>
@@ -1470,10 +1461,10 @@ useDataChannel("spoon-meta", (msg) => {
               </div>
             </div>
 
-            <div className="mt-2 rounded-2xl border-2 border-b-4 border-amber-200 border-b-amber-300 bg-amber-50/50 p-4">
+            <div className="mt-2 rounded-2xl border-2 border-b-4 border-amber-200 border-b-amber-300 bg-amber-50/50 p-4 dark:border-amber-500/30 dark:border-b-amber-800 dark:bg-amber-950/25">
               {revealReply ? (
                 <>
-                  <p className="text-base font-black leading-snug text-slate-900">
+                  <p className="text-base font-black leading-snug text-slate-900 dark:text-zinc-100">
                     &ldquo;
                     {suggestions?.starter ||
                       session?.starterHintTarget ||
@@ -1481,7 +1472,7 @@ useDataChannel("spoon-meta", (msg) => {
                     &rdquo;
                   </p>
                   {(suggestions?.translation || session?.starterHintNative) && (
-                    <p className="mt-1.5 text-xs font-semibold text-slate-600">
+                    <p className="mt-1.5 text-xs font-semibold text-slate-600 dark:text-zinc-400">
                       {suggestions?.translation || session?.starterHintNative}
                     </p>
                   )}
@@ -1492,10 +1483,10 @@ useDataChannel("spoon-meta", (msg) => {
                   onClick={() => setRevealReply(true)}
                   className="flex w-full flex-col items-center justify-center gap-1 py-2 text-center"
                 >
-                  <span className="text-xs font-black text-amber-800">
+                  <span className="text-xs font-black text-amber-800 dark:text-amber-200">
                     Need help phrasing your reply?
                   </span>
-                  <span className="text-[11px] font-bold text-amber-600 underline">
+                  <span className="text-[11px] font-bold text-amber-600 underline dark:text-amber-400">
                     Tap to reveal suggested sentence
                   </span>
                 </button>
@@ -1505,7 +1496,7 @@ useDataChannel("spoon-meta", (msg) => {
 
           {requiredChunks.length > 0 && (
             <div>
-              <span className="text-[10px] font-black tracking-widest text-slate-400 uppercase">
+              <span className="text-[10px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
                 Session Goals ({matchedChunks.size}/{requiredChunks.length})
               </span>
               <div className="mt-2 space-y-2">
@@ -1518,8 +1509,8 @@ useDataChannel("spoon-meta", (msg) => {
                       onClick={() => handlePlayPhraseAudio(chunk)}
                       className={`flex cursor-pointer items-center justify-between rounded-2xl border-2 border-b-4 px-3.5 py-2.5 text-xs font-extrabold transition ${
                         done
-                          ? "border-emerald-300 border-b-emerald-400 bg-emerald-50 text-emerald-900"
-                          : "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:border-sky-300"
+                          ? "border-emerald-300 border-b-emerald-400 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:border-b-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-200"
+                          : "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:border-sky-300 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-950/70 dark:text-zinc-200 dark:hover:border-sky-500/50"
                       }`}
                     >
                       <div className="min-w-0 pr-2">
@@ -1527,7 +1518,7 @@ useDataChannel("spoon-meta", (msg) => {
                           {chunk}
                         </span>
                         {meaning && (
-                          <span className="block truncate text-[11px] font-semibold text-slate-500">
+                          <span className="block truncate text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
                             {meaning}
                           </span>
                         )}
@@ -1537,7 +1528,7 @@ useDataChannel("spoon-meta", (msg) => {
                           <Check size={13} strokeWidth={3.5} />
                         </span>
                       ) : (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-black text-blue-600">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-black text-blue-600 dark:bg-zinc-800 dark:text-sky-300">
                           <Volume2 size={11} />
                           Say it
                         </span>
@@ -1551,7 +1542,7 @@ useDataChannel("spoon-meta", (msg) => {
 
           {sparks.length > 0 && (
             <div>
-              <span className="flex items-center gap-1 text-[10px] font-black tracking-widest text-amber-600 uppercase">
+              <span className="flex items-center gap-1 text-[10px] font-black tracking-widest text-amber-600 uppercase dark:text-amber-400">
                 <Zap className="h-3 w-3 fill-amber-400 text-amber-500" />
                 <span>Live Speech Sparks ({sparks.length})</span>
               </span>
@@ -1559,10 +1550,10 @@ useDataChannel("spoon-meta", (msg) => {
                 {sparks.slice(0, 3).map((sp) => (
                   <div
                     key={sp.id}
-                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-[11px] font-black text-amber-950"
+                    className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-[11px] font-black text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200"
                   >
                     <span>⚡ {sp.label}</span>
-                    <span className="truncate max-w-[120px] font-bold text-amber-700">
+                    <span className="truncate max-w-[120px] font-bold text-amber-700 dark:text-amber-400">
                       {sp.subLabel}
                     </span>
                   </div>
@@ -1572,8 +1563,10 @@ useDataChannel("spoon-meta", (msg) => {
           )}
         </div>
 
-        <div className="mt-4 rounded-2xl border border-slate-200/80 bg-slate-50 p-3 text-xs font-medium leading-relaxed text-slate-500">
-          <strong className="font-extrabold text-slate-700">Live Glue:</strong>{" "}
+        <div className="mt-4 rounded-2xl border border-slate-200/80 bg-slate-50 p-3 text-xs font-medium leading-relaxed text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-400">
+          <strong className="font-extrabold text-slate-700 dark:text-zinc-200">
+            Live Glue:
+          </strong>{" "}
           Every note on {tutorName}&apos;s Notepad is automatically saved into
           your post-call AI Review!
         </div>

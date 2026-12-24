@@ -169,7 +169,7 @@ export default async function ConversationPage() {
   const dailySessionsUsed = todaySessions.length;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 w-full flex-col bg-slate-100">
+    <div className="flex h-full min-h-0 flex-1 w-full flex-col bg-slate-100 transition-colors duration-300 dark:bg-zinc-950">
       <FreestyleWrapper
         userId={user.id}
         userName={user.firstName}

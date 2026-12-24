@@ -35,7 +35,7 @@ export default async function BooksPage() {
   const targetLang = spriteProfile?.targetLanguage || "fr-FR";
 
   return (
-    <div className="min-h-screen bg-slate-50/60 pb-0 lg:pb-8">
+    <div className="min-h-screen bg-slate-50/60 pb-0 transition-colors duration-300 lg:pb-8 dark:bg-zinc-950">
       <header className="relative shrink-0 overflow-hidden animate-bg pt-3.5 pb-10 text-white shadow-lg sm:pt-6 sm:pb-14">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/25 via-slate-950/15 to-slate-950/35 backdrop-blur-[2px]" />
         <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[850px] -translate-x-1/2 rounded-full bg-white/10 blur-3xl" />

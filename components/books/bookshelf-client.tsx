@@ -224,7 +224,10 @@ export function BookshelfClient({
         : [bookId, ...prev];
 
       try {
-        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+        window.localStorage.setItem(
+          FAVORITES_STORAGE_KEY,
+          JSON.stringify(next),
+        );
       } catch {
         // Ignore storage errors
       }
@@ -310,7 +313,9 @@ export function BookshelfClient({
 
   const [carouselIdx, setCarouselIdx] = useState<number>(() => {
     if (!activeCharacters.length || !heroBook) return 0;
-    const idx = activeCharacters.findIndex((c) => matchesCharacter(heroBook, c));
+    const idx = activeCharacters.findIndex((c) =>
+      matchesCharacter(heroBook, c),
+    );
     return idx >= 0 ? idx : 0;
   });
 
@@ -349,12 +354,12 @@ export function BookshelfClient({
   if (!books.length) {
     return (
       <div className="mx-auto mt-10 max-w-7xl px-4 sm:px-6">
-        <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-12 text-center shadow-xs">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-b-[6px] border-slate-200 bg-white p-12 text-center shadow-xs dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
           <BookOpen className="h-10 w-10 text-sky-500" />
-          <h3 className="text-lg font-extrabold text-slate-800">
+          <h3 className="text-lg font-extrabold text-slate-800 dark:text-zinc-100">
             Your bookshelf is empty
           </h3>
-          <p className="max-w-sm text-xs text-slate-500">
+          <p className="max-w-sm text-xs text-slate-500 dark:text-zinc-400">
             Once your SpoonBook generator finishes baking stories, they will
             appear right here.
           </p>
@@ -431,7 +436,7 @@ export function BookshelfClient({
       {/* MOBILE: Clean single Hero card + light-mode stateful bottom bar */}
       {mobileBook && (
         <div className="lg:hidden">
-          <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
+          <div className="overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
             <BookshelfHeroPreview
               heroBook={mobileBook}
               heroEpisodeNum={mobileEpisodeNum}
@@ -454,7 +459,7 @@ export function BookshelfClient({
                   ? "Favorite books"
                   : `${activeMobileChar?.name ?? "Series"} episodes`
             }
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-lg lg:hidden dark:border-zinc-800 dark:bg-zinc-950/95"
           >
             {mobileBarMode === "characters" ? (
               <div className="flex min-h-[58px] items-center gap-3 overflow-x-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -633,7 +638,7 @@ export function BookshelfClient({
       {/* DESKTOP: No-scroll 2-column Hero + Series panel + slim Stats, Favorites/Avatars & Pair mode */}
       <div className="hidden lg:block lg:space-y-5">
         {heroBook && (
-          <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl">
+          <div className="overflow-hidden rounded-[2.25rem] border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-xl dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
             <div className="grid grid-cols-12">
               <BookshelfHeroPreview
                 heroBook={heroBook}
@@ -670,23 +675,23 @@ export function BookshelfClient({
         )}
 
         {/* Slim horizontal Stats + Favorites Toggle / Quick Character Switcher + Language Pair */}
-        <div className="flex items-center justify-between gap-4 rounded-3xl border-2 border-b-[4px] border-slate-200/90 border-b-slate-300 bg-white px-5 py-3 shadow-md xl:gap-6">
+        <div className="flex items-center justify-between gap-4 rounded-3xl border-2 border-b-[4px] border-slate-200/90 border-b-slate-300 bg-white px-5 py-3 shadow-md xl:gap-6 dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
           {/* Stats cluster */}
           <div className="flex shrink-0 items-center gap-4 xl:gap-6">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
                 <BookOpen className="h-4 w-4" />
               </span>
               <div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-sm font-black text-slate-900">
+                  <span className="text-sm font-black text-slate-900 dark:text-zinc-100">
                     {desktopStats.completedBooks}/{desktopStats.totalBooks}
                   </span>
-                  <span className="text-[11px] font-bold text-slate-400">
+                  <span className="text-[11px] font-bold text-slate-400 dark:text-zinc-500">
                     {desktopStats.completionPct}%
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 xl:w-24">
+                <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 xl:w-24 dark:bg-zinc-800">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-500 transition-all duration-500"
                     style={{ width: `${desktopStats.completionPct}%` }}
@@ -696,36 +701,36 @@ export function BookshelfClient({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-500 dark:bg-amber-500/15 dark:text-amber-400">
                 <Sparkles className="h-4 w-4" />
               </span>
               <div>
-                <p className="text-sm leading-tight font-black text-slate-900">
+                <p className="text-sm leading-tight font-black text-slate-900 dark:text-zinc-100">
                   {desktopStats.solvedCheckpoints}/
                   {desktopStats.totalCheckpoints}
                 </p>
-                <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+                <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-zinc-400">
                   Checkpoints
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
                 <Trophy className="h-4 w-4" />
               </span>
               <div>
-                <p className="text-sm leading-tight font-black text-slate-900">
+                <p className="text-sm leading-tight font-black text-slate-900 dark:text-zinc-100">
                   {desktopStats.completedSeriesCount}/{desktopStats.totalSeries}
                 </p>
-                <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+                <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-zinc-400">
                   Series Done
                 </p>
               </div>
             </div>
           </div>
 
-          <span className="h-9 w-px shrink-0 bg-slate-200" />
+          <span className="h-9 w-px shrink-0 bg-slate-200 dark:bg-zinc-800" />
 
           {/* Favorites toggle + Avatar Strip (or saved book covers when toggled) + Pair mode */}
           <div className="flex min-w-0 flex-1 items-center justify-between gap-2.5">
@@ -748,10 +753,10 @@ export function BookshelfClient({
               }}
               className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-black transition ${
                 effectiveShowDesktopFavorites
-                  ? "border-rose-300 bg-rose-500 text-white shadow-sm"
+                  ? "border-rose-300 bg-rose-500 text-white shadow-sm dark:border-rose-500"
                   : favoriteBooks.length > 0
-                    ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                    : "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+                    ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+                    : "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-600"
               }`}
             >
               <Heart
@@ -774,14 +779,14 @@ export function BookshelfClient({
                         onClick={() => jumpToBookOnDesktop(book)}
                         className={`group flex h-10 shrink-0 items-center gap-2 rounded-full border pr-3 pl-1 text-xs font-extrabold transition ${
                           isActive
-                            ? "border-emerald-400 bg-emerald-50 text-emerald-800 shadow-sm"
-                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white"
+                            ? "border-emerald-400 bg-emerald-50 text-emerald-800 shadow-sm dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-sky-500/50 dark:hover:bg-zinc-700"
                         }`}
                       >
                         <img
                           src={book.coverUrl}
                           alt={book.title}
-                          className="h-8 w-8 rounded-full object-cover ring-1 ring-white"
+                          className="h-8 w-8 rounded-full object-cover ring-1 ring-white dark:ring-zinc-900"
                         />
                         <span className="max-w-[120px] truncate">
                           {book.title}
@@ -806,17 +811,17 @@ export function BookshelfClient({
                           className={`block h-10 w-10 rounded-full p-0.5 transition ${
                             isSelected
                               ? "bg-gradient-to-tr from-emerald-400 to-teal-400 shadow-[0_2px_10px_rgba(16,185,129,0.4)]"
-                              : "bg-slate-200 group-hover:bg-sky-300"
+                              : "bg-slate-200 group-hover:bg-sky-300 dark:bg-zinc-700 dark:group-hover:bg-rose-500/60"
                           }`}
                         >
                           <img
                             src={char.avatarUrl}
                             alt={char.name}
-                            className="h-full w-full rounded-full object-cover ring-2 ring-white"
+                            className="h-full w-full rounded-full object-cover ring-2 ring-white dark:ring-zinc-900"
                           />
                         </span>
                         {isSeriesDone && (
-                          <span className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 ring-2 ring-white">
+                          <span className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 ring-2 ring-white dark:ring-zinc-900">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
                         )}
@@ -826,7 +831,7 @@ export function BookshelfClient({
             </div>
 
             {canSwitchPair && (
-              <div className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1">
+              <div className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-zinc-800 dark:bg-zinc-950">
                 {pairOptions.map((opt) => (
                   <button
                     key={opt.mode}
@@ -835,8 +840,8 @@ export function BookshelfClient({
                     onClick={() => handleChangePairMode(opt.mode)}
                     className={`h-8 rounded-full px-2.5 text-[10px] font-black whitespace-nowrap transition ${
                       pairMode === opt.mode
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-slate-900 text-white shadow-xs dark:bg-rose-600 dark:text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
                     }`}
                   >
                     {opt.label}
@@ -850,7 +855,7 @@ export function BookshelfClient({
                 type="button"
                 onClick={() => setShowDesktopFavorites(false)}
                 aria-label="Close favorites"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -858,12 +863,12 @@ export function BookshelfClient({
               <button
                 type="button"
                 onClick={() => jumpToBookOnDesktop(nextUnreadBook)}
-                className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-black text-emerald-700 whitespace-nowrap transition hover:bg-emerald-100"
+                className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-black text-emerald-700 whitespace-nowrap transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
               >
                 Next Unread
               </button>
             ) : (
-              <span className="shrink-0 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-black text-amber-700 whitespace-nowrap">
+              <span className="shrink-0 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-black text-amber-700 whitespace-nowrap dark:bg-amber-500/15 dark:text-amber-300">
                 All Caught Up!
               </span>
             )}
