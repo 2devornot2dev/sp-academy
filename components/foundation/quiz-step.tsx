@@ -19,7 +19,6 @@ import { useWordAudio } from "@/context/word-audio-context";
 import { useMatrix } from "@/context/matrix-context";
 import { playSfx } from "@/lib/sfx";
 
-// Strips accents, apostrophes, hyphens, and punctuation so STT matches phrases effortlessly
 const foldForSpeechMatch = (s: string) =>
   (s || "")
     .normalize("NFD")
@@ -29,22 +28,14 @@ const foldForSpeechMatch = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/**
- * Frontend safety net for existing DB lessons:
- * If a verbal_cloze item only blanked 1 word (e.g. "Elle ___ pas la porte." + "n'ouvre"),
- * automatically expands the blank to the First Half (for Question 1) or Second Half (for Question 4)
- * so the user speaks a natural half-sentence and STT catches it immediately.
- */
 function upgradeClozeToHalfSentence(item: any, questionIndex: number) {
   const rawAnswer = (item?.acceptableAnswers?.[0] || "").trim();
   const prompt = (item?.prompt || "").trim();
   if (!rawAnswer || !prompt.includes("___")) return item;
 
-  // If the answer is already a multi-word half-sentence (2+ words), keep as-is
   const answerWords = rawAnswer.split(/\s+/).filter(Boolean);
   if (answerWords.length >= 2) return item;
 
-  // Reconstruct the full sentence from prompt + rawAnswer
   const fullSentence = prompt.replace("___", rawAnswer).trim();
   const trailingPunctMatch = fullSentence.match(/([.!?]+)$/);
   const trailingPunct = trailingPunctMatch ? trailingPunctMatch[1] : ".";
@@ -57,7 +48,6 @@ function upgradeClozeToHalfSentence(item: any, questionIndex: number) {
   const firstHalf = tokens.slice(0, mid).join(" ");
   const secondHalf = tokens.slice(mid).join(" ");
 
-  // Question 1 (index 0) blanks First Half; Question 4 (index 3) blanks Second Half
   const useFirstHalf = questionIndex === 0;
   const targetHalf = useFirstHalf ? firstHalf : secondHalf;
   const newPrompt = useFirstHalf
@@ -72,7 +62,7 @@ function upgradeClozeToHalfSentence(item: any, questionIndex: number) {
 }
 
 // --------------------------------------------------------
-// 1. VERBAL CLOZE COMPONENT (3D Stage Card + 3D Mic Dock)
+// 1. VERBAL CLOZE COMPONENT
 // --------------------------------------------------------
 function VerbalClozeQuestion({
   item,
@@ -194,27 +184,26 @@ function VerbalClozeQuestion({
 
   return (
     <div className="flex w-full flex-col items-center animate-in fade-in duration-300">
-      {/* 3D Stage Card */}
       <div
-        className={`relative mb-4 sm:mb-6 w-full overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] bg-white p-5 sm:p-10 text-center transition-all duration-300 ${
+        className={`relative mb-4 sm:mb-6 w-full overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] bg-white p-5 sm:p-10 text-center transition-all duration-300 dark:bg-zinc-950/70 ${
           isRecording
             ? "border-indigo-500 ring-4 ring-indigo-500/10"
             : localStatus === "correct"
-              ? "border-emerald-500 bg-emerald-50/20 shadow-lg shadow-emerald-500/10"
+              ? "border-emerald-500 bg-emerald-50/20 shadow-lg shadow-emerald-500/10 dark:border-emerald-500/70 dark:bg-emerald-950/30"
               : localStatus === "incorrect"
-                ? "border-rose-400 bg-rose-50/10"
-                : "border-slate-200 shadow-sm"
+                ? "border-rose-400 bg-rose-50/10 dark:border-rose-500 dark:bg-rose-950/30"
+                : "border-slate-200 shadow-sm dark:border-zinc-800"
         }`}
       >
-        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-100/70">
+        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-100/70 dark:text-zinc-800/40">
           <Mic className="size-28 sm:size-36" />
         </div>
 
-        <p className="relative z-10 mb-2.5 sm:mb-3 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase">
+        <p className="relative z-10 mb-2.5 sm:mb-3 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase dark:text-rose-400">
           Speak the Highlighted Half Out Loud
         </p>
 
-        <div className="relative z-10 mb-4 sm:mb-6 text-xl sm:text-4xl font-black tracking-tight leading-snug text-slate-900">
+        <div className="relative z-10 mb-4 sm:mb-6 text-xl sm:text-4xl font-black tracking-tight leading-snug text-slate-900 dark:text-zinc-100">
           {hasBlank ? (
             <>
               {promptParts[0]}
@@ -222,7 +211,7 @@ function VerbalClozeQuestion({
                 className={`mx-1.5 inline-block rounded-xl sm:rounded-2xl border-b-4 px-3 py-0.5 sm:px-4 sm:py-1 transition-colors ${
                   localStatus === "correct"
                     ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white"
-                    : "border-slate-300 bg-slate-100 text-slate-400"
+                    : "border-slate-300 bg-slate-100 text-slate-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
                 }`}
               >
                 <span
@@ -241,14 +230,16 @@ function VerbalClozeQuestion({
         </div>
 
         {effectiveItem.hint && (
-          <div className="relative z-10 inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-sm font-black text-amber-900">
-            <AlertCircle size={15} className="shrink-0 text-amber-600" />
+          <div className="relative z-10 inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-sm font-black text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+            <AlertCircle
+              size={15}
+              className="shrink-0 text-amber-600 dark:text-amber-400"
+            />
             <span>Hint: {effectiveItem.hint}</span>
           </div>
         )}
       </div>
 
-      {/* 3D Recorder Control Dock */}
       <div className="flex w-full max-w-md flex-col items-center gap-2.5 sm:gap-3">
         <button
           type="button"
@@ -258,10 +249,10 @@ function VerbalClozeQuestion({
             localStatus === "correct"
               ? "cursor-default border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600"
               : isRecording
-                ? "border-rose-800 bg-gradient-to-b from-rose-500 to-rose-600 ring-4 ring-rose-100"
+                ? "border-rose-800 bg-gradient-to-b from-rose-500 to-rose-600 ring-4 ring-rose-100 dark:ring-rose-900/50"
                 : localStatus === "incorrect"
                   ? "border-orange-700 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950"
-                  : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 shadow-blue-500/25"
+                  : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 shadow-blue-500/25 dark:border-rose-950 dark:from-rose-500 dark:to-red-700 dark:shadow-rose-900/40"
           }`}
         >
           {localStatus === "correct" ? (
@@ -288,14 +279,14 @@ function VerbalClozeQuestion({
 
         <div className="min-h-[20px] text-center">
           {isRecording ? (
-            <p className="animate-pulse text-xs font-black text-blue-600">
+            <p className="animate-pulse text-xs font-black text-blue-600 dark:text-rose-400">
               Listening:{" "}
-              <span className="italic text-slate-800">
+              <span className="italic text-slate-800 dark:text-zinc-100">
                 &ldquo;{transcript || "..."}&rdquo;
               </span>
             </p>
           ) : (
-            <p className="text-[11px] sm:text-xs font-semibold text-slate-400">
+            <p className="text-[11px] sm:text-xs font-semibold text-slate-400 dark:text-zinc-500">
               {localStatus === "correct"
                 ? "Click Next Question below to continue"
                 : "Say the highlighted phrase clearly — matches automatically"}
@@ -308,7 +299,7 @@ function VerbalClozeQuestion({
 }
 
 // --------------------------------------------------------
-// 2. TRUE/FALSE COMPONENT (3D Stage Card + 3D True/False Buttons)
+// 2. TRUE/FALSE COMPONENT
 // --------------------------------------------------------
 function TrueFalseQuestion({
   item,
@@ -357,36 +348,32 @@ function TrueFalseQuestion({
 
   return (
     <div className="flex w-full flex-col animate-in fade-in duration-300">
-      {/* 3D Stage Card */}
       <div
-        className={`relative mb-4 sm:mb-6 w-full overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] bg-white p-5 sm:p-9 text-center transition-all duration-300 ${
+        className={`relative mb-4 sm:mb-6 w-full overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] sm:border-b-[6px] bg-white p-5 sm:p-9 text-center transition-all duration-300 dark:bg-zinc-950/70 ${
           guessed === null
-            ? "border-slate-200 shadow-sm"
+            ? "border-slate-200 shadow-sm dark:border-zinc-800"
             : isCorrectGuess
-              ? "border-emerald-500 bg-emerald-50/20 shadow-lg shadow-emerald-500/10"
-              : "border-rose-400 bg-rose-50/10"
+              ? "border-emerald-500 bg-emerald-50/20 shadow-lg shadow-emerald-500/10 dark:border-emerald-500/70 dark:bg-emerald-950/30"
+              : "border-rose-400 bg-rose-50/10 dark:border-rose-500 dark:bg-rose-950/30"
         }`}
       >
-        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-100/70">
+        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-100/70 dark:text-zinc-800/40">
           <HelpCircle className="size-28 sm:size-36" />
         </div>
 
-        <p className="relative z-10 mb-2.5 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase">
+        <p className="relative z-10 mb-2.5 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase dark:text-rose-400">
           True or False?
         </p>
 
         <p
-          className={`relative z-10 mx-auto max-w-2xl font-black leading-snug text-slate-900 ${
-            isLongStatement
-              ? "text-base sm:text-2xl"
-              : "text-xl sm:text-3xl"
+          className={`relative z-10 mx-auto max-w-2xl font-black leading-snug text-slate-900 dark:text-zinc-100 ${
+            isLongStatement ? "text-base sm:text-2xl" : "text-xl sm:text-3xl"
           }`}
         >
           &ldquo;{item.statement}&rdquo;
         </p>
       </div>
 
-      {/* 3D True / False Choice Buttons */}
       <div className="grid w-full grid-cols-2 gap-3 sm:gap-4">
         <button
           type="button"
@@ -396,8 +383,8 @@ function TrueFalseQuestion({
             guessed === true && isTrueAnswer
               ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25"
               : guessed === true && !isTrueAnswer
-                ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-700 opacity-65"
-                : "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2"
+                ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-700 opacity-65 dark:border-rose-500/50 dark:bg-rose-950/40 dark:text-rose-300"
+                : "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-rose-500/60 dark:hover:bg-zinc-700"
           }`}
         >
           True
@@ -411,30 +398,32 @@ function TrueFalseQuestion({
             guessed === false && !isTrueAnswer
               ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25"
               : guessed === false && isTrueAnswer
-                ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-700 opacity-65"
-                : "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2"
+                ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-700 opacity-65 dark:border-rose-500/50 dark:bg-rose-950/40 dark:text-rose-300"
+                : "border-slate-200 border-b-slate-300 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-rose-500/60 dark:hover:bg-zinc-700"
           }`}
         >
           False
         </button>
       </div>
 
-      {/* Dedicated Explanation Card */}
       {guessed !== null && item.explanation && (
         <div
           className={`mt-4 flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 text-xs sm:text-sm font-semibold leading-relaxed animate-in fade-in slide-in-from-top-2 duration-200 ${
             isCorrectGuess
-              ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
-              : "border-amber-200 bg-amber-50/80 text-amber-900"
+              ? "border-emerald-200 bg-emerald-50/80 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200"
+              : "border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200"
           }`}
         >
           {isCorrectGuess ? (
             <CheckCircle2
               size={18}
-              className="mt-0.5 shrink-0 text-emerald-600"
+              className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
             />
           ) : (
-            <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />
+            <AlertCircle
+              size={18}
+              className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
+            />
           )}
           <div>
             <span className="mb-0.5 block font-black">
@@ -449,7 +438,7 @@ function TrueFalseQuestion({
 }
 
 // --------------------------------------------------------
-// 3. REORDER COMPONENT (3D Word Builder)
+// 3. REORDER COMPONENT
 // --------------------------------------------------------
 function ReorderQuestion({
   item,
@@ -545,32 +534,30 @@ function ReorderQuestion({
 
   return (
     <div className="flex w-full flex-col animate-in fade-in duration-300">
-      {/* 3D Prompt Card */}
-      <div className="relative mb-4 sm:mb-5 w-full overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-4 sm:p-7 text-center shadow-xs">
-        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-100/70">
+      <div className="relative mb-4 sm:mb-5 w-full overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200 bg-white p-4 sm:p-7 text-center shadow-xs dark:border-zinc-800 dark:bg-zinc-950/70">
+        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-100/70 dark:text-zinc-800/40">
           <Layers className="size-24 sm:size-36" />
         </div>
 
-        <p className="relative z-10 mb-1.5 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase">
+        <p className="relative z-10 mb-1.5 text-[10px] sm:text-[11px] font-black tracking-widest text-blue-600 uppercase dark:text-rose-400">
           Build the Sentence
         </p>
-        <h3 className="relative z-10 text-base sm:text-2xl font-black text-slate-900">
+        <h3 className="relative z-10 text-base sm:text-2xl font-black text-slate-900 dark:text-zinc-100">
           {item.prompt}
         </h3>
       </div>
 
-      {/* Sentence Drop Zone */}
       <div
         className={`mb-4 sm:mb-5 flex min-h-[68px] sm:min-h-[84px] w-full flex-wrap items-center justify-center gap-2 sm:gap-2.5 rounded-2xl sm:rounded-3xl border-2 border-dashed p-3 sm:p-4 transition-colors ${
           localStatus === "correct"
-            ? "border-emerald-400 bg-emerald-50/60"
+            ? "border-emerald-400 bg-emerald-50/60 dark:border-emerald-500/60 dark:bg-emerald-950/40"
             : localStatus === "incorrect"
-              ? "border-rose-300 bg-rose-50/50"
-              : "border-slate-300 bg-slate-50/70"
+              ? "border-rose-300 bg-rose-50/50 dark:border-rose-500/60 dark:bg-rose-950/40"
+              : "border-slate-300 bg-slate-50/70 dark:border-zinc-700 dark:bg-zinc-950/50"
         }`}
       >
         {selectedWords.length === 0 && (
-          <span className="w-full text-center text-xs sm:text-sm font-bold text-slate-400">
+          <span className="w-full text-center text-xs sm:text-sm font-bold text-slate-400 dark:text-zinc-500">
             Tap the 3D word tiles below in the right order...
           </span>
         )}
@@ -605,29 +592,28 @@ function ReorderQuestion({
         })}
       </div>
 
-      {/* 3D Word Bank */}
-      <div className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-slate-50/50 p-3 sm:p-4">
+      <div className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-slate-50/50 p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
         <div className="flex flex-wrap justify-center gap-2 sm:gap-2.5">
           {availableWords.map((word, idx) => (
             <button
               key={`bank-${idx}`}
               type="button"
               onClick={() => handleAddWord(word, idx)}
-              className="rounded-xl sm:rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-1.5 sm:px-4 sm:py-2.5 text-sm sm:text-lg font-black text-slate-800 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2"
+              className="rounded-xl sm:rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-1.5 sm:px-4 sm:py-2.5 text-sm sm:text-lg font-black text-slate-800 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50/40 active:translate-y-0.5 active:border-b-2 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-sky-500/60 dark:hover:bg-zinc-700"
             >
               {word}
             </button>
           ))}
           {availableWords.length === 0 && (
             <div className="flex items-center gap-3 py-1">
-              <span className="text-xs sm:text-sm font-bold text-slate-400">
+              <span className="text-xs sm:text-sm font-bold text-slate-400 dark:text-zinc-500">
                 All words placed!
               </span>
               {localStatus === "incorrect" && (
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex items-center gap-1 rounded-xl border-b-2 border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-600 hover:bg-rose-100"
+                  className="inline-flex items-center gap-1 rounded-xl border-b-2 border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-600 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
                 >
                   <RotateCcw size={13} />
                   <span>Reset Order</span>
@@ -686,13 +672,12 @@ export function QuizStep({
 
   return (
     <div className="flex h-full flex-col justify-between overflow-y-auto p-4 sm:p-8 md:p-10 animate-in fade-in duration-500">
-      {/* 1. Header & Segmented Progress */}
-      <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:gap-4 border-b border-slate-100 pb-3.5 sm:pb-5 sm:flex-row sm:items-center sm:justify-between shrink-0">
+      <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:gap-4 border-b border-slate-100 pb-3.5 sm:pb-5 sm:flex-row sm:items-center sm:justify-between shrink-0 dark:border-zinc-800">
         <div>
-          <span className="text-[10px] sm:text-[11px] font-black tracking-wider text-blue-600 uppercase">
+          <span className="text-[10px] sm:text-[11px] font-black tracking-wider text-blue-600 uppercase dark:text-rose-400">
             Question {currentIndex + 1} of {totalQuestions}
           </span>
-          <h2 className="mt-0.5 text-xl sm:text-3xl font-black tracking-tight text-slate-900">
+          <h2 className="mt-0.5 text-xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-zinc-100">
             Knowledge Check
           </h2>
         </div>
@@ -703,17 +688,16 @@ export function QuizStep({
               key={idx}
               className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 ${
                 idx === currentIndex
-                  ? "w-8 sm:w-9 bg-gradient-to-r from-sky-400 to-blue-600"
+                  ? "w-8 sm:w-9 bg-gradient-to-r from-sky-400 to-blue-600 dark:from-rose-500 dark:to-amber-500"
                   : idx < currentIndex
                     ? "w-4 sm:w-5 bg-emerald-500"
-                    : "w-4 sm:w-5 bg-slate-200"
+                    : "w-4 sm:w-5 bg-slate-200 dark:bg-zinc-800"
               }`}
             />
           ))}
         </div>
       </div>
 
-      {/* 2. Dynamic Question Stage */}
       <div className="mx-auto my-auto flex w-full max-w-3xl flex-1 flex-col justify-center">
         {currentItem.type === "verbal_cloze" && (
           <VerbalClozeQuestion
@@ -740,15 +724,14 @@ export function QuizStep({
         )}
       </div>
 
-      {/* 3. Zero-Shift Footer */}
-      <div className="mt-4 sm:mt-6 flex min-h-[72px] sm:min-h-[80px] shrink-0 flex-col items-center justify-between gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl bg-slate-50 p-3.5 sm:flex-row sm:px-6 ring-1 ring-slate-200/80">
+      <div className="mt-4 sm:mt-6 flex min-h-[72px] sm:min-h-[80px] shrink-0 flex-col items-center justify-between gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl bg-slate-50 p-3.5 sm:flex-row sm:px-6 ring-1 ring-slate-200/80 dark:bg-zinc-950/80 dark:ring-zinc-800">
         <div className="flex items-center gap-2.5 text-center sm:text-left">
           {status === "correct" ? (
             <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs">
               <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           ) : status === "incorrect" ? (
-            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
               <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           ) : null}
@@ -756,10 +739,10 @@ export function QuizStep({
           <p
             className={`text-xs sm:text-base font-extrabold ${
               status === "correct"
-                ? "text-emerald-800"
+                ? "text-emerald-800 dark:text-emerald-300"
                 : status === "incorrect"
-                  ? "text-rose-700"
-                  : "text-slate-400"
+                  ? "text-rose-700 dark:text-rose-300"
+                  : "text-slate-400 dark:text-zinc-500"
             }`}
           >
             {feedback || "Complete the challenge above to unlock the next step."}
@@ -773,7 +756,7 @@ export function QuizStep({
           className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-2xl px-6 py-3.5 sm:px-8 sm:py-4 text-sm sm:text-base font-black transition-all ${
             status === "correct"
               ? "border-b-4 border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-lg shadow-emerald-500/25 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-              : "cursor-not-allowed bg-slate-200/80 text-slate-400"
+              : "cursor-not-allowed bg-slate-200/80 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500"
           }`}
         >
           {status !== "correct" && <Lock size={15} />}

@@ -205,24 +205,19 @@ export function OutroStep({
   return (
     <>
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-4 py-3 sm:px-8 sm:py-6 animate-in fade-in duration-500">
-        {/* TOP CONTENT GROUP */}
         <div className="space-y-4 sm:space-y-5">
-          {/* 1. Compact Header */}
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-emerald-600 uppercase">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-emerald-600 uppercase dark:text-emerald-400">
               <Sparkles className="h-3 w-3" />
               Mission Debrief with {spriteName}
             </span>
-            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
               Mission Accomplished!
             </h1>
           </div>
 
-          {/* 2. UNBOXED SPRITE HEADER + SPEECH BUBBLE (No double-card nesting!) */}
           <div className="relative">
-            {/* Top Row: Avatar on Left + Side-by-Side Audio Controls on Right */}
             <div className="flex items-center gap-3.5">
-              {/* Compact 3D Sprite Avatar */}
               <div className="relative shrink-0">
                 {isSpeaking && (
                   <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-sky-500 opacity-35 blur-sm" />
@@ -239,7 +234,7 @@ export function OutroStep({
                     duration: 1.4,
                     ease: "easeInOut",
                   }}
-                  className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-emerald-200 bg-gradient-to-b from-emerald-100/90 to-white shadow-md sm:h-20 sm:w-20"
+                  className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-emerald-200 bg-gradient-to-b from-emerald-100/90 to-white shadow-md sm:h-20 sm:w-20 dark:border-emerald-500/40 dark:from-zinc-800 dark:to-zinc-900"
                 >
                   <img
                     src={spriteSrc}
@@ -248,7 +243,7 @@ export function OutroStep({
                   />
                 </motion.div>
 
-                <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border-b-2 border-slate-950 bg-slate-900 px-2 py-0.5 text-[9px] font-black tracking-wider text-white uppercase shadow">
+                <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border-b-2 border-slate-950 bg-slate-900 px-2 py-0.5 text-[9px] font-black tracking-wider text-white uppercase shadow dark:border-black dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-700">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       isSpeaking ? "animate-ping bg-emerald-400" : "bg-teal-400"
@@ -258,13 +253,11 @@ export function OutroStep({
                 </div>
               </div>
 
-              {/* Right: 2-Column Audio Switcher */}
               <div className="flex-1">
-                <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
+                <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
                   Listen to {spriteName}&apos;s Debrief
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  {/* Native Play Button */}
                   <button
                     type="button"
                     disabled={isLoading || !nativeUrl}
@@ -274,7 +267,7 @@ export function OutroStep({
                         ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                         : displayedTranscript === "native"
                           ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-sm"
-                          : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                     }`}
                   >
                     <span className="text-sm leading-none">
@@ -295,7 +288,6 @@ export function OutroStep({
                     )}
                   </button>
 
-                  {/* Target Play Button */}
                   <button
                     type="button"
                     disabled={isLoading || !targetUrl}
@@ -305,7 +297,7 @@ export function OutroStep({
                         ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                         : displayedTranscript === "target"
                           ? "border-teal-800 bg-gradient-to-b from-teal-500 to-emerald-600 text-white shadow-sm"
-                          : "border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100"
+                          : "border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25"
                     }`}
                   >
                     <span className="text-sm leading-none">
@@ -320,7 +312,7 @@ export function OutroStep({
                       </>
                     ) : (
                       <>
-                        <Play className="h-3 w-3 shrink-0 fill-current" />
+                        <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
                         <span className="truncate">In Target</span>
                       </>
                     )}
@@ -329,24 +321,22 @@ export function OutroStep({
               </div>
             </div>
 
-            {/* Speech Bubble Tail + Transcript Box */}
             <div
               className={`relative mt-3.5 rounded-2xl border-2 px-4 py-3.5 transition-all duration-300 sm:p-5 ${
                 activeAudio === "native"
-                  ? "border-emerald-400 bg-emerald-50/40 shadow-sm"
+                  ? "border-emerald-400 bg-emerald-50/40 shadow-sm dark:border-emerald-500 dark:bg-emerald-950/40"
                   : activeAudio === "target"
-                    ? "border-teal-400 bg-teal-50/40 shadow-sm"
-                    : "border-slate-200/90 bg-slate-50/70"
+                    ? "border-teal-400 bg-teal-50/40 shadow-sm dark:border-teal-500 dark:bg-teal-950/40"
+                    : "border-slate-200/90 bg-slate-50/70 dark:border-zinc-800 dark:bg-zinc-950/70"
               }`}
             >
-              {/* Speech pointer triangle pointing up to Vox/Vivi */}
               <div
                 className={`absolute -top-2 left-6 h-3.5 w-3.5 rotate-45 border-t-2 border-l-2 transition-colors duration-300 sm:left-8 ${
                   activeAudio === "native"
-                    ? "border-emerald-400 bg-emerald-50"
+                    ? "border-emerald-400 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950"
                     : activeAudio === "target"
-                      ? "border-teal-400 bg-teal-50"
-                      : "border-slate-200/90 bg-slate-50"
+                      ? "border-teal-400 bg-teal-50 dark:border-teal-500 dark:bg-teal-950"
+                      : "border-slate-200/90 bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950"
                 }`}
               />
 
@@ -358,7 +348,7 @@ export function OutroStep({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -3 }}
                     transition={{ duration: 0.15 }}
-                    className="text-sm leading-relaxed font-bold text-teal-950 sm:text-base"
+                    className="text-sm leading-relaxed font-bold text-teal-950 sm:text-base dark:text-teal-200"
                   >
                     {handoff.outroTarget}
                   </motion.p>
@@ -369,7 +359,7 @@ export function OutroStep({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -3 }}
                     transition={{ duration: 0.15 }}
-                    className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base"
+                    className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base dark:text-zinc-200"
                   >
                     {handoff.outroNative ||
                       `Tap a button above to hear ${spriteName}'s mission debrief.`}
@@ -379,7 +369,6 @@ export function OutroStep({
             </div>
           </div>
 
-          {/* 3. 🧠 COMPACT MINI MATRIX BANNER */}
           <div
             onClick={() => {
               if (!isMatrixLoading) {
@@ -398,7 +387,7 @@ export function OutroStep({
                 }
               }
             }}
-            className="group relative cursor-pointer overflow-hidden rounded-2xl bg-slate-900 p-4 shadow-md transition-all hover:brightness-105 active:scale-[0.99] sm:p-5"
+            className="group relative cursor-pointer overflow-hidden rounded-2xl bg-slate-900 p-4 shadow-md transition-all hover:brightness-105 active:scale-[0.99] sm:p-5 dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-800"
           >
             <div className="relative z-10 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -425,19 +414,18 @@ export function OutroStep({
               </span>
             </div>
 
-            {/* Word Chips Row */}
             {!isMatrixLoading && matrixStats.topWords.length > 0 && (
               <div className="relative z-10 mt-3 flex flex-wrap gap-1.5">
                 {matrixStats.topWords.map((w, idx) => (
                   <span
                     key={idx}
-                    className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200"
+                    className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200 dark:border-zinc-700 dark:bg-zinc-900"
                   >
                     {w.word}
                   </span>
                 ))}
                 {matrixStats.totalWords > 5 && (
-                  <span className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400">
+                  <span className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 dark:border-zinc-700 dark:bg-zinc-900">
                     +{matrixStats.totalWords - 5} more
                   </span>
                 )}
@@ -448,20 +436,18 @@ export function OutroStep({
           </div>
         </div>
 
-        {/* 4. COMPACT FEEDBACK FOOTER & 3D COMPLETE BUTTON */}
-        <div className="mt-4 border-t border-slate-100 pt-3.5 sm:mt-6 sm:pt-5">
+        <div className="mt-4 border-t border-slate-100 pt-3.5 sm:mt-6 sm:pt-5 dark:border-zinc-800">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-black tracking-wider text-slate-700 uppercase">
+            <h3 className="text-xs font-black tracking-wider text-slate-700 uppercase dark:text-zinc-300">
               How was today&apos;s Spoon?
             </h3>
             {!feedback && (
-              <span className="text-[11px] font-bold text-slate-400">
+              <span className="text-[11px] font-bold text-slate-400 dark:text-zinc-500">
                 Select one to finish
               </span>
             )}
           </div>
 
-          {/* 3-Column Horizontal Rating Pills (Saves ~70px vertical height) */}
           <div className="mb-3.5 grid grid-cols-3 gap-2 sm:gap-3">
             <button
               type="button"
@@ -469,8 +455,8 @@ export function OutroStep({
               disabled={isFinishing}
               className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
                 feedback === "hard"
-                  ? "border-rose-600 bg-rose-50 text-rose-700 shadow-xs"
-                  : "border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/40 hover:text-rose-600"
+                  ? "border-rose-600 bg-rose-50 text-rose-700 shadow-xs dark:border-rose-500 dark:bg-rose-500/20 dark:text-rose-300"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/40 hover:text-rose-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-rose-500/50 dark:hover:bg-rose-950/30 dark:hover:text-rose-300"
               }`}
             >
               <Frown size={20} className="shrink-0" />
@@ -485,8 +471,8 @@ export function OutroStep({
               disabled={isFinishing}
               className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
                 feedback === "ok"
-                  ? "border-blue-600 bg-blue-50 text-blue-700 shadow-xs"
-                  : "border-slate-200 bg-white text-slate-500 hover:border-blue-200 hover:bg-blue-50/40 hover:text-blue-600"
+                  ? "border-blue-600 bg-blue-50 text-blue-700 shadow-xs dark:border-sky-500 dark:bg-sky-500/20 dark:text-sky-300"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-blue-200 hover:bg-blue-50/40 hover:text-blue-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-sky-500/50 dark:hover:bg-sky-950/30 dark:hover:text-sky-300"
               }`}
             >
               <Meh size={20} className="shrink-0" />
@@ -501,8 +487,8 @@ export function OutroStep({
               disabled={isFinishing}
               className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
                 feedback === "easy"
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-700 shadow-xs"
-                  : "border-slate-200 bg-white text-slate-500 hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-600"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-700 shadow-xs dark:border-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-300"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-emerald-500/50 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-300"
               }`}
             >
               <Smile size={20} className="shrink-0" />
@@ -518,8 +504,8 @@ export function OutroStep({
             disabled={!feedback || isFinishing}
             className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black transition-all sm:py-4 sm:text-base ${
               feedback && !isFinishing
-                ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md shadow-blue-500/20 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
-                : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md shadow-blue-500/20 hover:brightness-105 active:translate-y-0.5 active:border-b-0 dark:border-rose-950 dark:from-rose-500 dark:to-red-700"
+                : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-500"
             }`}
           >
             {isFinishing ? (
@@ -536,14 +522,13 @@ export function OutroStep({
           </button>
 
           {finishError && (
-            <p className="mt-2 text-center text-xs font-semibold text-rose-600 sm:text-sm">
+            <p className="mt-2 text-center text-xs font-semibold text-rose-600 sm:text-sm dark:text-rose-400">
               {finishError}
             </p>
           )}
         </div>
       </div>
 
-      {/* 🚀 FULL MATRIX SLIDE-OVER DRAWER */}
       <AnimatePresence>
         {isDrawerOpen && (
           <div className="fixed inset-0 z-50 flex justify-end">
@@ -552,7 +537,7 @@ export function OutroStep({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm dark:bg-black/70"
               onClick={() => {
                 playSfx("tap");
                 setIsDrawerOpen(false);
@@ -564,11 +549,11 @@ export function OutroStep({
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "spring", damping: 26, stiffness: 260 }}
-              className="relative flex h-full w-full max-w-3xl flex-col bg-slate-50 shadow-2xl"
+              className="relative flex h-full w-full max-w-3xl flex-col bg-slate-50 shadow-2xl dark:bg-zinc-950"
             >
-              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md sm:px-6 sm:py-4">
-                <div className="flex items-center gap-2 font-black text-slate-900">
-                  <BrainCircuit className="text-sky-500" />
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md sm:px-6 sm:py-4 dark:border-zinc-800 dark:bg-zinc-900/90">
+                <div className="flex items-center gap-2 font-black text-slate-900 dark:text-zinc-100">
+                  <BrainCircuit className="text-sky-500 dark:text-sky-400" />
                   <h2>Detailed Neural Matrix</h2>
                 </div>
                 <button
@@ -577,7 +562,7 @@ export function OutroStep({
                     playSfx("tap");
                     setIsDrawerOpen(false);
                   }}
-                  className="rounded-full bg-slate-100 p-2 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-800"
+                  className="rounded-full bg-slate-100 p-2 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-800 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                 >
                   <X size={20} />
                 </button>

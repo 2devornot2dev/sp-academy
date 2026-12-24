@@ -78,10 +78,6 @@ function doesSpeechMatchChunk(spoken: string, targetChunk: string): boolean {
   return hits / targetWords.length >= 0.75;
 }
 
-/**
- * Zero-cost Web Audio warm ambient room-tone pad (soft lounge/lobby atmosphere)
- * that automatically ducks when voice or mic is active.
- */
 function useSceneAmbience(enabled: boolean, isDucked: boolean) {
   const ctxRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -114,7 +110,6 @@ function useSceneAmbience(enabled: boolean, isDucked: boolean) {
       filter.frequency.value = 320;
       filter.connect(master);
 
-      // Warm major-9th lounge chord pad
       const freqs = [130.81, 164.81, 196.0, 246.94];
       const oscs = freqs.map((f) => {
         const osc = ctx.createOscillator();
@@ -191,7 +186,6 @@ function LiveKitChatInner({
     [freestyleData?.requiredChunks, freestyleData?.targetPhrases],
   );
 
-  // Milestone Partner (Center Stage) vs. Sprite Coach (Bottom Hint Bar)
   const partnerName = session?.partnerName || spriteName || "Partner";
   const partnerAvatars = session?.partnerAvatars || {
     default: session?.aiAvatarUrl || spriteAvatarSrc || "/sprite-m.png",
@@ -279,12 +273,7 @@ function LiveKitChatInner({
 
   const handlePlayPhraseAudio = (text?: string) => {
     if (!text || isTtsPlaying) return;
-    void speak(
-      text,
-      session?.targetLanguage || "fr-FR",
-      0.95,
-      partnerGender,
-    );
+    void speak(text, session?.targetLanguage || "fr-FR", 0.95, partnerGender);
   };
 
   const refreshReplyLifeline = useCallback(
@@ -483,8 +472,6 @@ function LiveKitChatInner({
         setStreamingUserTurn(null);
         checkAndMarkChunks(spokenText);
 
-        // ONLY track pronunciation stats for the lesson's presented requiredChunks
-        // (Never pollute the Word Matrix with random ad-libbed chat words like "zéro, trois")
         const overallScore = pron?.pronScore ?? pron?.accuracyScore ?? 85;
         requiredChunks.forEach((chunk) => {
           if (doesSpeechMatchChunk(spokenText, chunk)) {
@@ -526,7 +513,6 @@ function LiveKitChatInner({
     }
   }, [messages, streamingUserTurn, showFullHistory]);
 
-  // Latest AI message & latest user message for the 1-on-1 stage view
   const latestAiMsg = useMemo(
     () => [...messages].reverse().find((m) => m.role === "assistant") || null,
     [messages],
@@ -566,7 +552,7 @@ function LiveKitChatInner({
       <RoomAudioRenderer />
 
       {/* 1. COMPACT SINGLE-LINE GOAL + CONTROLS STRIP */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-slate-50 px-2.5 py-1.5 sm:px-4 sm:py-2 ring-1 ring-slate-200/80">
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-slate-50 px-2.5 py-1.5 sm:px-4 sm:py-2 ring-1 ring-slate-200/80 dark:bg-zinc-950/80 dark:ring-zinc-800">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:flex-wrap [&::-webkit-scrollbar]:hidden">
           {requiredChunks.map((chunk, idx) => {
             const hit = completedChunks.has(chunk);
@@ -579,20 +565,20 @@ function LiveKitChatInner({
                 className={`inline-flex shrink-0 items-center gap-1 rounded-lg border-b-2 px-2.5 py-1 text-[11px] font-black whitespace-nowrap transition-all active:translate-y-0.5 ${
                   hit
                     ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-xs"
-                    : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100/70"
+                    : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100/70 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
                 }`}
               >
                 {hit ? (
                   <Check size={11} strokeWidth={3.5} />
                 ) : (
-                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-200/90 text-[9px] font-black text-amber-950">
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-200/90 text-[9px] font-black text-amber-950 dark:bg-amber-500/30 dark:text-amber-200">
                     {idx + 1}
                   </span>
                 )}
                 <span>{chunk}</span>
                 <Volume2
                   size={10}
-                  className={hit ? "text-emerald-100" : "text-amber-600"}
+                  className={hit ? "text-emerald-100" : "text-amber-600 dark:text-amber-400"}
                 />
               </button>
             );
@@ -600,30 +586,28 @@ function LiveKitChatInner({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Ambience Audio Toggle */}
           <button
             type="button"
             onClick={() => setAmbienceOn((prev) => !prev)}
             title={ambienceOn ? "Mute scene ambience" : "Enable scene ambience"}
             className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[10px] font-black transition ${
               ambienceOn
-                ? "border-sky-200 bg-sky-50 text-blue-700"
-                : "border-slate-200 bg-white text-slate-400"
+                ? "border-sky-200 bg-sky-50 text-blue-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300"
+                : "border-slate-200 bg-white text-slate-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-500"
             }`}
           >
             {ambienceOn ? <Volume2 size={11} /> : <VolumeX size={11} />}
             <span className="hidden sm:inline">Vibe</span>
           </button>
 
-          {/* Toggle Full Transcript vs. 1-on-1 Stage */}
           {messages.length > 1 && (
             <button
               type="button"
               onClick={() => setShowFullHistory((prev) => !prev)}
               className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[10px] font-black transition ${
                 showFullHistory
-                  ? "border-indigo-300 bg-indigo-100 text-indigo-800"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  ? "border-indigo-300 bg-indigo-100 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
               }`}
             >
               <MessageSquare size={11} />
@@ -633,13 +617,13 @@ function LiveKitChatInner({
             </button>
           )}
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-black text-indigo-700">
-            <Sparkles size={11} className="text-indigo-500" />
+          <div className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-black text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
+            <Sparkles size={11} className="text-indigo-500 dark:text-indigo-400" />
             <span>{Math.min(userTurnCount, 3)}/3</span>
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1 text-[11px] font-black text-slate-800 shadow-2xs">
-            <Timer size={12} className="text-blue-600" />
+          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1 text-[11px] font-black text-slate-800 shadow-2xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100">
+            <Timer size={12} className="text-blue-600 dark:text-rose-400" />
             <span>
               {mins}:{secs}
             </span>
@@ -647,8 +631,8 @@ function LiveKitChatInner({
         </div>
       </div>
 
-      {/* 2. 1-ON-1 MILESTONE CHARACTER STAGE + DOCKED SPRITE COACH SUGGESTION */}
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-slate-200/80 bg-slate-50/70 shadow-inner">
+      {/* 2. 1-ON-1 MILESTONE CHARACTER STAGE */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-slate-200/80 bg-slate-50/70 shadow-inner dark:border-zinc-800 dark:bg-zinc-950/80">
         {session?.sceneBackdropUrl && !showFullHistory && (
           <div className="pointer-events-none absolute inset-x-0 top-0 h-28 overflow-hidden opacity-20">
             <img
@@ -656,28 +640,26 @@ function LiveKitChatInner({
               alt=""
               className="h-full w-full object-cover blur-xs"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-50" />
+            <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-50 dark:to-zinc-950" />
           </div>
         )}
 
         {activeReaction && (
           <div
             key={activeReaction.id}
-            className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-b-4 border-emerald-400 bg-white px-4 py-1 shadow-xl animate-in zoom-in-75 fade-in duration-200"
+            className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-b-4 border-emerald-400 bg-white px-4 py-1 shadow-xl animate-in zoom-in-75 fade-in duration-200 dark:border-emerald-500/70 dark:bg-zinc-900"
           >
             <span className="animate-bounce text-lg">
               {activeReaction.emoji}
             </span>
-            <span className="text-[11px] font-black tracking-wider text-emerald-700 uppercase">
+            <span className="text-[11px] font-black tracking-wider text-emerald-700 uppercase dark:text-emerald-300">
               {activeReaction.label || activeReaction.mood}
             </span>
           </div>
         )}
 
         {!showFullHistory ? (
-          /* 1-ON-1 REACTIVE STAGE VIEW */
           <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-3 py-3 sm:px-6 sm:py-4">
-            {/* Center-Stage Milestone Portrait with Mood Ring */}
             <div className="relative flex flex-col items-center">
               <div
                 className={`pointer-events-none absolute -inset-2.5 rounded-[2rem] blur-lg transition-all duration-500 ${
@@ -685,7 +667,7 @@ function LiveKitChatInner({
                     ? "bg-emerald-400/50"
                     : effectiveMood === "thinking"
                       ? "bg-indigo-400/40"
-                      : "bg-sky-400/30"
+                      : "bg-sky-400/30 dark:bg-rose-500/35"
                 }`}
               />
 
@@ -701,7 +683,7 @@ function LiveKitChatInner({
                       ? "border-emerald-400"
                       : effectiveMood === "thinking"
                         ? "border-indigo-400"
-                        : "border-sky-400"
+                        : "border-sky-400 dark:border-rose-500"
                   }`}
                 />
               </AnimatePresence>
@@ -719,7 +701,7 @@ function LiveKitChatInner({
                     ? "border-emerald-400 border-b-emerald-700"
                     : effectiveMood === "thinking"
                       ? "border-indigo-400 border-b-indigo-800"
-                      : "border-sky-400 border-b-blue-800"
+                      : "border-sky-400 border-b-blue-800 dark:border-rose-500 dark:border-b-rose-900"
                 }`}
               >
                 <img
@@ -738,7 +720,7 @@ function LiveKitChatInner({
                     ? "border-emerald-800 bg-emerald-400 text-slate-950"
                     : effectiveMood === "thinking"
                       ? "border-indigo-900 bg-indigo-500 text-white"
-                      : "border-blue-900 bg-sky-400 text-slate-950"
+                      : "border-blue-900 bg-sky-400 text-slate-950 dark:border-rose-950 dark:bg-rose-500 dark:text-white"
                 }`}
               >
                 {effectiveMood === "happy"
@@ -749,31 +731,30 @@ function LiveKitChatInner({
               </span>
             </div>
 
-            {/* Partner's Active Spoken Line Card */}
-            <div className="w-full max-w-2xl rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200 border-b-slate-300 bg-white px-4 py-3 sm:px-5 sm:py-3.5 text-center shadow-xs">
+            <div className="w-full max-w-2xl rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200 border-b-slate-300 bg-white px-4 py-3 sm:px-5 sm:py-3.5 text-center shadow-xs dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
               {latestAiMsg ? (
                 <>
                   <div className="flex items-center justify-center gap-2">
-                    <p className="text-sm font-black leading-snug text-slate-900 sm:text-lg">
+                    <p className="text-sm font-black leading-snug text-slate-900 sm:text-lg dark:text-zinc-100">
                       &ldquo;{latestAiMsg.text}&rdquo;
                     </p>
                     <button
                       type="button"
                       onClick={() => handlePlayPhraseAudio(latestAiMsg.text)}
                       title="Replay line"
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-blue-600 hover:bg-sky-100"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-blue-600 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
                     >
                       <Volume2 size={14} />
                     </button>
                   </div>
                   {latestAiMsg.translation && (
-                    <p className="mt-1 text-xs font-semibold text-slate-500">
+                    <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-zinc-400">
                       {latestAiMsg.translation}
                     </p>
                   )}
                 </>
               ) : (
-                <p className="text-xs sm:text-sm font-bold text-slate-400">
+                <p className="text-xs sm:text-sm font-bold text-slate-400 dark:text-zinc-500">
                   {agentState === "connecting"
                     ? `Connecting voice roleplay with ${partnerName}...`
                     : `${partnerName} is ready — say your opening phrase!`}
@@ -781,7 +762,6 @@ function LiveKitChatInner({
               )}
             </div>
 
-            {/* Learner's Active / Latest Spoken Turn */}
             {(streamingUserTurn || latestUserMsg) && (
               <div className="flex w-full max-w-2xl flex-col items-end">
                 <div className="rounded-2xl rounded-br-xs border-b-4 border-indigo-800 bg-gradient-to-b from-indigo-500 to-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm">
@@ -791,13 +771,13 @@ function LiveKitChatInner({
                 </div>
 
                 {!streamingUserTurn && latestUserMsg?.pronunciationScore && (
-                  <div className="mt-1.5 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[10px] font-black text-emerald-800">
-                    <Flame size={11} className="text-emerald-600" />
+                  <div className="mt-1.5 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[10px] font-black text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    <Flame size={11} className="text-emerald-600 dark:text-emerald-400" />
                     <span>
                       {Math.round(latestUserMsg.pronunciationScore.score)}%
                       NATIVE FLOW
                     </span>
-                    <span className="text-emerald-600/80">•</span>
+                    <span className="text-emerald-600/80 dark:text-emerald-400/70">•</span>
                     <span>
                       ACC{" "}
                       {Math.round(
@@ -811,7 +791,6 @@ function LiveKitChatInner({
             )}
           </div>
         ) : (
-          /* FULL SCROLLABLE CHAT TRANSCRIPT VIEW (when toggled) */
           <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
             <div className="space-y-3 sm:space-y-4">
               {messages.map((message) => (
@@ -841,12 +820,10 @@ function LiveKitChatInner({
           </div>
         )}
 
-        {/* Docked Bottom Suggestion Strip with Mini 24x24 Sprite Coach Avatar! */}
         {displaySuggestion && !streamingUserTurn && (
-          <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 border-t border-sky-200/80 bg-white/95 px-3 py-2 sm:px-4 sm:py-2.5">
+          <div className="relative z-10 flex shrink-0 items-center justify-between gap-2.5 border-t border-sky-200/80 bg-white/95 px-3 py-2 sm:px-4 sm:py-2.5 dark:border-zinc-800 dark:bg-zinc-900/95">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              {/* Lil Sprite Coach Avatar (replaces lightbulb cleanly with zero extra height) */}
-              <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-lg border border-b-2 border-sky-400 bg-slate-900 shadow-2xs">
+              <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-lg border border-b-2 border-sky-400 bg-slate-900 shadow-2xs dark:border-rose-500">
                 <img
                   src={coachAvatarUrl}
                   alt={coachName}
@@ -856,19 +833,19 @@ function LiveKitChatInner({
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="truncate text-[10px] font-black tracking-wider text-blue-600 uppercase">
+                  <span className="truncate text-[10px] font-black tracking-wider text-blue-600 uppercase dark:text-rose-400">
                     {liveHint.coachingTip || `${coachName}'s Tip`}
                   </span>
                   {isHintLoading && (
-                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-blue-500" />
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-blue-500 dark:text-rose-400" />
                   )}
                 </div>
                 <div className="flex flex-wrap items-baseline gap-1.5">
-                  <p className="text-xs sm:text-sm font-black text-slate-900">
+                  <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-zinc-100">
                     &ldquo;{displaySuggestion}&rdquo;
                   </p>
                   {liveHint.translation && (
-                    <span className="truncate text-[11px] font-semibold text-slate-400">
+                    <span className="truncate text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
                       ({liveHint.translation})
                     </span>
                   )}
@@ -878,7 +855,7 @@ function LiveKitChatInner({
             <button
               type="button"
               onClick={() => handlePlayPhraseAudio(displaySuggestion)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-black text-blue-600 hover:bg-sky-100"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-black text-blue-600 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
             >
               <Volume2 size={12} />
               <span>Hear</span>
@@ -888,18 +865,18 @@ function LiveKitChatInner({
       </div>
 
       {/* 3. SINGLE-ROW BOTTOM LIVE STATUS & 3D ACTION BAR */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 sm:px-4 sm:py-2.5 ring-1 ring-slate-200/80">
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 sm:px-4 sm:py-2.5 ring-1 ring-slate-200/80 dark:bg-zinc-950/80 dark:ring-zinc-800">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
             className={`h-2.5 w-2.5 shrink-0 rounded-full ${
               agentState === "listening"
                 ? "animate-ping bg-emerald-500"
                 : agentState === "speaking"
-                  ? "animate-pulse bg-blue-500"
+                  ? "animate-pulse bg-blue-500 dark:bg-rose-500"
                   : "bg-amber-400"
             }`}
           />
-          <span className="truncate text-xs font-black text-slate-800 sm:text-sm">
+          <span className="truncate text-xs font-black text-slate-800 sm:text-sm dark:text-zinc-100">
             {streamingUserTurn && !streamingUserTurn.isFinal
               ? `Hearing: "${streamingUserTurn.text}"`
               : agentState === "listening"
@@ -913,7 +890,7 @@ function LiveKitChatInner({
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <TrackToggle
             source={Track.Source.Microphone}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-b-[3px] border-slate-200 bg-white px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-black text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
           >
             <span>Mic</span>
           </TrackToggle>
@@ -925,7 +902,7 @@ function LiveKitChatInner({
             className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-b-4 px-3.5 py-2 sm:px-6 sm:py-2.5 text-xs sm:text-sm font-black text-white shadow-md transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 disabled:opacity-50 ${
               allChunksCompleted
                 ? "border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 shadow-emerald-500/25"
-                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 shadow-blue-500/25"
+                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 shadow-blue-500/25 dark:border-rose-950 dark:from-rose-500 dark:to-red-700 dark:shadow-rose-900/40"
             }`}
           >
             <span>

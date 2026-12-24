@@ -141,23 +141,22 @@ export function IntroStep({
       <div className="space-y-4 sm:space-y-5">
         {/* 1. Compact Header */}
         <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-blue-600 uppercase">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-blue-600 uppercase dark:text-rose-400">
             <Sparkles className="h-3 w-3" />
             Mission Briefing with {spriteName}
           </span>
-          <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
             Lesson Overview
           </h1>
         </div>
 
-        {/* 2. UNBOXED SPRITE HEADER + SPEECH BUBBLE (No double-card nesting!) */}
+        {/* 2. UNBOXED SPRITE HEADER + SPEECH BUBBLE */}
         <div className="relative">
-          {/* Top Row: Avatar on Left + Side-by-Side Audio Controls on Right */}
           <div className="flex items-center gap-3.5">
             {/* Compact 3D Sprite Avatar */}
             <div className="relative shrink-0">
               {isSpeaking && (
-                <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-sky-400 via-blue-500 to-indigo-500 opacity-35 blur-sm" />
+                <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-sky-400 via-blue-500 to-indigo-500 opacity-35 blur-sm dark:from-rose-500 dark:via-red-500 dark:to-amber-500" />
               )}
 
               <motion.div
@@ -171,7 +170,7 @@ export function IntroStep({
                   duration: 1.4,
                   ease: "easeInOut",
                 }}
-                className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-blue-200 bg-gradient-to-b from-sky-100/90 to-white shadow-md sm:h-20 sm:w-20"
+                className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-blue-200 bg-gradient-to-b from-sky-100/90 to-white shadow-md sm:h-20 sm:w-20 dark:border-rose-500/40 dark:from-zinc-800 dark:to-zinc-900"
               >
                 <img
                   src={spriteSrc}
@@ -180,7 +179,7 @@ export function IntroStep({
                 />
               </motion.div>
 
-              <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border-b-2 border-slate-950 bg-slate-900 px-2 py-0.5 text-[9px] font-black tracking-wider text-white uppercase shadow">
+              <div className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border-b-2 border-slate-950 bg-slate-900 px-2 py-0.5 text-[9px] font-black tracking-wider text-white uppercase shadow dark:border-black dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-700">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     isSpeaking ? "animate-ping bg-emerald-400" : "bg-sky-400"
@@ -190,13 +189,12 @@ export function IntroStep({
               </div>
             </div>
 
-            {/* Right: 2-Column Audio Switcher (Never wraps awkwardly on mobile) */}
+            {/* Right: 2-Column Audio Switcher */}
             <div className="flex-1">
-              <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
+              <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
                 Listen to {spriteName}
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {/* Native Briefing 3D Button */}
                 <button
                   type="button"
                   disabled={isLoading || !nativeUrl}
@@ -206,7 +204,7 @@ export function IntroStep({
                       ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                       : displayedTranscript === "native"
                         ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-sm"
-                        : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   }`}
                 >
                   <span className="text-sm leading-none">{nativeMeta.flag}</span>
@@ -225,7 +223,6 @@ export function IntroStep({
                   )}
                 </button>
 
-                {/* Target Intro 3D Button */}
                 <button
                   type="button"
                   disabled={isLoading || !targetUrl}
@@ -235,7 +232,7 @@ export function IntroStep({
                       ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                       : displayedTranscript === "target"
                         ? "border-indigo-800 bg-gradient-to-b from-indigo-500 to-violet-600 text-white shadow-sm"
-                        : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                        : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
                   }`}
                 >
                   <span className="text-sm leading-none">{targetMeta.flag}</span>
@@ -248,7 +245,7 @@ export function IntroStep({
                     </>
                   ) : (
                     <>
-                      <Play className="h-3 w-3 shrink-0 fill-current" />
+                      <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
                       <span className="truncate">In Target</span>
                     </>
                   )}
@@ -261,20 +258,19 @@ export function IntroStep({
           <div
             className={`relative mt-3.5 rounded-2xl border-2 px-4 py-3.5 transition-all duration-300 sm:p-5 ${
               activeAudio === "native"
-                ? "border-sky-400 bg-sky-50/30 shadow-sm"
+                ? "border-sky-400 bg-sky-50/30 shadow-sm dark:border-sky-500 dark:bg-sky-950/40"
                 : activeAudio === "target"
-                  ? "border-indigo-400 bg-indigo-50/40 shadow-sm"
-                  : "border-slate-200/90 bg-slate-50/70"
+                  ? "border-indigo-400 bg-indigo-50/40 shadow-sm dark:border-indigo-500 dark:bg-indigo-950/40"
+                  : "border-slate-200/90 bg-slate-50/70 dark:border-zinc-800 dark:bg-zinc-950/70"
             }`}
           >
-            {/* Little speech triangle pointing up to the avatar */}
             <div
               className={`absolute -top-2 left-6 h-3.5 w-3.5 rotate-45 border-t-2 border-l-2 transition-colors duration-300 sm:left-8 ${
                 activeAudio === "native"
-                  ? "border-sky-400 bg-sky-50"
+                  ? "border-sky-400 bg-sky-50 dark:border-sky-500 dark:bg-sky-950"
                   : activeAudio === "target"
-                    ? "border-indigo-400 bg-indigo-50"
-                    : "border-slate-200/90 bg-slate-50"
+                    ? "border-indigo-400 bg-indigo-50 dark:border-indigo-500 dark:bg-indigo-950"
+                    : "border-slate-200/90 bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950"
               }`}
             />
 
@@ -286,7 +282,7 @@ export function IntroStep({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -3 }}
                   transition={{ duration: 0.15 }}
-                  className="text-sm leading-relaxed font-bold text-indigo-950 sm:text-base"
+                  className="text-sm leading-relaxed font-bold text-indigo-950 sm:text-base dark:text-indigo-200"
                 >
                   {introTarget}
                 </motion.p>
@@ -297,7 +293,7 @@ export function IntroStep({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -3 }}
                   transition={{ duration: 0.15 }}
-                  className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base"
+                  className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base dark:text-zinc-200"
                 >
                   {introNative ||
                     `Tap a button above to hear ${spriteName}'s briefing.`}
@@ -307,19 +303,19 @@ export function IntroStep({
           </div>
         </div>
 
-        {/* 3. MAIN TARGET SENTENCE (Sleek & Tactile) */}
+        {/* 3. MAIN TARGET SENTENCE */}
         <button
           type="button"
           onClick={() =>
             targetSentence && speak(targetSentence, { each: true })
           }
-          className="group w-full rounded-2xl border-2 border-b-4 border-sky-200 bg-gradient-to-b from-sky-50/70 to-white px-4 py-3.5 text-left shadow-2xs transition-all hover:border-sky-400 active:translate-y-0.5 active:border-b-2 sm:p-5 sm:text-center"
+          className="group w-full rounded-2xl border-2 border-b-4 border-sky-200 bg-gradient-to-b from-sky-50/70 to-white px-4 py-3.5 text-left shadow-2xs transition-all hover:border-sky-400 active:translate-y-0.5 active:border-b-2 sm:p-5 sm:text-center dark:border-rose-500/40 dark:border-b-rose-800 dark:from-rose-950/30 dark:to-zinc-950/80 dark:hover:border-rose-400"
         >
-          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-100/90 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-blue-700 uppercase">
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-100/90 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-blue-700 uppercase dark:bg-rose-500/20 dark:text-rose-300">
             <Volume2 className="h-3 w-3" />
             <span>Target Sentence • Tap to Hear</span>
           </div>
-          <p className="text-lg leading-snug font-black text-slate-900 transition-colors group-hover:text-blue-600 sm:text-2xl">
+          <p className="text-lg leading-snug font-black text-slate-900 transition-colors group-hover:text-blue-600 sm:text-2xl dark:text-zinc-100 dark:group-hover:text-rose-300">
             &ldquo;{targetSentence}&rdquo;
           </p>
         </button>
@@ -327,14 +323,14 @@ export function IntroStep({
         {/* 4. VOCABULARY & CHUNKS TO MASTER */}
         {chunks.length > 0 && (
           <div>
-            <h3 className="mb-2 text-[10px] font-black tracking-widest text-slate-400 uppercase">
+            <h3 className="mb-2 text-[10px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
               Key Building Blocks
             </h3>
             <div className="flex flex-wrap gap-1.5 sm:gap-2">
               {chunks.map((chunk: string, idx: number) => (
                 <span
                   key={idx}
-                  className="rounded-xl border border-b-[3px] border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs sm:text-sm"
+                  className="rounded-xl border border-b-[3px] border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs sm:text-sm dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100"
                 >
                   {chunk}
                 </span>
@@ -344,13 +340,15 @@ export function IntroStep({
         )}
       </div>
 
-      {/* 5. COMPACT FOOTER (Fits above the fold on mobile!) */}
-      <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:pt-4">
+      {/* 5. COMPACT FOOTER */}
+      <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:pt-4 dark:border-zinc-800">
         {freestyleTopic && (
-          <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-100/80 px-3 py-1.5 sm:justify-start sm:bg-transparent sm:p-0">
-            <Target className="h-3.5 w-3.5 shrink-0 text-blue-600 sm:h-4 sm:w-4" />
-            <p className="truncate text-xs font-extrabold text-slate-700 sm:text-sm">
-              <span className="font-black text-blue-600 uppercase">Goal: </span>
+          <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-100/80 px-3 py-1.5 sm:justify-start sm:bg-transparent sm:p-0 dark:bg-zinc-800 sm:dark:bg-transparent">
+            <Target className="h-3.5 w-3.5 shrink-0 text-blue-600 sm:h-4 sm:w-4 dark:text-rose-400" />
+            <p className="truncate text-xs font-extrabold text-slate-700 sm:text-sm dark:text-zinc-200">
+              <span className="font-black text-blue-600 uppercase dark:text-rose-400">
+                Goal:{" "}
+              </span>
               {freestyleTopic}
             </p>
           </div>
@@ -359,7 +357,7 @@ export function IntroStep({
         <button
           type="button"
           onClick={handleStart}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-3.5 text-sm font-black text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:py-4 sm:text-base"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-3.5 text-sm font-black text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:py-4 sm:text-base dark:border-rose-950 dark:from-rose-500 dark:to-red-700 dark:shadow-rose-900/40"
         >
           <span>Begin Scene Context</span>
           <ArrowRight size={18} />
