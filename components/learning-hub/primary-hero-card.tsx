@@ -42,7 +42,7 @@ const BOSS_THEME = {
 } as const;
 
 const HERO_BUTTON =
-  "inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 bg-white px-8 py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 dark:bg-zinc-950/90 dark:ring-1 dark:ring-white/15 dark:hover:bg-zinc-950";
+  "inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 bg-white px-6 py-3 sm:px-8 sm:py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 dark:bg-zinc-950/90 dark:ring-1 dark:ring-white/15 dark:hover:bg-zinc-950";
 
 const HERO_BUTTON_THEME = {
   spoon:
@@ -405,27 +405,55 @@ export function PrimaryHeroCard({
       `${isHardView ? "Hard " : ""}Spoon ${stepRoman}`;
 
     return (
-      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-orange-950/40 bg-gradient-to-br from-amber-600 via-orange-600 to-amber-700 text-white shadow-[0_12px_30px_rgba(234,88,12,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
-        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-yellow-300/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-amber-300/25 blur-3xl" />
+      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-orange-950/40 bg-gradient-to-b from-orange-600 via-orange-600 to-amber-700 text-white shadow-[0_12px_30px_rgba(234,88,12,0.32),inset_0_2px_0_rgba(255,255,255,0.35)] md:bg-gradient-to-br md:from-amber-600 md:via-orange-600 md:to-amber-700">
+        <div className="pointer-events-none absolute -top-16 -left-10 hidden h-52 w-52 rounded-full bg-yellow-300/30 blur-3xl md:block" />
+        <div className="pointer-events-none absolute -bottom-16 left-20 hidden h-48 w-48 rounded-full bg-amber-300/25 blur-3xl md:block" />
 
+        {/* Mobile clean top banner */}
+        {vocabDue.imageUrl && (
+          <div className="relative h-36 w-full overflow-hidden md:hidden">
+            <img
+              src={vocabDue.imageUrl}
+              alt={vocabDue.title ?? "Vocab Image"}
+              className="h-full w-full object-cover object-top"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-orange-600 via-orange-600/45 to-transparent" />
+            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-950/60 px-2.5 py-1 text-[10px] font-black tracking-wide text-amber-100 uppercase backdrop-blur-md">
+                <Zap className="h-3 w-3 fill-amber-200 text-amber-200" />
+                {isHardView ? "🔥 Hard " : ""}Vocab Bridge {stepRoman}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Desktop right-side masked artwork */}
         {vocabDue.imageUrl && (
           <div
-            className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[62%] ${IMAGE_PANEL_MASK}`}
+            className={`pointer-events-none absolute inset-y-0 right-0 hidden w-[62%] overflow-hidden md:block ${IMAGE_PANEL_MASK}`}
           >
             <img
               src={vocabDue.imageUrl}
               alt={vocabDue.title ?? "Vocab Image"}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-amber-800/80 via-orange-700/50 to-orange-700/15 md:from-amber-700/35 md:via-orange-700/15 md:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-amber-700/35 via-orange-700/15 to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-t from-amber-950/50 via-transparent to-transparent" />
           </div>
         )}
 
-        <div className="relative z-10 flex flex-col justify-between p-5 sm:p-9">
+        <div
+          className={`relative z-10 flex flex-col justify-between p-4 sm:p-9 ${
+            vocabDue.imageUrl ? "pt-1 md:pt-9" : ""
+          }`}
+        >
           <div className="max-w-xl">
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={`${
+                vocabDue.imageUrl ? "hidden md:flex" : "flex"
+              } flex-wrap items-center gap-2`}
+            >
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-amber-100 uppercase backdrop-blur-md">
                 <Zap className="h-3.5 w-3.5 fill-amber-200 text-amber-200" />
                 {isHardView ? "🔥 Hard " : ""}Vocab Bridge {stepRoman} Ready
@@ -436,11 +464,15 @@ export function PrimaryHeroCard({
               </span>
             </div>
 
-            <h2 className="mt-4 sm:mt-5 text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
+            <h2
+              className={`${
+                vocabDue.imageUrl ? "mt-1 md:mt-5" : "mt-4 sm:mt-5"
+              } text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl`}
+            >
               Review: {bridgeTitle}
             </h2>
 
-            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-amber-50">
+            <p className="mt-1.5 max-w-lg text-xs sm:mt-2 sm:text-base font-medium leading-relaxed text-amber-50">
               Lock in the {vocabWordCount(vocabDue.bridge.vocabMoment)} core
               scene expressions from {isHardView ? "Hard " : ""}Spoon{" "}
               {stepRoman} to unlock{" "}
@@ -451,7 +483,7 @@ export function PrimaryHeroCard({
             </p>
 
             {words.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-1.5 sm:gap-2">
+              <div className="mt-3 flex flex-wrap gap-1.5 sm:mt-4 sm:gap-2">
                 {words.slice(0, 5).map((w, i) => (
                   <span
                     key={i}
@@ -470,7 +502,7 @@ export function PrimaryHeroCard({
             )}
           </div>
 
-          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-between gap-3.5 sm:gap-4 border-t border-white/25 pt-4 sm:pt-5">
+          <div className="mt-4 sm:mt-7 flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-t border-white/25 pt-3.5 sm:pt-5">
             <div className="flex items-center gap-2 text-xs font-bold text-amber-50">
               <Zap className="h-4 w-4 text-amber-200" />
               <span>~3 Min Interactive Recall &amp; Pronunciation</span>
@@ -491,14 +523,14 @@ export function PrimaryHeroCard({
     );
   }
 
-// =========================================================================
+  // =========================================================================
   // 3.5. VERB SHEET READY (Emerald / Teal Green Gradient)
   // =========================================================================
   if (sheetDue?.sheetTouch) {
     const st = sheetDue.sheetTouch;
     const isFinalTouch = st.touch === 3;
 
-   const capVerb = st.verb
+    const capVerb = st.verb
       ? st.verb.trim().charAt(0).toUpperCase() + st.verb.trim().slice(1)
       : "Verb";
 
@@ -520,81 +552,118 @@ export function PrimaryHeroCard({
           ? "Practice the 3 plural forms (Nous, Vous, Ils/Elles) with quick visual blanks."
           : "Put all 6 forms together on the AI Whiteboard and verify your paper sheet.";
 
-    
-
     return (
-      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-emerald-950/40 bg-gradient-to-br from-emerald-500 via-teal-600 to-teal-700 text-white shadow-[0_12px_30px_rgba(16,185,129,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
-        <div className="pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full bg-emerald-300/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full bg-teal-300/25 blur-3xl" />
+      <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-emerald-950/40 bg-gradient-to-b from-teal-600 via-teal-600 to-emerald-700 text-white shadow-[0_12px_30px_rgba(16,185,129,0.32),inset_0_2px_0_rgba(255,255,255,0.35)] md:bg-gradient-to-br md:from-emerald-500 md:via-teal-600 md:to-teal-700">
+        <div className="pointer-events-none absolute -top-16 -left-10 hidden h-52 w-52 rounded-full bg-emerald-300/30 blur-3xl md:block" />
+        <div className="pointer-events-none absolute -bottom-16 left-20 hidden h-48 w-48 rounded-full bg-teal-300/25 blur-3xl md:block" />
 
+        {/* Mobile clean top banner — artwork stays unobstructed */}
+        {st.imageUrl && (
+          <div className="relative h-40 w-full overflow-hidden md:hidden">
+            <img
+              src={st.imageUrl}
+              alt={st.verb}
+              className="h-full w-full object-cover object-top"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-teal-600 via-teal-600/45 to-transparent" />
+            <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/60 px-2.5 py-1 text-[10px] font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
+              <Scroll className="h-3 w-3 text-amber-300" />
+              Verb Sheet • Part {st.touch} of 3 ({st.tense})
+            </span>
+          </div>
+        )}
+
+        {/* Desktop right-side masked artwork */}
         {st.imageUrl && (
           <div
-            className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[58%] ${IMAGE_PANEL_MASK}`}
+            className={`pointer-events-none absolute inset-y-0 right-0 hidden w-[58%] overflow-hidden md:block ${IMAGE_PANEL_MASK}`}
           >
             <img
               src={st.imageUrl}
               alt={st.verb}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-teal-900/90 via-teal-800/55 to-transparent md:from-teal-800/45 md:via-teal-800/15 md:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-teal-800/45 via-teal-800/15 to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/60 via-transparent to-transparent" />
           </div>
         )}
 
-        <div className="relative z-10 flex flex-col justify-between p-5 sm:p-9">
+        <div
+          className={`relative z-10 flex flex-col justify-between p-4 sm:p-9 ${
+            st.imageUrl ? "pt-1 md:pt-9" : ""
+          }`}
+        >
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/35 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
+            <span
+              className={`${
+                st.imageUrl ? "hidden md:inline-flex" : "inline-flex"
+              } items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/35 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md`}
+            >
               <Scroll className="h-3.5 w-3.5 text-amber-300" />
               Verb Sheet • Part {st.touch} of 3 ({st.tense})
             </span>
 
-            <div className="mt-4 flex flex-wrap items-baseline gap-2.5">
-              <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
+            <div
+              className={`${
+                st.imageUrl ? "mt-1 md:mt-4" : "mt-4"
+              } flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5`}
+            >
+              <h2 className="font-serif text-2xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
                 {partTitle}
               </h2>
               {st.meaning && (
-                <span className="text-base font-semibold italic text-emerald-100 sm:text-lg">
+                <span className="text-sm font-semibold italic text-emerald-100 sm:text-lg">
                   &ldquo;{st.meaning}&rdquo;
                 </span>
               )}
             </div>
 
-            <p className="mt-2 max-w-md text-xs sm:text-sm font-medium leading-relaxed text-emerald-50/95">
+            <p className="mt-1.5 max-w-md text-xs sm:mt-2 sm:text-sm font-medium leading-relaxed text-emerald-50/95">
               {partDesc}
             </p>
 
             {st.rows.length > 0 && (
-              <div
-                className={`mt-4 grid gap-2 ${
-                  st.rows.length > 3
-                    ? "grid-cols-2 sm:grid-cols-3"
-                    : "grid-cols-1 sm:grid-cols-3"
-                }`}
-              >
-                {st.rows.map((r, i) => (
-                  <div
-                    key={i}
-                    className="rounded-2xl border border-white/20 bg-emerald-950/35 px-3.5 py-2.5 backdrop-blur-md"
-                  >
-                    <p className="font-serif text-xl sm:text-2xl leading-tight text-white">
-                      <span className="text-emerald-100">
-                        {r.subject.trim()}
-                      </span>
-                      {/['’]$/.test(r.subject.trim()) ? "" : " "}
-                      <span className="font-bold italic">{r.conjugation}</span>
-                    </p>
-                    {r.translation && (
-                      <p className="mt-0.5 text-xs font-semibold text-emerald-100/80">
-                        {r.translation}
+              <div className="mt-3.5 grid grid-cols-3 gap-1.5 sm:mt-4 sm:gap-2">
+                {st.rows.map((r, i) => {
+                  const subj = r.subject.trim();
+                  return (
+                    <div
+                      key={i}
+                      className="rounded-xl border border-white/20 bg-emerald-950/35 px-2.5 py-2 backdrop-blur-md sm:rounded-2xl sm:px-3.5 sm:py-2.5"
+                    >
+                      {/* Mobile compact 2-line verb card */}
+                      <div className="sm:hidden">
+                        <p className="truncate font-serif text-[11px] font-medium text-emerald-200/90">
+                          {subj}
+                        </p>
+                        <p className="truncate font-serif text-[15px] font-bold italic leading-tight text-white">
+                          {r.conjugation}
+                        </p>
+                      </div>
+
+                      {/* Desktop inline layout */}
+                      <p className="hidden font-serif text-xl leading-tight text-white sm:block sm:text-2xl">
+                        <span className="text-emerald-100">{subj}</span>
+                        {/['’]$/.test(subj) ? "" : " "}
+                        <span className="font-bold italic">
+                          {r.conjugation}
+                        </span>
                       </p>
-                    )}
-                  </div>
-                ))}
+
+                      {r.translation && (
+                        <p className="mt-0.5 truncate text-[10px] font-semibold text-emerald-100/80 sm:text-xs">
+                          {r.translation}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3.5 border-t border-white/25 pt-4 sm:pt-5">
+          <div className="mt-4 sm:mt-6 flex flex-wrap items-center justify-between gap-3 sm:gap-3.5 border-t border-white/25 pt-3.5 sm:pt-5">
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-50">
               <Sparkles className="h-4 w-4 text-amber-200" />
               <span>
@@ -632,24 +701,56 @@ export function PrimaryHeroCard({
       <div
         className={`group relative overflow-hidden rounded-3xl border-b-[6px] text-white ${
           isHardView
-            ? "border-rose-950/50 bg-gradient-to-br from-rose-600 via-red-700 to-slate-900 shadow-[0_12px_30px_rgba(225,29,72,0.35),inset_0_2px_0_rgba(255,255,255,0.28)]"
-            : "border-blue-950/40 bg-gradient-to-br from-sky-500 via-blue-600 to-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)]"
+            ? "border-rose-950/50 bg-gradient-to-b from-red-700 via-red-800 to-slate-900 shadow-[0_12px_30px_rgba(225,29,72,0.35),inset_0_2px_0_rgba(255,255,255,0.28)] md:bg-gradient-to-br md:from-rose-600 md:via-red-700 md:to-slate-900"
+            : "border-blue-950/40 bg-gradient-to-b from-blue-600 via-blue-600 to-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.28),inset_0_2px_0_rgba(255,255,255,0.3)] md:bg-gradient-to-br md:from-sky-500 md:via-blue-600 md:to-blue-700"
         }`}
       >
         <div
-          className={`pointer-events-none absolute -top-16 -left-10 h-52 w-52 rounded-full blur-3xl ${
+          className={`pointer-events-none absolute -top-16 -left-10 hidden h-52 w-52 rounded-full blur-3xl md:block ${
             isHardView ? "bg-amber-400/25" : "bg-sky-300/30"
           }`}
         />
         <div
-          className={`pointer-events-none absolute -bottom-16 left-20 h-48 w-48 rounded-full blur-3xl ${
+          className={`pointer-events-none absolute -bottom-16 left-20 hidden h-48 w-48 rounded-full blur-3xl md:block ${
             isHardView ? "bg-rose-400/25" : "bg-cyan-400/25"
           }`}
         />
 
+        {/* Mobile clean top banner */}
+        {nextLesson.imageUrl && (
+          <div className="relative h-36 w-full overflow-hidden md:hidden">
+            <img
+              src={nextLesson.imageUrl}
+              alt={nextLesson.imageAlt ?? "Spoon Image"}
+              className="h-full w-full object-cover object-top"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-transparent" />
+            <div
+              className={`pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t ${
+                isHardView
+                  ? "from-red-700 via-red-700/45 to-transparent"
+                  : "from-blue-600 via-blue-600/45 to-transparent"
+              }`}
+            />
+            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-slate-950/55 px-2.5 py-1 text-[10px] font-black tracking-wide text-white uppercase backdrop-blur-md">
+                {isHardView ? (
+                  <Flame className="h-3 w-3 fill-amber-300 text-amber-300" />
+                ) : (
+                  <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-300" />
+                )}
+                {isHardView
+                  ? `Hard Spoon ${stepRoman}`
+                  : `Spoon ${stepRoman} • Part ${stepInMilestone}/3`}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Desktop right-side masked artwork */}
         {nextLesson.imageUrl && (
           <div
-            className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[62%] ${IMAGE_PANEL_MASK}`}
+            className={`pointer-events-none absolute inset-y-0 right-0 hidden w-[62%] overflow-hidden md:block ${IMAGE_PANEL_MASK}`}
           >
             <img
               src={nextLesson.imageUrl}
@@ -659,17 +760,25 @@ export function PrimaryHeroCard({
             <div
               className={`absolute inset-0 bg-gradient-to-r ${
                 isHardView
-                  ? "from-rose-950/80 via-red-900/50 to-transparent md:from-rose-900/40 md:via-red-900/15"
-                  : "from-blue-700/75 via-blue-700/45 to-blue-700/10 md:from-blue-700/30 md:via-blue-700/10 md:to-transparent"
+                  ? "from-rose-900/40 via-red-900/15 to-transparent"
+                  : "from-blue-700/30 via-blue-700/10 to-transparent"
               }`}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
           </div>
         )}
 
-        <div className="relative z-10 flex flex-col justify-between p-5 sm:p-9">
+        <div
+          className={`relative z-10 flex flex-col justify-between p-4 sm:p-9 ${
+            nextLesson.imageUrl ? "pt-1 md:pt-9" : ""
+          }`}
+        >
           <div className="max-w-xl">
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={`${
+                nextLesson.imageUrl ? "hidden md:flex" : "flex"
+              } flex-wrap items-center gap-2`}
+            >
               <span className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-white uppercase backdrop-blur-md">
                 {isHardView ? (
                   <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
@@ -694,18 +803,22 @@ export function PrimaryHeroCard({
               </span>
             </div>
 
-            <h2 className="mt-4 sm:mt-5 text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
+            <h2
+              className={`${
+                nextLesson.imageUrl ? "mt-1 md:mt-5" : "mt-4 sm:mt-5"
+              } text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl`}
+            >
               {isHardView ? "Hard Spoon" : "Spoon"} {stepRoman}:{" "}
               {titleToDisplay}
             </h2>
-            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-white/90">
+            <p className="mt-1.5 max-w-lg text-xs sm:mt-2 sm:text-base font-medium leading-relaxed text-white/90">
               {isHardView
                 ? "Tackle longer multi-clause sentences, phrase chunking, and faster native audio in Hard Mode."
                 : "Master essential speech patterns, native pronunciation, and interactive listening drills in this bite-sized audio lesson."}
             </p>
           </div>
 
-          <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/20 pt-4 sm:pt-5">
+          <div className="mt-4 sm:mt-8 flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-t border-white/20 pt-3.5 sm:pt-5">
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-bold text-white/90">
               <span className="inline-flex items-center gap-1.5">
                 <Headphones className="h-4 w-4 text-sky-200" />
