@@ -41,6 +41,7 @@ export function HeroMediaStage({
   const [phase, setPhase] = useState<StagePhase>("intro");
   const [progress, setProgress] = useState(0);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const [runNonce, setRunNonce] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -51,6 +52,8 @@ export function HeroMediaStage({
   const rows = slide.rows.slice(0, 3);
   const beat = beatFromProgress(progress);
   const hasVideo = Boolean(slide.videoUrl) && !videoFailed;
+  const isWaitingForMedia =
+    slide.isLoadingImage && !slide.imageUrl && !slide.videoUrl;
 
   const restart = useCallback(() => {
     setVideoFailed(false);
@@ -58,6 +61,14 @@ export function HeroMediaStage({
     setPhase("intro");
     setRunNonce((n) => n + 1);
   }, []);
+
+  // Reset decoded-frame state only when the video URL actually changes
+  useEffect(() => {
+    setVideoFailed(false);
+    setVideoReady(
+      Boolean(videoRef.current && videoRef.current.readyState >= 2),
+    );
+  }, [slide.videoUrl]);
 
   // Restart when slide changes or parent explicitly signals replay
   useEffect(() => {
@@ -85,9 +96,9 @@ export function HeroMediaStage({
     prevPhaseRef.current = phase;
   }, [phase, isActive]);
 
-  // Intro -> playing (pre-seek video to 0.00s while hidden behind VerbIntroCard!)
+  // Intro -> playing (hold on intro card while S3 media URLs are still signing)
   useEffect(() => {
-    if (!isActive || phase !== "intro") return;
+    if (!isActive || phase !== "intro" || isWaitingForMedia) return;
 
     if (hasVideo && videoRef.current) {
       try {
@@ -103,17 +114,18 @@ export function HeroMediaStage({
       setPhase("playing");
     }, INTRO_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [isActive, phase, hasVideo, slide.id, runNonce]);
+  }, [isActive, phase, isWaitingForMedia, hasVideo, slide.id, runNonce]);
 
   // Playback runner: real video OR timed image fallback
   useEffect(() => {
-    if (!isActive || phase !== "playing") return;
+    if (!isActive || phase !== "playing" || isWaitingForMedia) return;
 
     if (hasVideo) {
       const vid = videoRef.current;
       if (vid) {
         vid.play().catch(() => {
-          setPhase("ended");
+          // Fall back cleanly to the animated image if mobile blocks/stalls video
+          setVideoFailed(true);
         });
       }
       return;
@@ -132,7 +144,15 @@ export function HeroMediaStage({
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isActive, phase, hasVideo, slide.id, runNonce]);
+  }, [
+    isActive,
+    phase,
+    isWaitingForMedia,
+    hasVideo,
+    slide.id,
+    slide.videoUrl,
+    runNonce,
+  ]);
 
   // Hold the video paused on its actual final frame
   useEffect(() => {
@@ -145,14 +165,31 @@ export function HeroMediaStage({
     <div
       className={`group/media relative overflow-hidden bg-slate-100 dark:bg-zinc-900 ${
         compact ? "h-56 w-full sm:h-full" : "aspect-video w-full"
-      } ${
-        slide.isLoadingImage && !slide.imageUrl && !slide.videoUrl
-          ? "animate-pulse"
-          : ""
-      }`}
+      } ${isWaitingForMedia ? "animate-pulse" : ""}`}
     >
-      {/* Keep <video> mounted permanently so it stays buffered & frozen on its exact last frame */}
-      {hasVideo ? (
+      {/* Permanent image base layer underneath so a blank grey box can never show */}
+      {slide.imageUrl && (
+        <motion.img
+          key={slide.imageUrl}
+          src={slide.imageUrl}
+          alt={slide.exampleTarget}
+          initial={{ scale: 1 }}
+          animate={{ scale: !hasVideo && phase === "playing" ? 1.05 : 1 }}
+          transition={{
+            duration:
+              !hasVideo && phase === "playing"
+                ? IMAGE_PLAY_DURATION_MS / 1000
+                : 0.4,
+            ease: "linear",
+          }}
+          className={`absolute inset-0 h-full w-full object-cover ${
+            compact ? "object-[50%_45%]" : "object-center"
+          }`}
+        />
+      )}
+
+      {/* Video layer fades in only once frame 0 is actually decoded */}
+      {hasVideo && (
         <video
           key={slide.videoUrl}
           ref={videoRef}
@@ -161,7 +198,12 @@ export function HeroMediaStage({
           muted
           playsInline
           preload="auto"
-          onError={() => setVideoFailed(true)}
+          onLoadedData={() => setVideoReady(true)}
+          onPlaying={() => setVideoReady(true)}
+          onError={() => {
+            setVideoReady(false);
+            setVideoFailed(true);
+          }}
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
             if (!el.duration || !Number.isFinite(el.duration)) return;
@@ -171,26 +213,11 @@ export function HeroMediaStage({
             setProgress(1);
             setPhase("ended");
           }}
-          className={`absolute inset-0 h-full w-full object-cover ${
-            compact ? "object-[50%_45%]" : "object-center"
-          }`}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
+            videoReady ? "opacity-100" : "opacity-0"
+          } ${compact ? "object-[50%_45%]" : "object-center"}`}
         />
-      ) : slide.imageUrl ? (
-        <motion.img
-          key={slide.imageUrl}
-          src={slide.imageUrl}
-          alt={slide.exampleTarget}
-          initial={{ scale: 1 }}
-          animate={{ scale: phase === "playing" ? 1.05 : 1 }}
-          transition={{
-            duration: phase === "playing" ? IMAGE_PLAY_DURATION_MS / 1000 : 0.4,
-            ease: "linear",
-          }}
-          className={`absolute inset-0 h-full w-full object-cover ${
-            compact ? "object-[50%_45%]" : "object-center"
-          }`}
-        />
-      ) : null}
+      )}
 
       {/* Soft bottom scrim fades in cleanly as the intro clears */}
       <AnimatePresence>
@@ -274,7 +301,7 @@ export function HeroMediaStage({
 
       {/* Hairline bottom progress bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/25 dark:bg-white/15">
-        {phase === "intro" && (
+        {phase === "intro" && !isWaitingForMedia && (
           <motion.div
             key={`intro-bar-${slide.id}-${runNonce}`}
             initial={{ scaleX: 0 }}

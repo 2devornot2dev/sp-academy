@@ -13,6 +13,7 @@ import {
 import {
   DrillActiveCard,
   DrillList,
+  type DrillBorderFlash,
   type EntryStatus,
 } from "./drills/drill-inputs";
 
@@ -131,6 +132,18 @@ export function VerbPage2Drills() {
     });
     return init;
   });
+
+  const [borderFlash, setBorderFlash] = useState<DrillBorderFlash | null>(null);
+
+  const triggerBorderFlash = (kind: "correct" | "incorrect") => {
+    setBorderFlash((prev) => ({ kind, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
+
+  useEffect(() => {
+    if (!borderFlash) return;
+    const timer = window.setTimeout(() => setBorderFlash(null), 650);
+    return () => window.clearTimeout(timer);
+  }, [borderFlash]);
 
   const handleEntryChange = (questionId: string, value: string) => {
     setAnswer(questionId, value);
@@ -268,6 +281,7 @@ export function VerbPage2Drills() {
     if (isPartialTouch) {
       if (!matched) {
         playSfx("wrong");
+        triggerBorderFlash("incorrect");
         setEntryStatuses((prev) => ({
           ...prev,
           [activeQuestion.id]: "incorrect",
@@ -276,6 +290,7 @@ export function VerbPage2Drills() {
       }
 
       playSfx("correct");
+      triggerBorderFlash("correct");
       setAnswer(activeQuestion.id, activeQuestion.correctAnswer);
 
       const nextStatuses: Record<string, EntryStatus> = {
@@ -305,6 +320,7 @@ export function VerbPage2Drills() {
 
     if (!rawVal) {
       playSfx("wrong");
+      triggerBorderFlash("incorrect");
       setEntryStatuses((prev) => ({
         ...prev,
         [activeQuestion.id]: "incorrect",
@@ -315,7 +331,11 @@ export function VerbPage2Drills() {
     const nextStatus: EntryStatus = matched ? "correct" : "incorrect";
     if (matched) {
       playSfx("correct");
+      triggerBorderFlash("correct");
       setAnswer(activeQuestion.id, activeQuestion.correctAnswer);
+    } else {
+      playSfx("wrong");
+      triggerBorderFlash("incorrect");
     }
 
     const nextStatuses: Record<string, EntryStatus> = {
@@ -557,6 +577,7 @@ export function VerbPage2Drills() {
               scopedCount={scopedQuestions.length}
               answerValue={answers[activeQuestion.id] || ""}
               status={entryStatuses[activeQuestion.id] || "idle"}
+              borderFlash={borderFlash}
               isSecondQuestionVerb={isSecondQuestionVerb}
               isPartialTouch={isPartialTouch}
               progressCount={
@@ -567,6 +588,7 @@ export function VerbPage2Drills() {
               onSpeak={speakText}
               onVoiceSolved={(qId, correctAnswer) => {
                 playSfx("correct");
+                triggerBorderFlash("correct");
                 setAnswer(qId, correctAnswer);
                 setEntryStatuses((prev) => ({ ...prev, [qId]: "correct" }));
               }}
