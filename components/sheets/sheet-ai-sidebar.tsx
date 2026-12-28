@@ -233,6 +233,10 @@ export function SheetAiSidebar() {
       setActiveTab(next);
       if (typeof window !== "undefined") {
         window.scrollTo({ top: 0, behavior: "smooth" });
+        const main = document.querySelector("main");
+        if (main && main.scrollTop > 0) {
+          main.scrollTo({ top: 0, behavior: "smooth" });
+        }
       }
     },
     [setActiveTab],
@@ -262,15 +266,181 @@ export function SheetAiSidebar() {
 
   return (
     <>
-      {/* UNIFIED MOBILE STICKY BOTTOM DOCK (Hidden on md+ or while drawer is open) */}
+      {/* SOLID FULL-WIDTH MOBILE BOTTOM DOCK (Hidden on md+ or while drawer is open) */}
       {!mobileOpen && (
         <nav
           aria-label="Sheet navigation and coach"
-          className="fixed inset-x-2.5 bottom-2.5 z-40 md:hidden print:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-slate-200 bg-white/95 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md md:hidden print:hidden"
         >
-          <div className="rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white/95 p-1.5 shadow-xl backdrop-blur-md">
-            {isPartialTouch ? (
-              /* PART 1 & PART 2: Single row */
+          {isPartialTouch ? (
+            /* PART 1 & PART 2: Single solid row */
+            <div className="mx-auto flex max-w-lg items-center gap-1.5">
+              <Link
+                href={backHref}
+                aria-label={
+                  isFromHub
+                    ? "Back to Learning Hub"
+                    : "Back to All Spoon Sheets"
+                }
+                className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+
+              {/* Tables / Drills switch — lights up as Drills → when all words heard */}
+              <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleMobileTab("PAGE_1")}
+                  className={`h-9 rounded-[10px] px-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
+                    activeTab === "PAGE_1"
+                      ? showNextDrillsCta
+                        ? "bg-white text-blue-600 shadow-2xs"
+                        : "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                      : "text-slate-600 hover:bg-white/70"
+                  }`}
+                >
+                  <span className="hidden min-[380px]:inline">1. </span>Tables
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleMobileTab("PAGE_2")}
+                  className={`inline-flex h-9 items-center justify-center gap-1 rounded-[10px] px-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
+                    activeTab === "PAGE_2"
+                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
+                      : showNextDrillsCta
+                        ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-sm animate-pulse"
+                        : "text-slate-600 hover:bg-white/70"
+                  }`}
+                >
+                  {showNextDrillsCta ? (
+                    <>
+                      <span>Drills</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <span className="hidden min-[380px]:inline">2. </span>
+                      <span>Drills</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Single-tap Male/Female voice toggle */}
+              <button
+                type="button"
+                onClick={() =>
+                  setVoiceGender(voiceGender === "male" ? "female" : "male")
+                }
+                aria-label={`Switch audio voice (currently ${voiceGender})`}
+                title={`Voice: ${voiceGender === "male" ? "Male" : "Female"}`}
+                className={`inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-xl border text-sm font-black transition active:scale-95 ${
+                  voiceGender === "male"
+                    ? "border-blue-200 bg-blue-50 text-blue-600"
+                    : "border-pink-200 bg-pink-50 text-pink-600"
+                }`}
+              >
+                {voiceGender === "male" ? "♂" : "♀"}
+              </button>
+
+              {/* Compact VOX coach pill (only shows 0/6 progress once on Drills) */}
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label={`Open ${coachName} coach`}
+                className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 transition hover:bg-slate-100 active:scale-95"
+              >
+                <div className="relative h-7 w-7 shrink-0">
+                  <img
+                    src={coachAvatarUrl}
+                    alt={coachName}
+                    className="h-full w-full rounded-lg border border-sky-400 object-cover object-top"
+                  />
+                  {isOnDrills && activeChoiceHint && (
+                    <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-white bg-amber-400 animate-pulse" />
+                  )}
+                </div>
+                {isOnDrills ? (
+                  <div className="flex flex-col items-start leading-none">
+                    <span className="text-[9px] font-black tracking-wider text-blue-600 uppercase">
+                      {coachName}
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-extrabold text-slate-600">
+                      {activeChoiceHint ? "Hint" : touchProgress}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-[10px] font-black tracking-wider text-blue-600 uppercase">
+                    {coachName}
+                  </span>
+                )}
+                <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              </button>
+            </div>
+          ) : (
+            /* FULL SHEET (Part 3 / Complete): Compact 4-tab strip + utility/VOX strip */
+            <div className="mx-auto flex max-w-lg flex-col gap-1.5">
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleMobileTab("PAGE_1")}
+                  className={`rounded-[10px] py-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
+                    activeTab === "PAGE_1"
+                      ? showNextDrillsCta
+                        ? "bg-white text-blue-600 shadow-2xs"
+                        : "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
+                      : "text-slate-600"
+                  }`}
+                >
+                  Tables
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMobileTab("PAGE_2")}
+                  className={`inline-flex items-center justify-center gap-0.5 rounded-[10px] py-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
+                    activeTab === "PAGE_2"
+                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
+                      : showNextDrillsCta
+                        ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white animate-pulse"
+                        : "text-slate-600"
+                  }`}
+                >
+                  <span>Drills</span>
+                  {showNextDrillsCta && (
+                    <ArrowRight className="h-3 w-3 shrink-0" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMobileTab("WHITEBOARD")}
+                  className={`inline-flex items-center justify-center gap-1 rounded-[10px] py-1.5 text-[11px] font-black whitespace-nowrap transition ${
+                    activeTab === "WHITEBOARD"
+                      ? "border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 text-white"
+                      : "text-indigo-700"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" />
+                  <span>AI</span>
+                  {isAiSessionLive && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMobileTab("SUBMIT")}
+                  className={`inline-flex items-center justify-center gap-1 rounded-[10px] py-1.5 text-[11px] font-black whitespace-nowrap transition ${
+                    activeTab === "SUBMIT"
+                      ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
+                      : "text-emerald-700"
+                  }`}
+                >
+                  <Camera className="h-3 w-3 shrink-0" />
+                  <span>Photo</span>
+                </button>
+              </div>
+
               <div className="flex items-center gap-1.5">
                 <Link
                   href={backHref}
@@ -279,61 +449,18 @@ export function SheetAiSidebar() {
                       ? "Back to Learning Hub"
                       : "Back to All Spoon Sheets"
                   }
-                  className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </Link>
 
-                {/* Tables / Drills switch — lights up as Drills → when all words heard */}
-                <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleMobileTab("PAGE_1")}
-                    className={`h-9 rounded-[10px] px-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
-                      activeTab === "PAGE_1"
-                        ? showNextDrillsCta
-                          ? "bg-white text-blue-600 shadow-2xs"
-                          : "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                        : "text-slate-600 hover:bg-white/70"
-                    }`}
-                  >
-                    <span className="hidden min-[380px]:inline">1. </span>Tables
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleMobileTab("PAGE_2")}
-                    className={`inline-flex h-9 items-center justify-center gap-1 rounded-[10px] px-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
-                      activeTab === "PAGE_2"
-                        ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                        : showNextDrillsCta
-                          ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-sm animate-pulse"
-                          : "text-slate-600 hover:bg-white/70"
-                    }`}
-                  >
-                    {showNextDrillsCta ? (
-                      <>
-                        <span>Drills</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                      </>
-                    ) : (
-                      <>
-                        <span className="hidden min-[380px]:inline">2. </span>
-                        <span>Drills</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {/* Single-tap Male/Female voice toggle */}
                 <button
                   type="button"
                   onClick={() =>
                     setVoiceGender(voiceGender === "male" ? "female" : "male")
                   }
                   aria-label={`Switch audio voice (currently ${voiceGender})`}
-                  title={`Voice: ${voiceGender === "male" ? "Male" : "Female"}`}
-                  className={`inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-xl border text-sm font-black transition active:scale-95 ${
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-black transition active:scale-95 ${
                     voiceGender === "male"
                       ? "border-blue-200 bg-blue-50 text-blue-600"
                       : "border-pink-200 bg-pink-50 text-pink-600"
@@ -342,159 +469,34 @@ export function SheetAiSidebar() {
                   {voiceGender === "male" ? "♂" : "♀"}
                 </button>
 
-                {/* Compact VOX coach pill (only shows 0/6 progress once on Drills) */}
                 <button
                   type="button"
                   onClick={() => setMobileOpen(true)}
-                  aria-label={`Open ${coachName} coach`}
-                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 transition hover:bg-slate-100 active:scale-95"
+                  className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 text-left transition hover:bg-slate-100 active:scale-[0.99]"
                 >
-                  <div className="relative h-7 w-7 shrink-0">
-                    <img
-                      src={coachAvatarUrl}
-                      alt={coachName}
-                      className="h-full w-full rounded-lg border border-sky-400 object-cover object-top"
-                    />
-                    {isOnDrills && activeChoiceHint && (
-                      <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-white bg-amber-400 animate-pulse" />
-                    )}
-                  </div>
-                  {isOnDrills ? (
-                    <div className="flex flex-col items-start leading-none">
-                      <span className="text-[9px] font-black tracking-wider text-blue-600 uppercase">
-                        {coachName}
-                      </span>
-                      <span className="mt-0.5 text-[10px] font-extrabold text-slate-600">
-                        {activeChoiceHint ? "Hint" : touchProgress}
-                      </span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="relative h-6 w-6 shrink-0">
+                      <img
+                        src={coachAvatarUrl}
+                        alt={coachName}
+                        className="h-full w-full rounded-md border border-sky-400 object-cover object-top"
+                      />
+                      {liveSession && (
+                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-white bg-emerald-500 animate-pulse" />
+                      )}
                     </div>
-                  ) : (
-                    <span className="text-[10px] font-black tracking-wider text-blue-600 uppercase">
-                      {coachName}
-                    </span>
-                  )}
-                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <p className="truncate text-[11px] font-bold text-slate-700">
+                      <span className="mr-1 font-black text-blue-600 uppercase">
+                        {liveSession ? `${coachName} Live` : coachName}
+                      </span>
+                      · {mobileBarSubtext}
+                    </p>
+                  </div>
+                  <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
                 </button>
               </div>
-            ) : (
-              /* FULL SHEET (Part 3 / Complete): Compact 4-tab strip + utility/VOX strip */
-              <div className="flex flex-col gap-1.5">
-                <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleMobileTab("PAGE_1")}
-                    className={`rounded-[10px] py-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
-                      activeTab === "PAGE_1"
-                        ? showNextDrillsCta
-                          ? "bg-white text-blue-600 shadow-2xs"
-                          : "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                        : "text-slate-600"
-                    }`}
-                  >
-                    Tables
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMobileTab("PAGE_2")}
-                    className={`inline-flex items-center justify-center gap-0.5 rounded-[10px] py-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
-                      activeTab === "PAGE_2"
-                        ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                        : showNextDrillsCta
-                          ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white animate-pulse"
-                          : "text-slate-600"
-                    }`}
-                  >
-                    <span>Drills</span>
-                    {showNextDrillsCta && (
-                      <ArrowRight className="h-3 w-3 shrink-0" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMobileTab("WHITEBOARD")}
-                    className={`inline-flex items-center justify-center gap-1 rounded-[10px] py-1.5 text-[11px] font-black whitespace-nowrap transition ${
-                      activeTab === "WHITEBOARD"
-                        ? "border-b-2 border-indigo-900 bg-gradient-to-b from-indigo-500 to-purple-600 text-white"
-                        : "text-indigo-700"
-                    }`}
-                  >
-                    <Sparkles className="h-3 w-3 shrink-0" />
-                    <span>AI</span>
-                    {isAiSessionLive && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMobileTab("SUBMIT")}
-                    className={`inline-flex items-center justify-center gap-1 rounded-[10px] py-1.5 text-[11px] font-black whitespace-nowrap transition ${
-                      activeTab === "SUBMIT"
-                        ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950"
-                        : "text-emerald-700"
-                    }`}
-                  >
-                    <Camera className="h-3 w-3 shrink-0" />
-                    <span>Photo</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <Link
-                    href={backHref}
-                    aria-label={
-                      isFromHub
-                        ? "Back to Learning Hub"
-                        : "Back to All Spoon Sheets"
-                    }
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setVoiceGender(voiceGender === "male" ? "female" : "male")
-                    }
-                    aria-label={`Switch audio voice (currently ${voiceGender})`}
-                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-black transition active:scale-95 ${
-                      voiceGender === "male"
-                        ? "border-blue-200 bg-blue-50 text-blue-600"
-                        : "border-pink-200 bg-pink-50 text-pink-600"
-                    }`}
-                  >
-                    {voiceGender === "male" ? "♂" : "♀"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setMobileOpen(true)}
-                    className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 text-left transition hover:bg-slate-100 active:scale-[0.99]"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <div className="relative h-6 w-6 shrink-0">
-                        <img
-                          src={coachAvatarUrl}
-                          alt={coachName}
-                          className="h-full w-full rounded-md border border-sky-400 object-cover object-top"
-                        />
-                        {liveSession && (
-                          <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-white bg-emerald-500 animate-pulse" />
-                        )}
-                      </div>
-                      <p className="truncate text-[11px] font-bold text-slate-700">
-                        <span className="mr-1 font-black text-blue-600 uppercase">
-                          {liveSession ? `${coachName} Live` : coachName}
-                        </span>
-                        · {mobileBarSubtext}
-                      </p>
-                    </div>
-                    <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </nav>
       )}
 

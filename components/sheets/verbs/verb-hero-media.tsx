@@ -16,12 +16,14 @@ interface VerbHeroMediaProps {
   activeSlideIdx: number;
   syncedRowId?: string | null;
   onSpeakText: (text: string) => void;
+  onMediaEnded?: () => void;
 }
 
 export function VerbHeroMedia({
   slides,
   activeSlideIdx,
   onSpeakText,
+  onMediaEnded,
 }: VerbHeroMediaProps) {
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -49,6 +51,7 @@ export function VerbHeroMedia({
         isActive={!modalOpen}
         compact
         onExpand={() => setModalOpen(true)}
+        onComplete={onMediaEnded}
       />
 
       <HeroTheaterModal

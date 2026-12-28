@@ -24,6 +24,8 @@ interface HeroMediaStageProps {
   replaySignal?: number;
   onExpand?: () => void;
   onBeatChange?: (beat: CaptionBeat, phase: StagePhase) => void;
+  /** Fires once when playback naturally finishes (playing -> ended while active) */
+  onComplete?: () => void;
 }
 
 export function HeroMediaStage({
@@ -34,6 +36,7 @@ export function HeroMediaStage({
   replaySignal = 0,
   onExpand,
   onBeatChange,
+  onComplete,
 }: HeroMediaStageProps) {
   const [phase, setPhase] = useState<StagePhase>("intro");
   const [progress, setProgress] = useState(0);
@@ -41,6 +44,10 @@ export function HeroMediaStage({
   const [runNonce, setRunNonce] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const prevPhaseRef = useRef<StagePhase>("intro");
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
   const rows = slide.rows.slice(0, 3);
   const beat = beatFromProgress(progress);
   const hasVideo = Boolean(slide.videoUrl) && !videoFailed;
@@ -69,6 +76,14 @@ export function HeroMediaStage({
   useEffect(() => {
     onBeatChange?.(beat, phase);
   }, [beat, phase, onBeatChange]);
+
+  // Notify parent when playback naturally completes while stage is active
+  useEffect(() => {
+    if (isActive && prevPhaseRef.current === "playing" && phase === "ended") {
+      onCompleteRef.current?.();
+    }
+    prevPhaseRef.current = phase;
+  }, [phase, isActive]);
 
   // Intro -> playing (pre-seek video to 0.00s while hidden behind VerbIntroCard!)
   useEffect(() => {

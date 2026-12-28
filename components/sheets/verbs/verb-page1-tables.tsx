@@ -1,7 +1,7 @@
 // components/sheets/verbs/verb-page1-tables.tsx
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -365,11 +365,33 @@ export function VerbPage1Tables() {
   const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
   const [lastTappedRowId, setLastTappedRowId] = useState<string | null>(null);
   const clickedRowIds = useSheetHeardRows(sheet.id);
+  const conjugationsRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const scrollRowIntoView = (rowId: string) => {
+    rowRefs.current[rowId]?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  };
+
+  const scrollConjugationsIntoView = () => {
+    conjugationsRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
 
   const markRowClicked = (rowId: string) => {
     setLastTappedRowId(rowId);
     markSheetRowHeard(sheet.id, rowId);
+    scrollRowIntoView(rowId);
   };
+
+  useEffect(() => {
+    if (!highlightedRowId) return;
+    scrollRowIntoView(highlightedRowId);
+  }, [highlightedRowId]);
 
   const isTableHeard = (t: (typeof tables)[number]) => {
     const tRows = t.rows || [];
@@ -606,7 +628,7 @@ export function VerbPage1Tables() {
       : t.verb;
 
   return (
-    <div className="flex flex-col gap-3.5 p-3.5 sm:gap-4 sm:p-5 md:h-full">
+    <div className="flex flex-col gap-3 p-3 sm:gap-4 sm:p-5 md:h-full">
       {/* SINGULAR / PLURAL SWITCH (Complete Sheet only) */}
       {!isPartialTouch && tables.length > 1 && (
         <div
@@ -669,18 +691,18 @@ export function VerbPage1Tables() {
         key={table.id}
         y={10}
         delay={0.04}
-        className="flex min-h-0 flex-1 flex-col gap-3.5 sm:gap-4"
+        className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4"
       >
         {/* HERO: Clean Left (Verb + Endings Pills + 1 Example) | Video Right */}
         <div
           className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:min-h-[280px] sm:grid-cols-12 ${theme.heroCard}`}
         >
           <div
-            className={`flex min-h-0 min-w-0 flex-col justify-between p-4 sm:p-5 ${
+            className={`flex min-h-0 min-w-0 flex-col justify-between p-3.5 sm:p-5 ${
               hasMedia ? "sm:col-span-6" : "sm:col-span-12"
             } ${theme.heroLeftBg}`}
           >
-            <div className="space-y-3">
+            <div className="space-y-2.5 sm:space-y-3">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h2
                   className={`font-serif text-3xl font-black italic tracking-tight sm:text-4xl sm:leading-none ${theme.text}`}
@@ -708,19 +730,19 @@ export function VerbPage1Tables() {
                 {renderFormattedCopy(whenToUseText, theme, targetTokens)}
               </p>
 
-              {/* Big, Scannable Endings Pills */}
+              {/* Scannable Endings Pills (wraps cleanly on mobile instead of clipping) */}
               {endingsPills.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto pt-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 sm:gap-2">
                   {endingsPills.map((ep, i) => (
                     <div
                       key={i}
-                      className={`inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 shadow-2xs ${theme.endingPill}`}
+                      className={`inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1 shadow-2xs sm:px-3 sm:py-1.5 ${theme.endingPill}`}
                     >
-                      <span className="font-serif text-sm font-bold text-slate-500 sm:text-base dark:text-zinc-400">
+                      <span className="font-serif text-xs font-bold text-slate-500 sm:text-base dark:text-zinc-400">
                         {ep.subject}
                       </span>
                       <span
-                        className={`font-mono text-base font-black sm:text-lg ${theme.text}`}
+                        className={`font-mono text-sm font-black sm:text-lg ${theme.text}`}
                       >
                         {ep.badge}
                       </span>
@@ -733,7 +755,7 @@ export function VerbPage1Tables() {
             <button
               type="button"
               onClick={() => speakText(example)}
-              className="group/ex mt-3 flex w-full items-center gap-3 border-t border-slate-200/80 pt-3 text-left transition dark:border-zinc-800"
+              className="group/ex mt-2.5 flex w-full items-center gap-3 border-t border-slate-200/80 pt-2.5 text-left transition sm:mt-3 sm:pt-3 dark:border-zinc-800"
               title="Hear example"
               aria-label="Hear example"
             >
@@ -768,12 +790,26 @@ export function VerbPage1Tables() {
           </div>
 
           {hasMedia && (
-            <div className="relative min-h-0 overflow-hidden border-t border-slate-200/80 sm:col-span-6 sm:border-t-0 sm:border-l dark:border-zinc-800">
-              <VerbHeroMedia
+            <div className="relative min-h-0 min-w-0 overflow-hidden border-t border-slate-200/80 sm:col-span-6 sm:border-t-0 sm:border-l dark:border-zinc-800">
+             <VerbHeroMedia
                 slides={heroSlides}
                 activeSlideIdx={activeSlideIdx}
                 syncedRowId={syncedRowId}
                 onSpeakText={speakText}
+                onMediaEnded={() => {
+                  if (
+                    typeof window !== "undefined" &&
+                    window.innerWidth < 768 &&
+                    !allRowsClicked
+                  ) {
+                    window.setTimeout(() => {
+                      conjugationsRef.current?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "end",
+                      });
+                    }, 250);
+                  }
+                }}
               />
             </div>
           )}
@@ -781,10 +817,12 @@ export function VerbPage1Tables() {
 
         {/* UNIFIED CONJUGATIONS + VERB ENDINGS CARD */}
         <div
-          className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl dark:bg-zinc-900 ${theme.panel}`}
+          ref={conjugationsRef}
+          className={`flex min-h-0 flex-1 scroll-mt-3 scroll-mb-28 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl dark:bg-zinc-900 ${theme.panel}`}
         >
           <div
-            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-zinc-800 ${theme.head}`}
+            onClick={scrollConjugationsIntoView}
+            className={`flex shrink-0 cursor-pointer flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 md:cursor-default dark:border-zinc-800 ${theme.head}`}
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px] dark:text-zinc-200">
@@ -832,11 +870,13 @@ export function VerbPage1Tables() {
 
             <button
               type="button"
-              onClick={() =>
+              onClick={(e) => {
+                e.stopPropagation();
+                scrollConjugationsIntoView();
                 speakText(
                   rows.map((r) => `${r.subject} ${r.conjugation}`).join(". "),
-                )
-              }
+                );
+              }}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black transition ${theme.soft}`}
             >
               <Volume2 className="h-3.5 w-3.5" />
@@ -857,6 +897,9 @@ export function VerbPage1Tables() {
               return (
                 <div
                   key={row.id}
+                  ref={(el) => {
+                    rowRefs.current[row.id] = el;
+                  }}
                   role="button"
                   tabIndex={0}
                   onClick={() => {
@@ -870,7 +913,7 @@ export function VerbPage1Tables() {
                       void playRowAudio(row, phrase);
                     }
                   }}
-                  className={`grid min-h-[54px] flex-1 cursor-pointer grid-cols-[1fr_auto] items-center gap-3 px-4 py-2.5 transition sm:grid-cols-[84px_112px_1fr_auto] sm:gap-4 sm:py-0 ${
+                  className={`grid min-h-[54px] flex-1 scroll-mb-28 cursor-pointer grid-cols-[1fr_auto] items-center gap-3 px-4 py-2.5 transition sm:grid-cols-[84px_112px_1fr_auto] sm:gap-4 sm:py-0 ${
                     isSelected
                       ? theme.highlight
                       : isHeard
