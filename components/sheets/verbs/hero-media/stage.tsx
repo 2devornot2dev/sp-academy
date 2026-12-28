@@ -56,7 +56,7 @@ export function HeroMediaStage({
   useEffect(() => {
     if (!isActive) return;
     restart();
-  }, [slide.id, replaySignal, restart]);
+  }, [slide.id, replaySignal, isActive, restart]);
 
   // Pause cleanly without resetting frame when covered by modal
   useEffect(() => {
@@ -70,15 +70,25 @@ export function HeroMediaStage({
     onBeatChange?.(beat, phase);
   }, [beat, phase, onBeatChange]);
 
-  // Intro -> playing
+  // Intro -> playing (pre-seek video to 0.00s while hidden behind VerbIntroCard!)
   useEffect(() => {
     if (!isActive || phase !== "intro") return;
+
+    if (hasVideo && videoRef.current) {
+      try {
+        videoRef.current.pause();
+        videoRef.current.currentTime = 0;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+    }
+
     const timer = window.setTimeout(() => {
       setProgress(0);
       setPhase("playing");
     }, INTRO_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [isActive, phase, slide.id, runNonce]);
+  }, [isActive, phase, hasVideo, slide.id, runNonce]);
 
   // Playback runner: real video OR timed image fallback
   useEffect(() => {
@@ -87,7 +97,6 @@ export function HeroMediaStage({
     if (hasVideo) {
       const vid = videoRef.current;
       if (vid) {
-        vid.currentTime = 0;
         vid.play().catch(() => {
           setPhase("ended");
         });
@@ -119,7 +128,7 @@ export function HeroMediaStage({
 
   return (
     <div
-      className={`group/media relative overflow-hidden bg-slate-100 ${
+      className={`group/media relative overflow-hidden bg-slate-100 dark:bg-zinc-900 ${
         compact ? "h-56 w-full sm:h-full" : "aspect-video w-full"
       } ${
         slide.isLoadingImage && !slide.imageUrl && !slide.videoUrl
@@ -127,7 +136,7 @@ export function HeroMediaStage({
           : ""
       }`}
     >
-      {/* Keep <video> mounted permanently so it stays frozen on its exact last frame */}
+      {/* Keep <video> mounted permanently so it stays buffered & frozen on its exact last frame */}
       {hasVideo ? (
         <video
           key={slide.videoUrl}
@@ -168,14 +177,14 @@ export function HeroMediaStage({
         />
       ) : null}
 
-      {/* Soft bottom scrim only while captions are playing */}
+      {/* Soft bottom scrim fades in cleanly as the intro clears */}
       <AnimatePresence>
         {phase === "playing" && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.28 }}
+            transition={{ duration: 0.42, ease: MOTION_EASE }}
             className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-slate-950/80 via-slate-950/38 to-transparent ${
               compact ? "h-32" : "h-44"
             }`}
@@ -183,7 +192,7 @@ export function HeroMediaStage({
         )}
       </AnimatePresence>
 
-      {/* Clean white intro card */}
+      {/* Solid intro card that cross-dissolves cleanly into the already-moving video */}
       <AnimatePresence>
         {phase === "intro" && (
           <VerbIntroCard
@@ -194,16 +203,19 @@ export function HeroMediaStage({
         )}
       </AnimatePresence>
 
-      {/* Crisp white caption sequence during playback */}
-      {phase === "playing" && (
-        <VerbCaptionOverlay
-          slide={slide}
-          rows={rows}
-          spotlightIdx={spotlightIdx}
-          beat={beat}
-          compact={compact}
-        />
-      )}
+      {/* Smoothly staggered caption overlay */}
+      <AnimatePresence>
+        {phase === "playing" && (
+          <VerbCaptionOverlay
+            key={`captions-${slide.id}-${runNonce}`}
+            slide={slide}
+            rows={rows}
+            spotlightIdx={spotlightIdx}
+            beat={beat}
+            compact={compact}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Top-right expand button (inline only) */}
       {onExpand && (
@@ -213,7 +225,7 @@ export function HeroMediaStage({
             onClick={onExpand}
             title="Expand theater view"
             aria-label="Expand theater view"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/85 text-slate-700 shadow-sm ring-1 ring-white backdrop-blur-md transition hover:bg-white hover:text-slate-950"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/85 text-slate-700 shadow-sm ring-1 ring-white backdrop-blur-md transition hover:bg-white hover:text-slate-950 dark:bg-zinc-900/85 dark:text-zinc-200 dark:ring-zinc-700 dark:hover:bg-zinc-900 dark:hover:text-white"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -233,7 +245,7 @@ export function HeroMediaStage({
             transition={{ duration: 0.24, ease: MOTION_EASE }}
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.95 }}
-            className={`absolute z-30 inline-flex items-center gap-1.5 rounded-full bg-white/90 font-bold text-slate-800 shadow-md ring-1 ring-white backdrop-blur-md transition-colors hover:bg-white hover:text-slate-950 ${
+            className={`absolute z-30 inline-flex items-center gap-1.5 rounded-full bg-white/90 font-bold text-slate-800 shadow-md ring-1 ring-white backdrop-blur-md transition-colors hover:bg-white hover:text-slate-950 dark:bg-zinc-900/90 dark:text-zinc-100 dark:ring-zinc-700 dark:hover:bg-zinc-900 dark:hover:text-white ${
               compact
                 ? "bottom-3 right-3 px-2.5 py-1 text-[11px]"
                 : "bottom-4 right-4 px-3.5 py-1.5 text-xs"
@@ -246,7 +258,7 @@ export function HeroMediaStage({
       </AnimatePresence>
 
       {/* Hairline bottom progress bar */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/25">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/25 dark:bg-white/15">
         {phase === "intro" && (
           <motion.div
             key={`intro-bar-${slide.id}-${runNonce}`}

@@ -44,6 +44,7 @@ type Props = {
   ladder?: LadderOverviewData | null;
   isTrial?: boolean;
   roadmap?: CurriculumRoadmapData | null;
+  initialTrack?: "STANDARD" | "HARD";
   skoolVip?: {
     isPaid: boolean;
     userId: string;
@@ -58,6 +59,7 @@ export default function FoundationHubPage({
   lang,
   generationData,
   roadmap = null,
+  initialTrack,
   ladder = null,
   isTrial = false,
   skoolVip,
@@ -81,7 +83,13 @@ export default function FoundationHubPage({
   const standardTrack = path?.standardTrack;
   const hardTrack = path?.hardTrack;
 
+  const completedStandardSpoonsCount =
+    standardTrack?.lessons.filter((l) => Boolean(l.completedAt)).length || 0;
+  const hardModeUnlocked = !isTrial && completedStandardSpoonsCount >= 30;
+
   const [activeTrack, setActiveTrack] = useState<"STANDARD" | "HARD">(() => {
+    if (initialTrack === "HARD" && hardModeUnlocked) return "HARD";
+    if (initialTrack === "STANDARD") return "STANDARD";
     return hardTrack &&
       hardTrack.currentFocus?.data.orderIndex &&
       hardTrack.currentFocus.data.orderIndex > 0
@@ -89,25 +97,31 @@ export default function FoundationHubPage({
       : "STANDARD";
   });
 
-  const completedStandardSpoonsCount =
-    standardTrack?.lessons.filter((l) => Boolean(l.completedAt)).length || 0;
-  const hardModeUnlocked = !isTrial && completedStandardSpoonsCount >= 30;
   const isHardView = activeTrack === "HARD" && hardModeUnlocked;
-  // Restore last chosen track without SSR hydration mismatch
+
+  // Sync cookie/storage once for existing sessions without fighting Frame 1
   useEffect(() => {
     const saved = localStorage.getItem("spoon_track");
-    if (saved === "HARD" && hardModeUnlocked) setActiveTrack("HARD");
-    if (saved === "STANDARD") setActiveTrack("STANDARD");
+    if (!initialTrack && (saved === "HARD" || saved === "STANDARD")) {
+      const next = saved === "HARD" && hardModeUnlocked ? "HARD" : "STANDARD";
+      setActiveTrack(next);
+      document.cookie = `spoon_track=${next}; path=/; max-age=31536000; samesite=lax`;
+      document.documentElement.classList.toggle("dark", next === "HARD");
+      return;
+    }
+    const mode = isHardView ? "HARD" : "STANDARD";
+    localStorage.setItem("spoon_track", mode);
+    document.cookie = `spoon_track=${mode}; path=/; max-age=31536000; samesite=lax`;
+    document.documentElement.classList.toggle("dark", isHardView);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hardModeUnlocked]);
 
-  // Flip the whole app between Light (Standard) and Dark (Hard Mode)
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", isHardView);
-  }, [isHardView]);
-
   const handleSwitchTrack = (track: "STANDARD" | "HARD") => {
-    setActiveTrack(track);
-    localStorage.setItem("spoon_track", track);
+    const next = track === "HARD" && hardModeUnlocked ? "HARD" : "STANDARD";
+    setActiveTrack(next);
+    localStorage.setItem("spoon_track", next);
+    document.cookie = `spoon_track=${next}; path=/; max-age=31536000; samesite=lax`;
+    document.documentElement.classList.toggle("dark", next === "HARD");
   };
 
   const currentTrackData = isHardView && hardTrack ? hardTrack : standardTrack;
@@ -158,15 +172,16 @@ export default function FoundationHubPage({
     Boolean(l.completedAt),
   ).length;
 
+  const boss1Passed = lessons.some(
+    (l) => l.orderIndex === 3 && Boolean((l as any).bossStage?.passed),
+  );
+
   const isTrialComplete =
     isTrial &&
     completedLessonsCount >= 3 &&
+    boss1Passed &&
     !waitingOnVocab &&
-    !waitingOnBoss &&
-    (currentFocus === null ||
-      (currentFocus.type === "SPOON" &&
-        ((currentFocus.data as any)?.orderIndex ?? 0) > 3) ||
-      (currentFocus.type === "BOSS" && Boolean((bossStageObj as any)?.passed)));
+    !waitingOnBoss;
 
   const isGenerating =
     !isTrialComplete && (waitingOnSpoon || waitingOnVocab || waitingOnBoss);
@@ -418,7 +433,7 @@ export default function FoundationHubPage({
 
                 {/* WHILE BAKING ACTION BAR */}
                 {isGenerating && (
-                  <div className="relative overflow-hidden rounded-3xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-4 sm:p-5 text-white shadow-xl">
+                  <div className="relative overflow-hidden rounded-3xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-4 sm:p-5 text-white shadow-xl dark:border-zinc-800">
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                       <div className="flex items-center gap-3.5">
                         <div className="h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-2xl border border-teal-400/40 bg-slate-800">
@@ -486,14 +501,14 @@ export default function FoundationHubPage({
             )}
 
             {/* MOBILE-ONLY TAB BAR */}
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-1.5 shadow-xs lg:hidden">
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white p-1.5 shadow-xs lg:hidden dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900">
               <button
                 type="button"
                 onClick={() => setMobileTab("path")}
                 className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black transition ${
                   mobileTab === "path"
-                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs dark:border-rose-950 dark:from-rose-500 dark:to-red-700"
+                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 }`}
               >
                 <MapIcon className="h-3.5 w-3.5" />
@@ -505,8 +520,8 @@ export default function FoundationHubPage({
                 onClick={() => setMobileTab("skills")}
                 className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black transition ${
                   mobileTab === "skills"
-                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs dark:border-rose-950 dark:from-rose-500 dark:to-red-700"
+                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 }`}
               >
                 <BrainCircuit className="h-3.5 w-3.5" />
@@ -518,8 +533,8 @@ export default function FoundationHubPage({
                 onClick={() => setMobileTab("history")}
                 className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black transition ${
                   mobileTab === "history"
-                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                    ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs dark:border-rose-950 dark:from-rose-500 dark:to-red-700"
+                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 }`}
               >
                 <History className="h-3.5 w-3.5" />
@@ -631,7 +646,7 @@ export default function FoundationHubPage({
                   ? "Challenge Boss Stage"
                   : "Unlock Boss: Start 3-Min AI Chat"
                 : currentFocus?.type === "SHEET" && sheetDue?.sheetTouch
-                  ? `Start Verb Sheet: ${sheetDue.sheetTouch.verb} (Touch ${sheetDue.sheetTouch.touch})`
+                  ? `Start Verb Sheet: ${sheetDue.sheetTouch.verb} (Part ${sheetDue.sheetTouch.touch})`
                   : currentFocus?.type === "BRIDGE"
                     ? "Complete Vocab Bridge"
                     : `Start Spoon ${

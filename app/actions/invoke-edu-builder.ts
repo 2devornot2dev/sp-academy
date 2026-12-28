@@ -16,6 +16,7 @@ import {
   dispatchEduAndSpriteLambdas,
 } from "@/lib/foundation/invoke-helper";
 import type { SpriteSlug } from "@/lib/sprites/voices";
+import { invokeTrialBuilder } from "./invoke-trial-builder";
 
 export type { LessonDbContext };
 
@@ -64,6 +65,10 @@ export async function invokeEduBuilder(
       error:
         "Free trial includes Milestone 1 (Spoons 1–3). Upgrade to unlock Milestone 2!",
     };
+  }
+
+  if (entitlements.isTrial) {
+    return invokeTrialBuilder(payload);
   }
 
   if (!entitlements.isTrial && entitlements.plan !== "ADMIN") {

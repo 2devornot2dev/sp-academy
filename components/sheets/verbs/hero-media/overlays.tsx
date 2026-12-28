@@ -8,7 +8,7 @@ import {
   MOTION_EASE,
   type CaptionBeat,
   type HeroMediaSlide,
-} from "./utils"
+} from "./utils";
 
 interface VerbIntroCardProps {
   slide: HeroMediaSlide;
@@ -18,17 +18,17 @@ interface VerbIntroCardProps {
 export function VerbIntroCard({ slide, compact = false }: VerbIntroCardProps) {
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.35, ease: MOTION_EASE }}
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-white px-6 text-center"
+      initial={{ opacity: 1, scale: 1 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 1.03 }}
+      transition={{ duration: 0.45, ease: MOTION_EASE }}
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-white px-6 text-center dark:bg-zinc-950"
     >
       <div
-        className={`pointer-events-none absolute -top-20 h-52 w-52 rounded-full opacity-[0.09] blur-3xl ${slide.accentClass}`}
+        className={`pointer-events-none absolute -top-20 h-52 w-52 rounded-full opacity-[0.09] blur-3xl dark:opacity-[0.18] ${slide.accentClass}`}
       />
       <div
-        className={`pointer-events-none absolute -bottom-24 h-56 w-56 rounded-full opacity-[0.07] blur-3xl ${slide.accentClass}`}
+        className={`pointer-events-none absolute -bottom-24 h-56 w-56 rounded-full opacity-[0.07] blur-3xl dark:opacity-[0.14] ${slide.accentClass}`}
       />
 
       <div className="relative z-10 flex flex-col items-center">
@@ -36,8 +36,8 @@ export function VerbIntroCard({ slide, compact = false }: VerbIntroCardProps) {
           <motion.p
             initial={{ y: "100%", opacity: 0 }}
             animate={{ y: "0%", opacity: 1 }}
-            transition={{ duration: 0.42, delay: 0.05, ease: MOTION_EASE }}
-            className={`font-bold tracking-[0.22em] text-slate-400 uppercase ${
+            transition={{ duration: 0.4, delay: 0.04, ease: MOTION_EASE }}
+            className={`font-bold tracking-[0.22em] text-slate-400 uppercase dark:text-zinc-500 ${
               compact ? "text-[10px]" : "text-xs"
             }`}
           >
@@ -49,7 +49,7 @@ export function VerbIntroCard({ slide, compact = false }: VerbIntroCardProps) {
           <motion.h3
             initial={{ y: "100%", opacity: 0 }}
             animate={{ y: "0%", opacity: 1 }}
-            transition={{ duration: 0.55, delay: 0.12, ease: MOTION_EASE }}
+            transition={{ duration: 0.5, delay: 0.1, ease: MOTION_EASE }}
             className={`font-serif font-black italic tracking-[-0.025em] ${
               slide.accentTextClass
             } ${compact ? "text-4xl sm:text-5xl" : "text-6xl sm:text-7xl"}`}
@@ -61,7 +61,7 @@ export function VerbIntroCard({ slide, compact = false }: VerbIntroCardProps) {
         <motion.div
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
-          transition={{ duration: 0.48, delay: 0.25, ease: MOTION_EASE }}
+          transition={{ duration: 0.44, delay: 0.22, ease: MOTION_EASE }}
           className={`my-2 h-[2px] origin-center rounded-full ${
             compact ? "w-10" : "my-3.5 w-14"
           } ${slide.accentClass}`}
@@ -72,8 +72,8 @@ export function VerbIntroCard({ slide, compact = false }: VerbIntroCardProps) {
             <motion.p
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: "0%", opacity: 1 }}
-              transition={{ duration: 0.45, delay: 0.32, ease: MOTION_EASE }}
-              className={`font-serif italic font-medium text-slate-500 ${
+              transition={{ duration: 0.42, delay: 0.28, ease: MOTION_EASE }}
+              className={`font-serif italic font-medium text-slate-500 dark:text-zinc-400 ${
                 compact ? "text-sm sm:text-base" : "text-lg sm:text-xl"
               }`}
             >
@@ -108,7 +108,11 @@ export function VerbCaptionOverlay({
   );
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 4 }}
+      transition={{ duration: 0.35, delay: 0.16, ease: MOTION_EASE }}
       className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end ${
         compact ? "px-4 pb-3.5" : "px-7 pb-6"
       }`}
@@ -120,7 +124,7 @@ export function VerbCaptionOverlay({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.26, ease: MOTION_EASE }}
+            transition={{ duration: 0.28, ease: MOTION_EASE }}
             className="flex flex-wrap items-baseline gap-x-4 gap-y-1"
           >
             {rows.map((row, idx) => {
@@ -197,7 +201,7 @@ export function VerbCaptionOverlay({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.26, ease: MOTION_EASE }}
+            transition={{ duration: 0.28, ease: MOTION_EASE }}
             className="flex flex-col items-start gap-1"
           >
             <p
@@ -258,6 +262,6 @@ export function VerbCaptionOverlay({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }

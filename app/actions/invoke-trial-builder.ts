@@ -4,6 +4,9 @@
 import { lambda, createCommand } from "@/lib/aws/lambda";
 import { prisma } from "@/lib/prisma";
 import { setupFirstLesson } from "@/lib/foundation/setup-first-lesson";
+import { setupNextLesson } from "@/lib/foundation/setup-next-lesson";
+import { ensureMilestoneVerbSheet } from "@/lib/foundation/ensure-milestone-sheet";
+import { buildSpritePayload } from "@/lib/foundation/invoke-helper";
 import { Gender, Languages, PaymentStatus, Prisma } from "@prisma/client";
 import { setLiveTaskState } from "@/app/actions/system-task-actions";
 import { notifyNewTrial } from "@/lib/telegram";
@@ -20,8 +23,6 @@ function normalizeGender(g?: string | null): "M" | "F" | "N" {
   return "N";
 }
 
-// Converts "en-US", "fr-FR", "english", "FRENCH" etc. into the Prisma Languages enum.
-// Returns undefined if it can't match, so Prisma leaves the field alone.
 const CODE_TO_ENUM: Record<string, string> = {
   en: "ENGLISH",
   fr: "FRENCH",
@@ -44,70 +45,83 @@ function toLanguage(v?: string | null): Languages | undefined {
 export async function invokeTrialBuilder(
   payload: InvokeEduBuilderPayload,
 ): Promise<InvokeEduBuilderResult> {
+  const day = Math.max(1, Number(payload.spoon) || 1);
+  if (day > 3) {
+    return {
+      ok: false,
+      requiresUpgrade: true,
+      error:
+        "Free trial includes Milestone 1 (Spoons 1–3). Upgrade to unlock Milestone 2!",
+    };
+  }
+
   const cleanGender = normalizeGender(payload.gender);
   const normalizedPayload: InvokeEduBuilderPayload = {
     ...payload,
+    spoon: day,
     gender: cleanGender,
     levelBand: (payload.levelBand || "zero").toLowerCase(),
     goal: (payload.goal || "general").toLowerCase(),
   };
 
-  // 1. Save User languages/gender, mark Billing as TRIAL, & persist LanguageProfile in parallel
-  await Promise.all([
-    prisma.user
-      .update({
-        where: { id: normalizedPayload.userId },
-        data: {
-          nativeLanguage: toLanguage(normalizedPayload.nativeLanguage),
-          targetLanguage: toLanguage(normalizedPayload.targetLanguage),
-          gender: cleanGender as Gender,
+  // 1. On onboarding (Day 1), persist user profile + create TRIAL billing row (never overwriting PAID!)
+  if (day === 1 || normalizedPayload.isOnboarding) {
+    await Promise.all([
+      prisma.user
+        .update({
+          where: { id: normalizedPayload.userId },
+          data: {
+            nativeLanguage: toLanguage(normalizedPayload.nativeLanguage),
+            targetLanguage: toLanguage(normalizedPayload.targetLanguage),
+            gender: cleanGender as Gender,
+          },
+        })
+        .catch((e) => console.warn("User language update skipped:", e)),
+
+      prisma.billingInformation.upsert({
+        where: { userId: normalizedPayload.userId },
+        create: {
+          userId: normalizedPayload.userId,
+          paymentStatus: PaymentStatus.TRIAL,
+          isActive: false, // Prevents accidental PAID entitlement if currentPlan defaults to FOUNDER
         },
-      })
-      .catch((e) => console.warn("User language update skipped:", e)),
+        update: {}, // Never downgrade an existing PAID user back to TRIAL!
+      }),
 
-    prisma.billingInformation.upsert({
-      where: { userId: normalizedPayload.userId },
-      create: {
-        userId: normalizedPayload.userId,
-        paymentStatus: PaymentStatus.TRIAL,
-        isActive: true,
-      },
-      update: {
-        paymentStatus: PaymentStatus.TRIAL,
-        isActive: true,
-      },
-    }),
-
-    normalizedPayload.targetLanguage
-      ? prisma.languageProfile
-          .upsert({
-            where: {
-              userId_languageCode: {
+      normalizedPayload.targetLanguage
+        ? prisma.languageProfile
+            .upsert({
+              where: {
+                userId_languageCode: {
+                  userId: normalizedPayload.userId,
+                  languageCode: normalizedPayload.targetLanguage,
+                },
+              },
+              create: {
                 userId: normalizedPayload.userId,
                 languageCode: normalizedPayload.targetLanguage,
-              },
-            },
-            create: {
-              userId: normalizedPayload.userId,
-              languageCode: normalizedPayload.targetLanguage,
-              levelBand: normalizedPayload.levelBand,
-              goal: normalizedPayload.goal,
-            } as any,
-            update: {
-              levelBand: normalizedPayload.levelBand,
-              goal: normalizedPayload.goal,
-            } as any,
-          })
-          .catch((e) =>
-            console.warn("LanguageProfile levelBand upsert skipped:", e),
-          )
-      : Promise.resolve(),
-  ]);
+                levelBand: normalizedPayload.levelBand,
+                goal: normalizedPayload.goal,
+              } as any,
+              update: {
+                levelBand: normalizedPayload.levelBand,
+                goal: normalizedPayload.goal,
+              } as any,
+            })
+            .catch((e) =>
+              console.warn("LanguageProfile levelBand upsert skipped:", e),
+            )
+        : Promise.resolve(),
+    ]);
+  }
 
-  // 2. Set up Lesson, Course, SystemTask, & SpriteProfile in Postgres
+  // 2. Set up Lesson, Course, SystemTasks & SpriteProfile (Day 1 vs Days 2-3)
   let dbContext;
   try {
-    dbContext = await setupFirstLesson(normalizedPayload);
+    dbContext =
+      normalizedPayload.isOnboarding || !normalizedPayload.foundationCourseId
+        ? await setupFirstLesson(normalizedPayload)
+        : await setupNextLesson(normalizedPayload);
   } catch (error) {
     console.error("❌ Trial lesson setup failed:", error);
     return {
@@ -120,9 +134,9 @@ export async function invokeTrialBuilder(
   const trialLambdaPayload = {
     ...normalizedPayload,
     type: "lang",
-    day: normalizedPayload.spoon || 1,
+    day,
     milestoneIndex: 1,
-    subStep: 1,
+    subStep: day,
     levelBand: normalizedPayload.levelBand,
     goal: normalizedPayload.goal,
     foundationCourseId: dbContext.courseId,
@@ -137,36 +151,77 @@ export async function invokeTrialBuilder(
     targetVoiceId: dbContext.targetVoiceId || normalizedPayload.targetVoiceId,
   };
 
-  // 4. Save payload to the SystemTask
-  await prisma.systemTask
-    .update({
-      where: { id: dbContext.taskId },
-      data: {
-        payload: trialLambdaPayload as unknown as Prisma.InputJsonValue,
-      },
-    })
-    .catch((e) => console.warn("Could not save payload to SystemTask:", e));
+  const spriteDispatches = (dbContext.spriteJobs || []).map((job) => ({
+    taskId: job.taskId,
+    payload: buildSpritePayload(job, {
+      spoonNumber: day,
+      milestoneIndex: 1,
+      milestoneSubStep: day,
+      dbContext,
+      normalizedPayload,
+      resolvedLevelBand: normalizedPayload.levelBand,
+      resolvedGoal: normalizedPayload.goal,
+    }),
+  }));
 
-  // 5. Tell Redis we are building Spoon 1
+  // 4. Save payloads to SystemTasks + ensure Milestone 1 Verb Sheet on Day 1
+  await Promise.all([
+    prisma.systemTask
+      .update({
+        where: { id: dbContext.taskId },
+        data: {
+          payload: trialLambdaPayload as unknown as Prisma.InputJsonValue,
+        },
+      })
+      .catch((e) => console.warn("Could not save payload to SystemTask:", e)),
+    ...spriteDispatches.map((job) =>
+      prisma.systemTask
+        .update({
+          where: { id: job.taskId },
+          data: { payload: job.payload as Prisma.InputJsonValue },
+        })
+        .catch(() => {}),
+    ),
+    day === 1
+      ? ensureMilestoneVerbSheet({
+          milestoneIndex: 1,
+          nativeLanguage: normalizedPayload.nativeLanguage,
+          targetLanguage: normalizedPayload.targetLanguage,
+        }).catch((e) => console.warn("[TRIAL AUTO-SHEET] non-fatal:", e))
+      : Promise.resolve(),
+  ]);
+
+  // 5. Tell Redis we are building Trial Spoon
   await setLiveTaskState(normalizedPayload.userId, {
     taskId: dbContext.taskId,
     taskType: "SPOON_GENERATION",
     status: "BUILDING",
-    label: "Spoon 1 Trial Lesson",
+    label: `Spoon ${day} Trial Lesson`,
     courseId: dbContext.courseId,
-    spoon: 1,
+    spoon: day,
     updatedAt: new Date().toISOString(),
   });
 
-  // 6. Invoke spoon-trial-builder (with rollback cleanup if invocation fails)
+  // 6. Invoke spoon-trial-builder (+ sprite notifications)
   try {
-    const response = await lambda.send(
-      createCommand({
-        functionName: "spoon-trial-builder",
-        payload: { body: JSON.stringify(trialLambdaPayload) },
-        invocationType: "Event",
-      }),
-    );
+    const [response] = await Promise.all([
+      lambda.send(
+        createCommand({
+          functionName: "spoon-trial-builder",
+          payload: { body: JSON.stringify(trialLambdaPayload) },
+          invocationType: "Event",
+        }),
+      ),
+      ...spriteDispatches.map((job) =>
+        lambda.send(
+          createCommand({
+            functionName: "spoon-sprite-builder",
+            payload: { body: JSON.stringify(job.payload) },
+            invocationType: "Event",
+          }),
+        ),
+      ),
+    ]);
 
     if (response.StatusCode !== 202) {
       throw new Error(
@@ -174,7 +229,9 @@ export async function invokeTrialBuilder(
       );
     }
 
-    void notifyNewTrial(normalizedPayload.targetLanguage);
+    if (day === 1) {
+      void notifyNewTrial(normalizedPayload.targetLanguage);
+    }
 
     return { ok: true, lessonId: dbContext.lessonId, taskId: dbContext.taskId };
   } catch (err) {
@@ -187,8 +244,7 @@ export async function invokeTrialBuilder(
             in: [
               dbContext.taskId,
               dbContext.vocabTaskId,
-              ...(dbContext.spriteTaskId ? [dbContext.spriteTaskId] : []),
-              ...(dbContext.bridgeTaskId ? [dbContext.bridgeTaskId] : []),
+              ...(dbContext.spriteJobs || []).map((j) => j.taskId),
             ],
           },
         },

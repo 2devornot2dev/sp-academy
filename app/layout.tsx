@@ -3,11 +3,9 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "sonner";
 
-// Initialize Plus Jakarta Sans (Variable Font)
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  // Defines a CSS variable so we can use it in Tailwind if needed
-  variable: "--font-jakarta", 
+  variable: "--font-jakarta",
 });
 
 export const metadata: Metadata = {
@@ -42,17 +40,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    // Pass the CSS variable to the HTML tag
-    <html lang="en" className={jakarta.variable}>
-      {/* Apply the font class and smooth antialiasing */}
+    <html lang="en" className={jakarta.variable} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('spoon_track')==='HARD')document.documentElement.classList.add('dark');}catch(e){}`,
+          }}
+        />
+      </head>
       <body className={`${jakarta.className} antialiased`}>
-          {children}
-          <Toaster
-            position="bottom-right"
-            richColors
-            theme="system"
-            closeButton
-          />
+        {children}
+        <Toaster
+          position="bottom-right"
+          richColors
+          theme="system"
+          closeButton
+        />
       </body>
     </html>
   );

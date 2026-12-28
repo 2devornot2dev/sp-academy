@@ -3,10 +3,11 @@
 
 import { prisma } from "@/lib/prisma";
 import { toLanguageCode } from "@/lib/languages";
+import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { invokeEduBuilder } from "@/app/actions/invoke-edu-builder";
+import { invokeTrialBuilder } from "@/app/actions/invoke-trial-builder";
 import { triggerMilestoneBossAndNextSpoon } from "@/lib/foundation/trigger-milestone-boss";
 
-// Standard curriculum has 22–23 modules (66–69 Spoons)
 const MAX_STANDARD_MILESTONES = 23;
 
 export async function advanceMilestoneBuildChain({
@@ -28,7 +29,6 @@ export async function advanceMilestoneBuildChain({
             id: true,
             firstName: true,
             gender: true,
-            BillingInformation: { select: { paymentStatus: true } },
           },
         },
       },
@@ -36,8 +36,10 @@ export async function advanceMilestoneBuildChain({
 
     if (!course) return;
 
-    // 🛑 TRIAL GUARD: Spoons 1-3, Bridges 1-3, and Boss 1 are already built in one go!
-    if (course.user?.BillingInformation?.paymentStatus === "TRIAL") {
+    const entitlements = await getUserEntitlements(course.userId);
+
+    // Free Trial covers Milestone 1 only (Spoons 1-3, Bridges 1-3, manger sheet, Boss 1 & Graduation)
+    if (entitlements.isTrial && milestoneIndex > 1) {
       return;
     }
 
@@ -67,7 +69,7 @@ export async function advanceMilestoneBuildChain({
 
       if (existingNextLesson) return;
 
-      await invokeEduBuilder({
+      const builderPayload = {
         userId: course.userId,
         firstName: course.user?.firstName || "Learner",
         gender: course.user?.gender || "N",
@@ -80,7 +82,13 @@ export async function advanceMilestoneBuildChain({
         scriptComfort: "unspecified",
         type: "lang",
         isOnboarding: false,
-      });
+      };
+
+      if (entitlements.isTrial) {
+        await invokeTrialBuilder(builderPayload);
+      } else {
+        await invokeEduBuilder(builderPayload);
+      }
       return;
     }
 
@@ -113,6 +121,7 @@ export async function advanceMilestoneBuildChain({
 
       if (!allLessonsReady || !allBridgesReady) return;
 
+      // Builds Boss Stage + Milestone Graduation (never pre-bakes Milestone 2 for Trial!)
       await triggerMilestoneBossAndNextSpoon({
         userId: course.userId,
         courseId,
@@ -140,19 +149,17 @@ export async function startNextMilestoneDaisyChain({
           select: {
             firstName: true,
             gender: true,
-            BillingInformation: { select: { paymentStatus: true } },
           },
         },
       },
     });
     if (!course) return;
 
-    // 🛑 TRIAL GUARD: Do NOT build Milestone 2 (Spoon 4) while user is on TRIAL
-    if (course.user?.BillingInformation?.paymentStatus === "TRIAL") {
+    const entitlements = await getUserEntitlements(course.userId);
+    if (entitlements.isTrial) {
       return;
     }
 
-    // Cap at the end of the 23-unit curriculum (~69 Spoons)
     if (currentMilestoneIndex >= MAX_STANDARD_MILESTONES) {
       console.log(
         `🏁 [DaisyChain] Course ${courseId} (hard=${course.isHardMode}) reached final Milestone ${currentMilestoneIndex}.`,
@@ -162,7 +169,6 @@ export async function startNextMilestoneDaisyChain({
 
     const nextSpoonNumber = currentMilestoneIndex * 3 + 1;
 
-    // In Hard Mode, do not build a new Hard Mode unit unless the user has at least reached that unit in Standard Mode
     if (course.isHardMode) {
       const standardCourse = await prisma.foundationCourse.findFirst({
         where: { userId: course.userId, isHardMode: false },

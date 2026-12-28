@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Play,
@@ -10,6 +10,13 @@ import {
   Sparkles,
   Volume2,
   Target,
+  Image as ImageIcon,
+  BookOpen,
+  Mic,
+  Headphones,
+  PenTool,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useS3Media } from "@/context/s3-context";
 import { useSprite } from "@/context/sprite-context";
@@ -20,14 +27,14 @@ import { playSfx } from "@/lib/sfx";
 function getLangMeta(
   codeOrName: string | undefined,
   fallbackFlag: string,
-  fallbackLabel: string
+  fallbackLabel: string,
 ) {
   if (!codeOrName) return { flag: fallbackFlag, label: fallbackLabel };
   if (FLAG_MAP[codeOrName]) return FLAG_MAP[codeOrName];
   const found = Object.entries(FLAG_MAP).find(
     ([k, v]) =>
       k.toLowerCase().startsWith(codeOrName.toLowerCase().slice(0, 2)) ||
-      v.label.toLowerCase() === codeOrName.toLowerCase()
+      v.label.toLowerCase() === codeOrName.toLowerCase(),
   );
   return found ? found[1] : { flag: fallbackFlag, label: codeOrName };
 }
@@ -48,14 +55,104 @@ export function IntroStep({
     avatarSrc: ctxAvatarSrc,
   } = useSprite();
   const handoff = data.lessonHandoff || {};
+  const visual = data.visualContent || {};
+  const grammar = data.grammarContent || {};
+  const pron = data.pronunciationData || {};
+  const listening = data.listeningContent || {};
+  const quiz = data.quizContent || {};
+  const freestyle = data.freestyle || {};
 
-  const chunks = handoff.chunks || [];
-  const targetSentence = handoff.targetSentence || "";
-  const freestyleTopic = handoff.freestyleTopic || "";
+  const rawChunks: string[] =
+    grammar?.highlightGroup?.length > 0
+      ? grammar.highlightGroup
+      : handoff.chunks || [];
+  const chunks = rawChunks
+    .filter((c) => typeof c === "string" && c.trim() && !c.includes("("))
+    .slice(0, 5);
+
+  const targetSentence =
+    grammar?.targetSentence || handoff.targetSentence || "";
   const introNative = handoff.introNative || "";
   const introTarget = handoff.introTarget || "";
   const introNativeAudio = handoff.introNativeAudio || "";
   const introTargetAudio = handoff.introTargetAudio || "";
+
+  // Big, readable 1-slide-at-a-time preview of today's drills
+  const planSlides = useMemo(() => {
+    const focusSound = pron?.focusSounds?.[0]?.sound;
+    const quizCount = Array.isArray(quiz?.items) ? quiz.items.length : 4;
+
+    return [
+      {
+        id: "scene",
+        title: "Scene Context",
+        summary:
+          visual?.sceneDescription ||
+          "Listen to your scene partner and pick the natural reply.",
+        icon: ImageIcon,
+        tint: "bg-sky-100 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300",
+      },
+      {
+        id: "grammar",
+        title: "Grammar & Meaning",
+        summary: grammar?.nativeSentence
+          ? `Break down "${grammar.nativeSentence}" word by word with native audio.`
+          : "Explore how every piece of today's phrase fits together.",
+        icon: BookOpen,
+        tint: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+      },
+      {
+        id: "pronunciation",
+        title: "Pronunciation Lab",
+        summary: focusSound
+          ? `Practice speaking out loud — focus sound: ${focusSound}.`
+          : "Speak each part out loud with live word-by-word feedback.",
+        icon: Mic,
+        tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
+      },
+      {
+        id: "listening",
+        title: "Listening Focus",
+        summary: listening?.contrast
+          ? `Spot the difference: ${listening.contrast}.`
+          : "Train your ear and rebuild the spoken sentence from audio tiles.",
+        icon: Headphones,
+        tint: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
+      },
+      {
+        id: "quiz",
+        title: `Knowledge Check (${quizCount} Qs)`,
+        summary:
+          "Quick spoken blanks, sentence reorder, and a grammar check.",
+        icon: PenTool,
+        tint: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
+      },
+      {
+        id: "freestyle",
+        title: "Final Mission (3-Turn Chat)",
+        summary:
+          freestyle?.topic || handoff.freestyleTopic
+            ? `Put it into action in a live voice chat: ${freestyle?.topic || handoff.freestyleTopic}.`
+            : "Use today's phrases in a quick 3-turn live voice roleplay.",
+        icon: Target,
+        tint: "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300",
+      },
+    ];
+  }, [visual, grammar, pron, listening, quiz, freestyle, handoff.freestyleTopic]);
+
+  const [planIdx, setPlanIdx] = useState(0);
+  const [planPaused, setPlanPaused] = useState(false);
+
+  useEffect(() => {
+    if (planPaused || planSlides.length <= 1) return;
+    const t = setInterval(() => {
+      setPlanIdx((prev) => (prev + 1) % planSlides.length);
+    }, 4500);
+    return () => clearInterval(t);
+  }, [planPaused, planSlides.length]);
+
+  const activeSlide = planSlides[planIdx] || planSlides[0];
+  const SlideIcon = activeSlide.icon;
 
   const isVivi =
     profile?.sprite?.slug === "vivi" ||
@@ -70,19 +167,19 @@ export function IntroStep({
   const nativeMeta = getLangMeta(
     data?.nativeLanguage || data?.nativeLang || handoff?.nativeLanguage,
     "🇺🇸",
-    "Native Briefing"
+    "Native Briefing",
   );
   const targetMeta = getLangMeta(
     data?.targetLanguage || data?.targetLang || handoff?.targetLanguage,
     "🇫🇷",
-    "Target Intro"
+    "Target Intro",
   );
 
   const { urls, isLoading } = useS3Media([introNativeAudio, introTargetAudio]);
   const [nativeUrl, targetUrl] = urls;
 
   const [activeAudio, setActiveAudio] = useState<"native" | "target" | null>(
-    null
+    null,
   );
   const [displayedTranscript, setDisplayedTranscript] = useState<
     "native" | "target" | null
@@ -136,24 +233,28 @@ export function IntroStep({
   const isSpeaking = activeAudio !== null;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-4 py-3 sm:px-8 sm:py-6 animate-in fade-in duration-500">
+    <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-4 pt-4 pb-0 sm:px-8 sm:py-6 animate-in fade-in duration-500">
       {/* TOP CONTENT GROUP */}
       <div className="space-y-4 sm:space-y-5">
-        {/* 1. Compact Header */}
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-blue-600 uppercase dark:text-rose-400">
-            <Sparkles className="h-3 w-3" />
-            Mission Briefing with {spriteName}
+        {/* 1. Header */}
+        <div className="flex items-end justify-between gap-2">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-blue-600 uppercase dark:text-rose-400">
+              <Sparkles className="h-3 w-3" />
+              Mission Briefing with {spriteName}
+            </span>
+            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
+              Lesson Overview
+            </h1>
+          </div>
+          <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-extrabold text-slate-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+            ~5 min
           </span>
-          <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
-            Lesson Overview
-          </h1>
         </div>
 
-        {/* 2. UNBOXED SPRITE HEADER + SPEECH BUBBLE */}
+        {/* 2. SPRITE HEADER + AUDIO SWITCHER + SPEECH BUBBLE */}
         <div className="relative">
           <div className="flex items-center gap-3.5">
-            {/* Compact 3D Sprite Avatar */}
             <div className="relative shrink-0">
               {isSpeaking && (
                 <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-sky-400 via-blue-500 to-indigo-500 opacity-35 blur-sm dark:from-rose-500 dark:via-red-500 dark:to-amber-500" />
@@ -189,9 +290,8 @@ export function IntroStep({
               </div>
             </div>
 
-            {/* Right: 2-Column Audio Switcher */}
-            <div className="flex-1">
-              <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
+            <div className="min-w-0 flex-1">
+              <p className="mb-1.5 text-[11px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
                 Listen to {spriteName}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -199,7 +299,7 @@ export function IntroStep({
                   type="button"
                   disabled={isLoading || !nativeUrl}
                   onClick={() => toggleAudio("native")}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-3 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 sm:text-sm ${
                     activeAudio === "native"
                       ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                       : displayedTranscript === "native"
@@ -227,7 +327,7 @@ export function IntroStep({
                   type="button"
                   disabled={isLoading || !targetUrl}
                   onClick={() => toggleAudio("target")}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-3 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 sm:text-sm ${
                     activeAudio === "target"
                       ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                       : displayedTranscript === "target"
@@ -254,7 +354,6 @@ export function IntroStep({
             </div>
           </div>
 
-          {/* Speech Bubble Tail + Transcript Box */}
           <div
             className={`relative mt-3.5 rounded-2xl border-2 px-4 py-3.5 transition-all duration-300 sm:p-5 ${
               activeAudio === "native"
@@ -309,7 +408,7 @@ export function IntroStep({
           onClick={() =>
             targetSentence && speak(targetSentence, { each: true })
           }
-          className="group w-full rounded-2xl border-2 border-b-4 border-sky-200 bg-gradient-to-b from-sky-50/70 to-white px-4 py-3.5 text-left shadow-2xs transition-all hover:border-sky-400 active:translate-y-0.5 active:border-b-2 sm:p-5 sm:text-center dark:border-rose-500/40 dark:border-b-rose-800 dark:from-rose-950/30 dark:to-zinc-950/80 dark:hover:border-rose-400"
+          className="group w-full rounded-2xl border-2 border-b-4 border-sky-200 bg-gradient-to-b from-sky-50/70 to-white px-4 py-3.5 text-center shadow-2xs transition-all hover:border-sky-400 active:translate-y-0.5 active:border-b-2 sm:p-5 dark:border-rose-500/40 dark:border-b-rose-800 dark:from-rose-950/30 dark:to-zinc-950/80 dark:hover:border-rose-400"
         >
           <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-100/90 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-blue-700 uppercase dark:bg-rose-500/20 dark:text-rose-300">
             <Volume2 className="h-3 w-3" />
@@ -320,47 +419,130 @@ export function IntroStep({
           </p>
         </button>
 
-        {/* 4. VOCABULARY & CHUNKS TO MASTER */}
+        {/* 4. KEY CHUNKS */}
         {chunks.length > 0 && (
           <div>
-            <h3 className="mb-2 text-[10px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
+            <h3 className="mb-2 text-[11px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
               Key Building Blocks
             </h3>
-            <div className="flex flex-wrap gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap gap-2">
               {chunks.map((chunk: string, idx: number) => (
-                <span
+                <button
                   key={idx}
-                  className="rounded-xl border border-b-[3px] border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs sm:text-sm dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100"
+                  type="button"
+                  onClick={() => speak(chunk)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-b-[3px] border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-sky-300 hover:text-blue-600 active:translate-y-0.5 active:border-b sm:text-sm dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-rose-500/50"
                 >
-                  {chunk}
-                </span>
+                  <Volume2 className="h-3.5 w-3.5 shrink-0 text-blue-500 dark:text-rose-400" />
+                  <span>{chunk}</span>
+                </button>
               ))}
             </div>
           </div>
         )}
+
+        {/* 5. CLEAN, READABLE CLASS PLAN CAROUSEL (Single card + dots, no micro-tabs) */}
+        <div
+          onMouseEnter={() => setPlanPaused(true)}
+          onMouseLeave={() => setPlanPaused(false)}
+          className="rounded-2xl border-2 border-slate-200/90 bg-slate-50/70 p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-950/70"
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black tracking-widest text-slate-400 uppercase dark:text-zinc-500">
+              Today&apos;s Class Plan • {planIdx + 1} of {planSlides.length}
+            </span>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
+                {planSlides.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-label={`View ${s.title}`}
+                    onClick={() => {
+                      playSfx("tap");
+                      setPlanPaused(true);
+                      setPlanIdx(idx);
+                    }}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      idx === planIdx
+                        ? "w-4 bg-blue-600 dark:bg-rose-500"
+                        : "w-1.5 bg-slate-300 hover:bg-slate-400 dark:bg-zinc-700 dark:hover:bg-zinc-500"
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Previous step"
+                  onClick={() => {
+                    playSfx("tap");
+                    setPlanPaused(true);
+                    setPlanIdx(
+                      (i) => (i - 1 + planSlides.length) % planSlides.length,
+                    );
+                  }}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-sky-300 hover:text-blue-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-rose-500/50"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next step"
+                  onClick={() => {
+                    playSfx("tap");
+                    setPlanPaused(true);
+                    setPlanIdx((i) => (i + 1) % planSlides.length);
+                  }}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-sky-300 hover:text-blue-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-rose-500/50"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="min-h-[56px]">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeSlide.id}
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.16 }}
+                className="flex items-start gap-3"
+              >
+                <span
+                  className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${activeSlide.tint}`}
+                >
+                  <SlideIcon className="h-5 w-5" />
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-black text-slate-900 sm:text-base dark:text-zinc-100">
+                    {activeSlide.title}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed font-semibold text-slate-600 sm:text-sm dark:text-zinc-300">
+                    {activeSlide.summary}
+                  </p>
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
 
-      {/* 5. COMPACT FOOTER */}
-      <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:pt-4 dark:border-zinc-800">
-        {freestyleTopic && (
-          <div className="flex items-center justify-center gap-2 rounded-xl bg-slate-100/80 px-3 py-1.5 sm:justify-start sm:bg-transparent sm:p-0 dark:bg-zinc-800 sm:dark:bg-transparent">
-            <Target className="h-3.5 w-3.5 shrink-0 text-blue-600 sm:h-4 sm:w-4 dark:text-rose-400" />
-            <p className="truncate text-xs font-extrabold text-slate-700 sm:text-sm dark:text-zinc-200">
-              <span className="font-black text-blue-600 uppercase dark:text-rose-400">
-                Goal:{" "}
-              </span>
-              {freestyleTopic}
-            </p>
-          </div>
-        )}
-
+      {/* 6. STICKY MOBILE FOOTER (Clean CTA only) */}
+      <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex justify-end border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:mt-6 sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0 dark:border-zinc-800 dark:bg-zinc-900/95 sm:dark:bg-transparent">
         <button
           type="button"
           onClick={handleStart}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-3.5 text-sm font-black text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:py-4 sm:text-base dark:border-rose-950 dark:from-rose-500 dark:to-red-700 dark:shadow-rose-900/40"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-8 py-3.5 text-sm font-black whitespace-nowrap text-white shadow-md shadow-blue-500/20 transition-all hover:brightness-105 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:py-4 sm:text-base dark:border-rose-950 dark:from-rose-500 dark:to-red-700 dark:shadow-rose-900/40"
         >
           <span>Begin Scene Context</span>
-          <ArrowRight size={18} />
+          <ArrowRight size={18} className="shrink-0" />
         </button>
       </div>
     </div>

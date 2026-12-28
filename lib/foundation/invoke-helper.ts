@@ -155,10 +155,14 @@ export async function claimSubscriptionForUser(
         currentPlan: resolvedPlan,
         billingInterval: interval,
         isActive: true,
+        cancelAtPeriodEnd,
+        paymentStatus: PaymentStatus.PAID,
+        nextBillingDate,
+        lastPaymentDate: new Date(),
       },
     });
 
-    console.log(`✅ Subscription created on-the-fly for ${userId}`);
+    console.log(`✅ Subscription created/upgraded on-the-fly for ${userId}`);
   } catch (error) {
     console.error("❌ Failed to claim subscription:", error);
   }

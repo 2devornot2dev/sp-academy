@@ -1,3 +1,4 @@
+// components/sheets/verbs/drills/drill-inputs.tsx
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -186,18 +187,20 @@ export function DrillActiveCard({
       delay={0.12}
       className={`relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 px-4 py-4 transition-colors duration-300 sm:px-6 lg:col-span-7 ${
         status === "incorrect"
-          ? "border-rose-300 bg-rose-50/35"
+          ? "border-rose-300 bg-rose-50/35 dark:border-rose-500/60 dark:bg-rose-950/30"
           : status === "correct"
-            ? "border-emerald-300 bg-emerald-50/30"
+            ? "border-emerald-300 bg-emerald-50/30 dark:border-emerald-500/60 dark:bg-emerald-950/25"
             : isSecondQuestionVerb
-              ? "border-purple-200/90 bg-purple-50/25"
-              : "border-sky-200/90 bg-sky-50/25"
+              ? "border-purple-200/90 bg-purple-50/25 dark:border-purple-500/30 dark:bg-zinc-900"
+              : "border-sky-200/90 bg-sky-50/25 dark:border-sky-500/30 dark:bg-zinc-900"
       }`}
     >
       <span
         aria-hidden="true"
         className={`pointer-events-none hidden select-none font-serif font-black italic tracking-tighter sm:absolute sm:right-5 sm:top-14 sm:block sm:text-7xl ${
-          isSecondQuestionVerb ? "text-purple-200/55" : "text-sky-200/65"
+          isSecondQuestionVerb
+            ? "text-purple-200/55 dark:text-purple-500/10"
+            : "text-sky-200/65 dark:text-sky-500/10"
         }`}
       >
         #{String(questionIdx + 1).padStart(2, "0")}
@@ -208,13 +211,13 @@ export function DrillActiveCard({
           <span
             className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-black ${
               isSecondQuestionVerb
-                ? "bg-purple-100 text-purple-700"
-                : "bg-sky-100 text-blue-700"
+                ? "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300"
+                : "bg-sky-100 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300"
             }`}
           >
             {questionIdx + 1} of {scopedCount}
           </span>
-          <span className="truncate text-xs font-bold tracking-wide text-slate-500 uppercase">
+          <span className="truncate text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-zinc-400">
             {question.sectionTitle || "Drill"} #{questionIdx + 1}
           </span>
         </div>
@@ -222,11 +225,13 @@ export function DrillActiveCard({
         <button
           type="button"
           onClick={onAskHint}
-          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3"
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-b-2 border-slate-200 border-b-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-600 sm:px-3 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-sky-500/50 dark:hover:text-sky-300"
         >
           <HelpCircle
             className={`h-3.5 w-3.5 ${
-              isSecondQuestionVerb ? "text-purple-500" : "text-blue-500"
+              isSecondQuestionVerb
+                ? "text-purple-500 dark:text-purple-400"
+                : "text-blue-500 dark:text-sky-400"
             }`}
           />
           <span>Hint</span>
@@ -234,57 +239,70 @@ export function DrillActiveCard({
       </div>
 
       <div className="relative z-10 my-auto py-1">
-        <div className="text-xl font-black tracking-tight text-slate-900 sm:text-3xl">
+        <div className="text-xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
           <div className="flex flex-wrap items-center gap-2">
             <span>{splitPrompt[0]}</span>
-            <input
-              type="text"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              value={answerValue}
-              onChange={(e) => onChangeAnswer(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  onSubmit();
-                }
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmit();
               }}
-              placeholder="verb..."
-              className={`w-32 rounded-2xl border-2 bg-white px-3 py-1 text-center font-serif text-lg font-black italic shadow-inner focus:outline-none sm:w-36 sm:text-2xl ${
-                status === "incorrect"
-                  ? "border-rose-400 text-rose-700 focus:border-rose-600"
-                  : status === "correct"
-                    ? "border-emerald-400 text-emerald-700 focus:border-emerald-600"
-                    : isSecondQuestionVerb
-                      ? "border-purple-400 text-purple-700 focus:border-purple-600"
-                      : "border-sky-400 text-blue-700 focus:border-blue-600"
-              }`}
-            />
+              className="inline-flex"
+            >
+              <input
+                type="text"
+                inputMode="text"
+                enterKeyHint={isOnFinalBlank ? "done" : "go"}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={answerValue}
+                onChange={(e) => onChangeAnswer(e.target.value)}
+                placeholder="verb..."
+                className={`w-32 rounded-2xl border-2 bg-white px-3 py-1 text-center font-serif text-lg font-black italic shadow-inner focus:outline-none sm:w-36 sm:text-2xl dark:bg-zinc-950 ${
+                  status === "incorrect"
+                    ? "border-rose-400 text-rose-700 focus:border-rose-600 dark:border-rose-500 dark:text-rose-300"
+                    : status === "correct"
+                      ? "border-emerald-400 text-emerald-700 focus:border-emerald-600 dark:border-emerald-500 dark:text-emerald-300"
+                      : isSecondQuestionVerb
+                        ? "border-purple-400 text-purple-700 focus:border-purple-600 dark:border-purple-500/70 dark:text-purple-300"
+                        : "border-sky-400 text-blue-700 focus:border-blue-600 dark:border-sky-500/70 dark:text-sky-300"
+                }`}
+              />
+              <button
+                type="submit"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+              >
+                Submit
+              </button>
+            </form>
           </div>
 
           {splitPrompt[1]?.trim() && (
-            <div className="mt-1 block w-full text-slate-900">
+            <div className="mt-1 block w-full text-slate-900 dark:text-zinc-100">
               {splitPrompt[1].trim()}
             </div>
           )}
         </div>
 
         {question.translation && (
-          <p className="mt-1.5 text-xs font-medium italic text-slate-500 sm:text-sm">
+          <p className="mt-1.5 text-xs font-medium italic text-slate-500 sm:text-sm dark:text-zinc-400">
             &ldquo;{question.translation}&rdquo;
           </p>
         )}
 
         {isListening && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 ring-1 ring-rose-200">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600 ring-1 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:ring-rose-500/40">
             <span className="h-2 w-2 animate-ping rounded-full bg-rose-500" />
             <span>Say the full sentence out loud...</span>
           </p>
         )}
 
         {!isListening && activeMicError && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-500/40">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{activeMicError}</span>
           </p>
@@ -301,7 +319,7 @@ export function DrillActiveCard({
         )}
 
         {status === "incorrect" && !speechFeedback && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span>
               {answerValue.trim()
@@ -313,10 +331,13 @@ export function DrillActiveCard({
       </div>
 
       <div className="relative z-10 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-slate-400 sm:text-xs">
+        <span className="text-[11px] font-medium text-slate-400 sm:text-xs dark:text-zinc-500">
           <span className="hidden sm:inline">
-            Press <strong className="font-bold text-slate-600">Enter</strong> to
-            check •{" "}
+            Press{" "}
+            <strong className="font-bold text-slate-600 dark:text-zinc-300">
+              Enter
+            </strong>{" "}
+            to check •{" "}
           </span>
           {isPartialTouch
             ? `${progressCount}/${scopedCount} correct`
@@ -333,7 +354,7 @@ export function DrillActiveCard({
                 isListening
                   ? "animate-pulse border-rose-800 bg-gradient-to-b from-rose-500 to-red-600 text-white"
                   : isAnalyzing
-                    ? "border-slate-300 bg-slate-100 text-slate-500"
+                    ? "border-slate-300 bg-slate-100 text-slate-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
                     : "border-orange-700 bg-gradient-to-b from-amber-400 to-orange-500 text-white"
               }`}
               title={
@@ -413,19 +434,19 @@ export function DrillList({
             key={group.title}
             y={16}
             delay={0.16 + gIdx * 0.06}
-            className="overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xs"
+            className="overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900"
           >
             <div
-              className={`border-b border-slate-100 px-4 py-1.5 text-[11px] font-black tracking-wider uppercase ${
+              className={`border-b border-slate-100 px-4 py-1.5 text-[11px] font-black tracking-wider uppercase dark:border-zinc-800 ${
                 isSecondGroup
-                  ? "bg-purple-50/70 text-purple-900"
-                  : "bg-sky-50/70 text-blue-900"
+                  ? "bg-purple-50/70 text-purple-900 dark:bg-purple-950/40 dark:text-purple-300"
+                  : "bg-sky-50/70 text-blue-900 dark:bg-sky-950/40 dark:text-sky-300"
               }`}
             >
               {group.title}
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-zinc-800">
               {group.items.map((q, qIdx) => {
                 const isFocused =
                   !showCompletionSpotlight && activeQuestionId === q.id;
@@ -444,47 +465,62 @@ export function DrillList({
                     className={`flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-xs transition sm:px-4 sm:py-1.5 ${
                       isFocused
                         ? isSecondGroup
-                          ? "bg-purple-50/70 ring-1 ring-inset ring-purple-400"
-                          : "bg-sky-50/70 ring-1 ring-inset ring-blue-400"
-                        : "hover:bg-slate-50"
+                          ? "bg-purple-50/70 ring-1 ring-inset ring-purple-400 dark:bg-purple-950/35 dark:ring-purple-500/60"
+                          : "bg-sky-50/70 ring-1 ring-inset ring-blue-400 dark:bg-sky-950/35 dark:ring-sky-500/60"
+                        : "hover:bg-slate-50 dark:hover:bg-zinc-800/50"
                     }`}
                   >
                     <div
                       onClick={() => onFocusQuestion(q.id)}
-                      className="flex flex-1 flex-wrap items-center gap-1.5 font-bold text-slate-800"
+                      className="flex flex-1 flex-wrap items-center gap-1.5 font-bold text-slate-800 dark:text-zinc-200"
                     >
-                      <span className="w-4 text-slate-400">{displayNum}.</span>
+                      <span className="w-4 text-slate-400 dark:text-zinc-500">
+                        {displayNum}.
+                      </span>
                       <span>{parts[0]}</span>
-                      <input
-                        type="text"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        value={answers[q.id] || ""}
-                        onFocus={() => onFocusQuestion(q.id)}
-                        onChange={(e) => onChangeAnswer(q.id, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            onSubmit();
-                          }
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          onSubmit();
                         }}
-                        className={`w-24 rounded-full border px-2.5 py-0.5 text-center text-xs font-black transition focus:outline-none ${
-                          status === "correct"
-                            ? "border-emerald-400 bg-emerald-100/80 text-emerald-900"
-                            : status === "incorrect"
-                              ? "border-rose-400 bg-rose-50 text-rose-800"
-                              : "border-slate-300 bg-slate-50 text-slate-700"
-                        }`}
-                      />
+                        className="inline-flex"
+                      >
+                        <input
+                          type="text"
+                          inputMode="text"
+                          enterKeyHint="go"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          value={answers[q.id] || ""}
+                          onFocus={() => onFocusQuestion(q.id)}
+                          onChange={(e) => onChangeAnswer(q.id, e.target.value)}
+                          className={`w-24 rounded-full border px-2.5 py-0.5 text-center text-xs font-black transition focus:outline-none ${
+                            status === "correct"
+                              ? "border-emerald-400 bg-emerald-100/80 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-500/20 dark:text-emerald-300"
+                              : status === "incorrect"
+                                ? "border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-500/60 dark:bg-rose-950/40 dark:text-rose-300"
+                                : "border-slate-300 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                          }`}
+                        />
+                        <button
+                          type="submit"
+                          className="sr-only"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                        >
+                          Submit
+                        </button>
+                      </form>
                       <span>{parts[1]}</span>
                     </div>
 
                     {status === "correct" && (
-                      <Check className="h-4 w-4 shrink-0 stroke-[3] text-emerald-600" />
+                      <Check className="h-4 w-4 shrink-0 stroke-[3] text-emerald-600 dark:text-emerald-400" />
                     )}
                     {status === "incorrect" && (
-                      <X className="h-4 w-4 shrink-0 stroke-[3] text-rose-500" />
+                      <X className="h-4 w-4 shrink-0 stroke-[3] text-rose-500 dark:text-rose-400" />
                     )}
                   </Reveal>
                 );

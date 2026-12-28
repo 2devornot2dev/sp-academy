@@ -15,9 +15,11 @@ import {
   Sparkles,
   X,
   ArrowRight,
+  CheckCircle2,
 } from "lucide-react";
 import { useS3Media } from "@/context/s3-context";
 import { useSprite } from "@/context/sprite-context";
+import { useSpeakWord } from "@/components/foundation/word-tap";
 import { playSfx } from "@/lib/sfx";
 import { WordMatrix } from "./matrix/word-matrix";
 
@@ -40,14 +42,14 @@ const FLAG_MAP: Record<string, { flag: string; label: string }> = {
 function getLangMeta(
   codeOrName: string | undefined,
   fallbackFlag: string,
-  fallbackLabel: string
+  fallbackLabel: string,
 ) {
   if (!codeOrName) return { flag: fallbackFlag, label: fallbackLabel };
   if (FLAG_MAP[codeOrName]) return FLAG_MAP[codeOrName];
   const found = Object.entries(FLAG_MAP).find(
     ([k, v]) =>
       k.toLowerCase().startsWith(codeOrName.toLowerCase().slice(0, 2)) ||
-      v.label.toLowerCase() === codeOrName.toLowerCase()
+      v.label.toLowerCase() === codeOrName.toLowerCase(),
   );
   return found ? found[1] : { flag: fallbackFlag, label: codeOrName };
 }
@@ -65,6 +67,7 @@ export function OutroStep({
   spriteGender?: "male" | "female";
   onFinish: (feedback: Feedback) => Promise<void>;
 }) {
+  const speak = useSpeakWord();
   const {
     profile,
     spriteName: ctxSpriteName,
@@ -76,6 +79,10 @@ export function OutroStep({
     handoff.outroTargetAudio,
   ]);
   const [nativeUrl, targetUrl] = urls;
+
+  const targetSentence =
+    data.grammarContent?.targetSentence || handoff.targetSentence || "";
+  const spoonNum = data.orderIndex || 1;
 
   const isVivi =
     profile?.sprite?.slug === "vivi" ||
@@ -90,7 +97,7 @@ export function OutroStep({
   const nativeMeta = getLangMeta(
     data?.nativeLanguage || data?.nativeLang || handoff?.nativeLanguage,
     "🇺🇸",
-    "Native Debrief"
+    "Native Debrief",
   );
   const targetMeta = getLangMeta(
     targetLang ||
@@ -98,11 +105,11 @@ export function OutroStep({
       data?.targetLang ||
       handoff?.targetLanguage,
     "🇫🇷",
-    "Target Debrief"
+    "Target Debrief",
   );
 
   const [activeAudio, setActiveAudio] = useState<"native" | "target" | null>(
-    null
+    null,
   );
   const [displayedTranscript, setDisplayedTranscript] = useState<
     "native" | "target" | null
@@ -130,11 +137,11 @@ export function OutroStep({
           const { words } = await res.json();
           if (words && words.length > 0) {
             const sorted = words.sort(
-              (a: any, b: any) => b.masteryScore - a.masteryScore
+              (a: any, b: any) => b.masteryScore - a.masteryScore,
             );
             const avg = Math.round(
               words.reduce((acc: number, w: any) => acc + w.masteryScore, 0) /
-                words.length
+                words.length,
             );
             setMatrixStats({
               totalWords: words.length,
@@ -204,20 +211,28 @@ export function OutroStep({
 
   return (
     <>
-      <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-4 py-3 sm:px-8 sm:py-6 animate-in fade-in duration-500">
-        <div className="space-y-4 sm:space-y-5">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-widest text-emerald-600 uppercase dark:text-emerald-400">
-              <Sparkles className="h-3 w-3" />
-              Mission Debrief with {spriteName}
+      <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-between overflow-y-auto px-3.5 pt-3 pb-0 sm:px-8 sm:py-6 animate-in fade-in duration-500">
+        {/* TOP CONTENT */}
+        <div className="space-y-3 sm:space-y-4">
+          <div className="flex items-end justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black tracking-widest text-emerald-600 uppercase dark:text-emerald-400">
+                <Sparkles className="h-3 w-3" />
+                Mission Debrief with {spriteName}
+              </span>
+              <h1 className="mt-0.5 text-xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
+                Mission Accomplished!
+              </h1>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <CheckCircle2 className="h-3 w-3" />
+              Spoon {spoonNum}
             </span>
-            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-100">
-              Mission Accomplished!
-            </h1>
           </div>
 
+          {/* SPRITE DEBRIEF */}
           <div className="relative">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3">
               <div className="relative shrink-0">
                 {isSpeaking && (
                   <span className="absolute -inset-1.5 animate-pulse rounded-2xl bg-gradient-to-tr from-emerald-400 via-teal-500 to-sky-500 opacity-35 blur-sm" />
@@ -234,7 +249,7 @@ export function OutroStep({
                     duration: 1.4,
                     ease: "easeInOut",
                   }}
-                  className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-b-4 border-emerald-200 bg-gradient-to-b from-emerald-100/90 to-white shadow-md sm:h-20 sm:w-20 dark:border-emerald-500/40 dark:from-zinc-800 dark:to-zinc-900"
+                  className="relative h-14 w-14 overflow-hidden rounded-2xl border-2 border-b-4 border-emerald-200 bg-gradient-to-b from-emerald-100/90 to-white shadow-md sm:h-20 sm:w-20 dark:border-emerald-500/40 dark:from-zinc-800 dark:to-zinc-900"
                 >
                   <img
                     src={spriteSrc}
@@ -253,8 +268,8 @@ export function OutroStep({
                 </div>
               </div>
 
-              <div className="flex-1">
-                <p className="mb-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
+              <div className="min-w-0 flex-1">
+                <p className="mb-1 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-zinc-500">
                   Listen to {spriteName}&apos;s Debrief
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -262,7 +277,7 @@ export function OutroStep({
                     type="button"
                     disabled={isLoading || !nativeUrl}
                     onClick={() => toggleAudio("native")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 sm:py-2.5 ${
                       activeAudio === "native"
                         ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                         : displayedTranscript === "native"
@@ -292,7 +307,7 @@ export function OutroStep({
                     type="button"
                     disabled={isLoading || !targetUrl}
                     onClick={() => toggleAudio("target")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2.5 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 ${
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-b-[3px] px-2.5 py-2 text-xs font-black transition-all active:translate-y-0.5 active:border-b-0 disabled:opacity-40 sm:py-2.5 ${
                       activeAudio === "target"
                         ? "border-rose-700 bg-gradient-to-b from-rose-400 to-rose-600 text-white shadow-sm"
                         : displayedTranscript === "target"
@@ -312,7 +327,7 @@ export function OutroStep({
                       </>
                     ) : (
                       <>
-                        <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
+                        <Play className="h-3 w-3 shrink-0 fill-current" />
                         <span className="truncate">In Target</span>
                       </>
                     )}
@@ -322,7 +337,7 @@ export function OutroStep({
             </div>
 
             <div
-              className={`relative mt-3.5 rounded-2xl border-2 px-4 py-3.5 transition-all duration-300 sm:p-5 ${
+              className={`relative mt-3 rounded-2xl border-2 px-3.5 py-2.5 transition-all duration-300 sm:mt-3.5 sm:p-4 ${
                 activeAudio === "native"
                   ? "border-emerald-400 bg-emerald-50/40 shadow-sm dark:border-emerald-500 dark:bg-emerald-950/40"
                   : activeAudio === "target"
@@ -331,7 +346,7 @@ export function OutroStep({
               }`}
             >
               <div
-                className={`absolute -top-2 left-6 h-3.5 w-3.5 rotate-45 border-t-2 border-l-2 transition-colors duration-300 sm:left-8 ${
+                className={`absolute -top-2 left-5 h-3.5 w-3.5 rotate-45 border-t-2 border-l-2 transition-colors duration-300 sm:left-8 ${
                   activeAudio === "native"
                     ? "border-emerald-400 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950"
                     : activeAudio === "target"
@@ -348,7 +363,7 @@ export function OutroStep({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -3 }}
                     transition={{ duration: 0.15 }}
-                    className="text-sm leading-relaxed font-bold text-teal-950 sm:text-base dark:text-teal-200"
+                    className="text-xs leading-relaxed font-bold text-teal-950 sm:text-base dark:text-teal-200"
                   >
                     {handoff.outroTarget}
                   </motion.p>
@@ -359,7 +374,7 @@ export function OutroStep({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -3 }}
                     transition={{ duration: 0.15 }}
-                    className="text-sm leading-relaxed font-semibold text-slate-700 sm:text-base dark:text-zinc-200"
+                    className="text-xs leading-relaxed font-semibold text-slate-700 sm:text-base dark:text-zinc-200"
                   >
                     {handoff.outroNative ||
                       `Tap a button above to hear ${spriteName}'s mission debrief.`}
@@ -369,6 +384,26 @@ export function OutroStep({
             </div>
           </div>
 
+          {/* MASTERED PHRASE RECAP (Tap-to-hear) */}
+          {targetSentence && (
+            <button
+              type="button"
+              onClick={() => speak(targetSentence, { each: true })}
+              className="flex w-full items-center justify-between gap-2.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-left transition hover:border-emerald-400 dark:border-emerald-500/30 dark:bg-emerald-950/25 dark:hover:border-emerald-500/60"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="block text-[9px] font-black tracking-widest text-emerald-700 uppercase dark:text-emerald-400">
+                  Today&apos;s Mastered Phrase • Tap to Hear
+                </span>
+                <p className="truncate text-sm font-black text-slate-900 sm:text-base dark:text-zinc-100">
+                  &ldquo;{targetSentence}&rdquo;
+                </p>
+              </div>
+              <Volume2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            </button>
+          )}
+
+          {/* MINI MATRIX BANNER */}
           <div
             onClick={() => {
               if (!isMatrixLoading) {
@@ -387,13 +422,20 @@ export function OutroStep({
                 }
               }
             }}
-            className="group relative cursor-pointer overflow-hidden rounded-2xl bg-slate-900 p-4 shadow-md transition-all hover:brightness-105 active:scale-[0.99] sm:p-5 dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-800"
+            className="group relative cursor-pointer overflow-hidden rounded-2xl bg-slate-900 p-3.5 shadow-md transition-all hover:brightness-105 active:scale-[0.99] sm:p-4 dark:bg-zinc-950 dark:ring-1 dark:ring-zinc-800"
           >
             <div className="relative z-10 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[10px] font-black tracking-widest text-sky-400 uppercase">
-                  <BrainCircuit size={14} />
-                  <span>Matrix Synced</span>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-black tracking-widest text-sky-400 uppercase">
+                  <span className="inline-flex items-center gap-1">
+                    <BrainCircuit size={13} />
+                    <span>Matrix Synced</span>
+                  </span>
+                  {!isMatrixLoading && matrixStats.avgMastery > 0 && (
+                    <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                      {matrixStats.avgMastery}% Avg Mastery
+                    </span>
+                  )}
                 </div>
 
                 {isMatrixLoading ? (
@@ -402,31 +444,39 @@ export function OutroStep({
                     <span>Compiling stats...</span>
                   </div>
                 ) : (
-                  <h3 className="mt-0.5 text-lg font-black text-white sm:text-xl">
+                  <h3 className="mt-0.5 text-base font-black text-white sm:text-xl">
                     {matrixStats.totalWords} Words Tracked
                   </h3>
                 )}
               </div>
 
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-900 shadow-2xs transition-transform group-hover:translate-x-0.5 sm:px-4 sm:py-2.5">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-black text-slate-900 shadow-2xs transition-transform group-hover:translate-x-0.5 sm:px-4 sm:py-2">
                 <span>Details</span>
-                <ChevronRight size={15} />
+                <ChevronRight size={14} />
               </span>
             </div>
 
             {!isMatrixLoading && matrixStats.topWords.length > 0 && (
-              <div className="relative z-10 mt-3 flex flex-wrap gap-1.5">
-                {matrixStats.topWords.map((w, idx) => (
+              <div className="relative z-10 mt-2.5 flex flex-wrap gap-1.5">
+                {matrixStats.topWords.slice(0, 3).map((w, idx) => (
                   <span
                     key={idx}
-                    className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200 dark:border-zinc-700 dark:bg-zinc-900"
+                    className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[11px] font-semibold text-slate-200 dark:border-zinc-700 dark:bg-zinc-900"
                   >
                     {w.word}
                   </span>
                 ))}
-                {matrixStats.totalWords > 5 && (
-                  <span className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 dark:border-zinc-700 dark:bg-zinc-900">
-                    +{matrixStats.totalWords - 5} more
+                {matrixStats.topWords.slice(3, 5).map((w, idx) => (
+                  <span
+                    key={`sm-${idx}`}
+                    className="hidden sm:inline-block rounded-lg border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[11px] font-semibold text-slate-200 dark:border-zinc-700 dark:bg-zinc-900"
+                  >
+                    {w.word}
+                  </span>
+                ))}
+                {matrixStats.totalWords > 3 && (
+                  <span className="rounded-lg border border-slate-700/80 bg-slate-800/90 px-2 py-0.5 text-[11px] font-semibold text-slate-400 dark:border-zinc-700 dark:bg-zinc-900">
+                    +{matrixStats.totalWords - 3} more
                   </span>
                 )}
               </div>
@@ -436,31 +486,32 @@ export function OutroStep({
           </div>
         </div>
 
-        <div className="mt-4 border-t border-slate-100 pt-3.5 sm:mt-6 sm:pt-5 dark:border-zinc-800">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-black tracking-wider text-slate-700 uppercase dark:text-zinc-300">
+        {/* STICKY MOBILE FEEDBACK & COMPLETE BAR */}
+        <div className="sticky bottom-0 z-20 -mx-3.5 mt-4 border-t border-slate-100 bg-white/95 px-3.5 py-3 backdrop-blur-md sm:static sm:mx-0 sm:mt-5 sm:bg-transparent sm:px-0 sm:pt-4 sm:pb-0 dark:border-zinc-800 dark:bg-zinc-900/95 sm:dark:bg-transparent">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-[11px] font-black tracking-wider text-slate-700 uppercase sm:text-xs dark:text-zinc-300">
               How was today&apos;s Spoon?
             </h3>
             {!feedback && (
-              <span className="text-[11px] font-bold text-slate-400 dark:text-zinc-500">
+              <span className="text-[10px] font-bold text-slate-400 sm:text-[11px] dark:text-zinc-500">
                 Select one to finish
               </span>
             )}
           </div>
 
-          <div className="mb-3.5 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="mb-2.5 grid grid-cols-3 gap-2 sm:mb-3 sm:gap-3">
             <button
               type="button"
               onClick={() => handleSelectFeedback("hard")}
               disabled={isFinishing}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 py-2 px-2.5 transition-all active:translate-y-0.5 active:border-b-2 sm:gap-2 sm:py-2.5 sm:px-3 ${
                 feedback === "hard"
                   ? "border-rose-600 bg-rose-50 text-rose-700 shadow-xs dark:border-rose-500 dark:bg-rose-500/20 dark:text-rose-300"
                   : "border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/40 hover:text-rose-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-rose-500/50 dark:hover:bg-rose-950/30 dark:hover:text-rose-300"
               }`}
             >
-              <Frown size={20} className="shrink-0" />
-              <span className="text-xs font-black tracking-wider uppercase">
+              <Frown size={18} className="shrink-0" />
+              <span className="text-[11px] font-black tracking-wider uppercase sm:text-xs">
                 Hard
               </span>
             </button>
@@ -469,14 +520,14 @@ export function OutroStep({
               type="button"
               onClick={() => handleSelectFeedback("ok")}
               disabled={isFinishing}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 py-2 px-2.5 transition-all active:translate-y-0.5 active:border-b-2 sm:gap-2 sm:py-2.5 sm:px-3 ${
                 feedback === "ok"
                   ? "border-blue-600 bg-blue-50 text-blue-700 shadow-xs dark:border-sky-500 dark:bg-sky-500/20 dark:text-sky-300"
                   : "border-slate-200 bg-white text-slate-500 hover:border-blue-200 hover:bg-blue-50/40 hover:text-blue-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-sky-500/50 dark:hover:bg-sky-950/30 dark:hover:text-sky-300"
               }`}
             >
-              <Meh size={20} className="shrink-0" />
-              <span className="text-xs font-black tracking-wider uppercase">
+              <Meh size={18} className="shrink-0" />
+              <span className="text-[11px] font-black tracking-wider uppercase sm:text-xs">
                 OK
               </span>
             </button>
@@ -485,14 +536,14 @@ export function OutroStep({
               type="button"
               onClick={() => handleSelectFeedback("easy")}
               disabled={isFinishing}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 border-b-4 py-2.5 px-3 transition-all active:translate-y-0.5 active:border-b-2 ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 py-2 px-2.5 transition-all active:translate-y-0.5 active:border-b-2 sm:gap-2 sm:py-2.5 sm:px-3 ${
                 feedback === "easy"
                   ? "border-emerald-600 bg-emerald-50 text-emerald-700 shadow-xs dark:border-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-300"
                   : "border-slate-200 bg-white text-slate-500 hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-600 dark:border-zinc-700 dark:border-b-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-emerald-500/50 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-300"
               }`}
             >
-              <Smile size={20} className="shrink-0" />
-              <span className="text-xs font-black tracking-wider uppercase">
+              <Smile size={18} className="shrink-0" />
+              <span className="text-[11px] font-black tracking-wider uppercase sm:text-xs">
                 Easy
               </span>
             </button>
@@ -502,7 +553,7 @@ export function OutroStep({
             type="button"
             onClick={handleFinish}
             disabled={!feedback || isFinishing}
-            className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-8 py-3.5 text-sm font-black transition-all sm:py-4 sm:text-base ${
+            className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-8 py-3 text-sm font-black whitespace-nowrap transition-all sm:py-3.5 sm:text-base ${
               feedback && !isFinishing
                 ? "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md shadow-blue-500/20 hover:brightness-105 active:translate-y-0.5 active:border-b-0 dark:border-rose-950 dark:from-rose-500 dark:to-red-700"
                 : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-500"
@@ -515,7 +566,7 @@ export function OutroStep({
               </>
             ) : (
               <>
-                <span>Complete Lesson</span>
+                <span>Complete Spoon {spoonNum}</span>
                 <ArrowRight size={18} />
               </>
             )}
@@ -529,6 +580,7 @@ export function OutroStep({
         </div>
       </div>
 
+      {/* FULL MATRIX SLIDE-OVER DRAWER */}
       <AnimatePresence>
         {isDrawerOpen && (
           <div className="fixed inset-0 z-50 flex justify-end">

@@ -4,6 +4,7 @@ import { LevelBand } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
 import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
+import { getUserEntitlements } from "@/lib/billing/entitlements";
 
 type VisualContent = { imageS3Key?: string; altText?: string } | null;
 
@@ -104,6 +105,7 @@ async function hydrateTrack(
     createdAt: Date;
   }>,
   hitDailyCap: boolean,
+  isTrial: boolean,
 ) {
   if (!course) return null;
 
@@ -155,8 +157,6 @@ async function hydrateTrack(
     }),
   ]);
 
-  // Deterministically select ONE sheet per milestone (orderIndex) matching userLevelBand
-  // Fallback order: exact userLevelBand > legacy (null) > any other band
   const bestSheetByMilestone = new Map<number, (typeof verbSheets)[number]>();
   const rankSheet = (s: (typeof verbSheets)[number]) => {
     if (s.levelBand === userLevelBand) return 3;
@@ -175,9 +175,23 @@ async function hydrateTrack(
     }
   }
 
+  // On Trial, pin the "manger" / "comer" / "eat" verb sheet to Milestone 1 without disturbing Paid order
+  if (isTrial) {
+    const trialEatSheet = verbSheets
+      .filter((s) =>
+        (s.targets || []).some((t) =>
+          /^(manger|comer|to eat|eat)$/i.test(t.trim()),
+        ),
+      )
+      .sort((a, b) => rankSheet(b) - rankSheet(a))[0];
+
+    if (trialEatSheet) {
+      bestSheetByMilestone.set(1, trialEatSheet);
+    }
+  }
+
   const selectedVerbSheets = Array.from(bestSheetByMilestone.values());
 
-  // Index SpoonSheets by orderIndex (1 = Milestone 1, 2 = Milestone 2, etc.)
   const resolvedSheetsByMilestone = new Map<
     number,
     {
@@ -270,7 +284,10 @@ async function hydrateTrack(
         "";
       const cleanMeaning = rawMeaning.replace(/\s*\([^)]*\)/g, "").trim();
 
-      resolvedSheetsByMilestone.set(s.orderIndex, {
+      const targetMilestone =
+        isTrial && bestSheetByMilestone.get(1)?.id === s.id ? 1 : s.orderIndex;
+
+      resolvedSheetsByMilestone.set(targetMilestone, {
         sheetId: s.id,
         verb: s.targets?.[0] || s.title,
         meaning: cleanMeaning,
@@ -337,7 +354,10 @@ async function hydrateTrack(
       );
 
       const freestyleUnlocked =
-        Boolean(b.passed) || milestoneSessions.length >= 1 || hitDailyCap;
+        isTrial ||
+        Boolean(b.passed) ||
+        milestoneSessions.length >= 1 ||
+        hitDailyCap;
 
       return {
         ...b,
@@ -376,8 +396,7 @@ async function hydrateTrack(
               touchNum === 1
                 ? mSheet.singularImageUrl
                 : mSheet.pluralImageUrl || mSheet.singularImageUrl,
-            rows:
-              touchNum === 1 ? mSheet.singularRows : mSheet.pluralRows,
+            rows: touchNum === 1 ? mSheet.singularRows : mSheet.pluralRows,
             passed:
               touchNum === 1
                 ? mSheet.touch1Done
@@ -492,48 +511,54 @@ export async function getLearningPath(userId: string) {
 
   if (!standardCourse) return null;
 
-  const [freestyleSessions, redisState, wordMatrix, allLangProfiles] =
-    await Promise.all([
-      prisma.freestyleSession.findMany({
-        where: {
+  const [
+    freestyleSessions,
+    redisState,
+    wordMatrix,
+    allLangProfiles,
+    entitlements,
+  ] = await Promise.all([
+    prisma.freestyleSession.findMany({
+      where: {
+        userId,
+        status: { in: ["REVIEW_PENDING", "REVIEWED", "COMPLETED"] },
+        isFoundation: false,
+      },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        milestoneIndex: true,
+        createdAt: true,
+      },
+    }),
+    getFreestyleRedisState(userId),
+    prisma.languageProfile.findUnique({
+      where: {
+        userId_languageCode: {
           userId,
-          status: { in: ["REVIEW_PENDING", "REVIEWED", "COMPLETED"] },
-          isFoundation: false,
+          languageCode: standardCourse.targetLanguage,
         },
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          milestoneIndex: true,
-          createdAt: true,
+      },
+      include: {
+        wordStats: {
+          orderBy: [
+            { spokenAttempts: "desc" },
+            { masteryScore: "desc" },
+            { seenCount: "desc" },
+          ],
         },
-      }),
-      getFreestyleRedisState(userId),
-      prisma.languageProfile.findUnique({
-        where: {
-          userId_languageCode: {
-            userId,
-            languageCode: standardCourse.targetLanguage,
-          },
-        },
-        include: {
-          wordStats: {
-            orderBy: [
-              { spokenAttempts: "desc" },
-              { masteryScore: "desc" },
-              { seenCount: "desc" },
-            ],
-          },
-        },
-      }),
-      prisma.languageProfile.findMany({
-        where: { userId },
-        select: {
-          languageCode: true,
-          levelBand: true,
-          _count: { select: { wordStats: true } },
-        },
-      }),
-    ]);
+      },
+    }),
+    prisma.languageProfile.findMany({
+      where: { userId },
+      select: {
+        languageCode: true,
+        levelBand: true,
+        _count: { select: { wordStats: true } },
+      },
+    }),
+    getUserEntitlements(userId),
+  ]);
 
   const normTarget = normalizeLanguageName(
     standardCourse.targetLanguage,
@@ -562,6 +587,7 @@ export async function getLearningPath(userId: string) {
     userLevelBand,
     freestyleSessions,
     redisState.hitDailyCap,
+    entitlements.isTrial,
   );
   const hardTrack = hardCourse
     ? await hydrateTrack(
@@ -570,6 +596,7 @@ export async function getLearningPath(userId: string) {
         userLevelBand,
         freestyleSessions,
         redisState.hitDailyCap,
+        entitlements.isTrial,
       )
     : null;
 

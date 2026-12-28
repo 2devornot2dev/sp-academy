@@ -491,26 +491,36 @@ export function PrimaryHeroCard({
     );
   }
 
-  // =========================================================================
-  // 3.5. VERB SHEET TOUCH READY (Emerald / Teal Green Gradient)
+// =========================================================================
+  // 3.5. VERB SHEET READY (Emerald / Teal Green Gradient)
   // =========================================================================
   if (sheetDue?.sheetTouch) {
     const st = sheetDue.sheetTouch;
     const isFinalTouch = st.touch === 3;
 
-    const touchTitle =
-      st.touch === 1
-        ? `Part 1 (Singulars): ${st.verb}`
-        : st.touch === 2
-          ? `Part 2 (Plurals): ${st.verb}`
-          : `Full Verb Sheet & AI Review: ${st.verb}`;
+   const capVerb = st.verb
+      ? st.verb.trim().charAt(0).toUpperCase() + st.verb.trim().slice(1)
+      : "Verb";
 
-    const touchDesc =
+    const partTitle =
       st.touch === 1
-        ? `Brain-defuser checkpoint! Lock in the 3 Singular forms (Je, Tu, Il/Elle) of "${st.verb}".`
+        ? `${capVerb} — Singulars`
         : st.touch === 2
-          ? `Now lock in the 3 Plural group forms (Nous, Vous, Ils/Elles) of "${st.verb}".`
-          : `Bring all 6 forms of "${st.verb}" together on the AI Whiteboard with Vox and verify your handwritten sheet!`;
+          ? `${capVerb} — Plurals`
+          : `${capVerb} — Full Review`;
+
+    const ctaLabel = isFinalTouch
+      ? `Final Review: ${capVerb}`
+      : `Practice: ${capVerb}`;
+
+    const partDesc =
+      st.touch === 1
+        ? "Practice the 3 singular forms (Je, Tu, Il/Elle) with quick visual blanks."
+        : st.touch === 2
+          ? "Practice the 3 plural forms (Nous, Vous, Ils/Elles) with quick visual blanks."
+          : "Put all 6 forms together on the AI Whiteboard and verify your paper sheet.";
+
+    
 
     return (
       <div className="group relative overflow-hidden rounded-3xl border-b-[6px] border-emerald-950/40 bg-gradient-to-br from-emerald-500 via-teal-600 to-teal-700 text-white shadow-[0_12px_30px_rgba(16,185,129,0.32),inset_0_2px_0_rgba(255,255,255,0.35)]">
@@ -519,74 +529,78 @@ export function PrimaryHeroCard({
 
         {st.imageUrl && (
           <div
-            className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[60%] ${IMAGE_PANEL_MASK}`}
+            className={`pointer-events-none absolute inset-y-0 right-0 w-full overflow-hidden md:w-[58%] ${IMAGE_PANEL_MASK}`}
           >
             <img
               src={st.imageUrl}
               alt={st.verb}
               className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-teal-800/85 via-teal-700/50 to-transparent md:from-teal-700/40 md:via-teal-700/15 md:to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/55 via-transparent to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-teal-900/90 via-teal-800/55 to-transparent md:from-teal-800/45 md:via-teal-800/15 md:to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/60 via-transparent to-transparent" />
           </div>
         )}
 
         <div className="relative z-10 flex flex-col justify-between p-5 sm:p-9">
           <div className="max-w-xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/30 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
-                <Scroll className="h-3.5 w-3.5 text-amber-300" />
-                Verb Sheet • Touch {st.touch} of 3 ({st.tense})
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/35 px-3 py-1 text-[11px] sm:text-xs font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
+              <Scroll className="h-3.5 w-3.5 text-amber-300" />
+              Verb Sheet • Part {st.touch} of 3 ({st.tense})
+            </span>
 
-            <div className="mt-4 sm:mt-5 flex flex-wrap items-baseline gap-2.5">
-              <h2 className="font-serif text-2xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
-                {touchTitle}
+            <div className="mt-4 flex flex-wrap items-baseline gap-2.5">
+              <h2 className="font-serif text-3xl font-black italic tracking-tight text-white drop-shadow-xs sm:text-4xl">
+                {partTitle}
               </h2>
               {st.meaning && (
-                <span className="text-sm font-semibold italic text-emerald-100 sm:text-lg">
-                  — &ldquo;{st.meaning}&rdquo;
+                <span className="text-base font-semibold italic text-emerald-100 sm:text-lg">
+                  &ldquo;{st.meaning}&rdquo;
                 </span>
               )}
             </div>
 
-            <p className="mt-2 max-w-lg text-xs sm:text-base font-medium leading-relaxed text-emerald-50">
-              {touchDesc}
+            <p className="mt-2 max-w-md text-xs sm:text-sm font-medium leading-relaxed text-emerald-50/95">
+              {partDesc}
             </p>
 
             {st.rows.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+              <div
+                className={`mt-4 grid gap-2 ${
+                  st.rows.length > 3
+                    ? "grid-cols-2 sm:grid-cols-3"
+                    : "grid-cols-1 sm:grid-cols-3"
+                }`}
+              >
                 {st.rows.map((r, i) => (
-                  <p key={i} className="leading-[26px] whitespace-nowrap">
-                    <span
-                      className={`font-serif text-white drop-shadow-xs ${st.rows.length > 3 ? "text-xl/[26px]" : "text-2xl/[26px]"}`}
-                    >
+                  <div
+                    key={i}
+                    className="rounded-2xl border border-white/20 bg-emerald-950/35 px-3.5 py-2.5 backdrop-blur-md"
+                  >
+                    <p className="font-serif text-xl sm:text-2xl leading-tight text-white">
                       <span className="text-emerald-100">
                         {r.subject.trim()}
                       </span>
-                      {/* no space after elisions: J'ai */}
                       {/['’]$/.test(r.subject.trim()) ? "" : " "}
                       <span className="font-bold italic">{r.conjugation}</span>
-                    </span>
+                    </p>
                     {r.translation && (
-                      <span className="ml-2 text-xs font-medium text-emerald-100/80">
+                      <p className="mt-0.5 text-xs font-semibold text-emerald-100/80">
                         {r.translation}
-                      </span>
+                      </p>
                     )}
-                  </p>
+                  </div>
                 ))}
               </div>
             )}
           </div>
 
-          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-between gap-3.5 sm:gap-4 border-t border-white/25 pt-4 sm:pt-5">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3.5 border-t border-white/25 pt-4 sm:pt-5">
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-50">
               <Sparkles className="h-4 w-4 text-amber-200" />
               <span>
                 {isFinalTouch
-                  ? "Full Sheet + Live AI Whiteboard & Paper Verification"
-                  : "~90 Sec Visual Conjugation & 6 Quick Blanks"}
+                  ? "AI Whiteboard + Paper Check"
+                  : "~90 sec • Visual Conjugation"}
               </span>
             </div>
 
@@ -594,13 +608,7 @@ export function PrimaryHeroCard({
               href={`/sheets/${st.sheetId}?touch=${st.touch}&from=hub`}
               className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.sheet}`}
             >
-              <span>
-                {st.touch === 1
-                  ? "Start Touch 1: Singulars"
-                  : st.touch === 2
-                    ? "Start Touch 2: Plurals"
-                    : "Start Final Sheet & AI Review"}
-              </span>
+              <span>{ctaLabel}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

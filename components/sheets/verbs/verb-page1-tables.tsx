@@ -19,43 +19,106 @@ import { Reveal } from "@/components/ui/misc/reveal";
 import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
 import { VerbHeroMedia, type HeroMediaSlide } from "./verb-hero-media";
-import {
-  buildSentenceSegments,
-  findMatchingRowIdx,
-} from "./hero-media/utils";
+import { buildSentenceSegments, findMatchingRowIdx } from "./hero-media/utils";
 
 const baseName = (s = "") => s.replace(/\s*\([^)]*\)\s*$/, "");
 const groupName = (s = "") => s.match(/\(([^)]*)\)\s*$/)?.[1];
 const joinPhrase = (subject = "", conjugation = "") =>
   `${subject}${/['’]$/.test(subject) ? "" : " "}${conjugation}`.trim();
 
+function extractEndingsPills(
+  verb: string,
+  rows: Array<{ subject: string; conjugation: string }>,
+  targetLangCode: string = "fr",
+): Array<{ subject: string; badge: string }> {
+  const lang = (targetLangCode || "").slice(0, 2).toLowerCase();
+  const cleanVerb = baseName(verb)
+    .trim()
+    .toLowerCase()
+    .replace(/^to\s+/, "");
+
+  // 1. ENGLISH target (fr->en, es->en)
+  if (lang === "en") {
+    return rows.slice(0, 3).map((r) => {
+      const subj = (r.subject || "").trim();
+      const conj = (r.conjugation || "").trim();
+      const conjLow = conj.toLowerCase();
+      if (
+        cleanVerb.length >= 2 &&
+        !conj.includes(" ") &&
+        conjLow !== cleanVerb &&
+        conjLow.startsWith(cleanVerb)
+      ) {
+        return { subject: subj, badge: `-${conj.slice(cleanVerb.length)}` };
+      }
+      return { subject: subj, badge: conj };
+    });
+  }
+
+  // 2. FRENCH & SPANISH targets (en->fr, es->fr, en->es, fr->es)
+  const infinitiveRegex = lang === "es" ? /(ar|er|ir)$/i : /(er|ir|re)$/i;
+
+  const baseStem =
+    cleanVerb.length > 3 && infinitiveRegex.test(cleanVerb)
+      ? cleanVerb.slice(0, -2)
+      : "";
+
+  const matchesStem =
+    baseStem.length >= 2 &&
+    rows.length > 0 &&
+    rows.every((r) => {
+      const conj = (r.conjugation || "").trim();
+      return (
+        conj &&
+        !conj.includes(" ") &&
+        !/['’]/.test(conj) &&
+        conj.toLowerCase().startsWith(baseStem)
+      );
+    });
+
+  return rows.slice(0, 3).map((r) => {
+    const subj = (r.subject || "").trim();
+    const conj = (r.conjugation || "").trim();
+    if (matchesStem && conj.length > baseStem.length) {
+      return { subject: subj, badge: `-${conj.slice(baseStem.length)}` };
+    }
+    return { subject: subj, badge: conj };
+  });
+}
+
 const THEMES = [
   {
-    text: "text-blue-600",
-    soft: "bg-blue-50 text-blue-600 hover:bg-blue-100",
-    pill: "bg-sky-100 text-blue-700",
-    chip: "bg-sky-100/85 text-blue-700 ring-1 ring-sky-200/80",
-    tipBox: "border-blue-500 bg-sky-50/75",
+    text: "text-blue-600 dark:text-sky-400",
+    soft: "bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25",
+    pill: "bg-sky-100 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300",
+    chip: "bg-sky-100/85 text-blue-700 ring-1 ring-sky-200/80 dark:bg-sky-500/20 dark:text-sky-300 dark:ring-sky-500/30",
+    endingPill:
+      "border-sky-200 bg-white text-slate-900 dark:border-sky-500/30 dark:bg-zinc-950 dark:text-zinc-100",
     mediaAccent: "bg-blue-600",
-    heroCard: "border-sky-200 border-b-sky-300 bg-white",
-    heroLeftBg: "bg-gradient-to-br from-sky-50/55 via-white to-white",
-    panel: "border-sky-200",
-    head: "bg-sky-50/75",
-    highlight: "bg-sky-50",
+    heroCard:
+      "border-sky-200 border-b-sky-300 bg-white dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900",
+    heroLeftBg:
+      "bg-gradient-to-br from-sky-50/55 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950",
+    panel: "border-sky-200 dark:border-zinc-800",
+    head: "bg-sky-50/75 dark:bg-zinc-950/70",
+    highlight: "bg-sky-50 dark:bg-sky-950/40",
     cta: "border-blue-800 from-sky-400 to-blue-600",
   },
   {
-    text: "text-purple-600",
-    soft: "bg-purple-50 text-purple-600 hover:bg-purple-100",
-    pill: "bg-purple-100 text-purple-700",
-    chip: "bg-purple-100/85 text-purple-700 ring-1 ring-purple-200/80",
-    tipBox: "border-purple-500 bg-purple-50/75",
+    text: "text-purple-600 dark:text-purple-400",
+    soft: "bg-purple-50 text-purple-600 hover:bg-purple-100 dark:bg-purple-500/15 dark:text-purple-300 dark:hover:bg-purple-500/25",
+    pill: "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300",
+    chip: "bg-purple-100/85 text-purple-700 ring-1 ring-purple-200/80 dark:bg-purple-500/20 dark:text-purple-300 dark:ring-purple-500/30",
+    endingPill:
+      "border-purple-200 bg-white text-slate-900 dark:border-purple-500/30 dark:bg-zinc-950 dark:text-zinc-100",
     mediaAccent: "bg-purple-600",
-    heroCard: "border-purple-200 border-b-purple-300 bg-white",
-    heroLeftBg: "bg-gradient-to-br from-purple-50/55 via-white to-white",
-    panel: "border-purple-200",
-    head: "bg-purple-50/75",
-    highlight: "bg-purple-50",
+    heroCard:
+      "border-purple-200 border-b-purple-300 bg-white dark:border-zinc-800 dark:border-b-zinc-950 dark:bg-zinc-900",
+    heroLeftBg:
+      "bg-gradient-to-br from-purple-50/55 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950",
+    panel: "border-purple-200 dark:border-zinc-800",
+    head: "bg-purple-50/75 dark:bg-zinc-950/70",
+    highlight: "bg-purple-50 dark:bg-purple-950/40",
     cta: "border-purple-900 from-violet-500 to-purple-600",
   },
 ] as const;
@@ -129,7 +192,10 @@ function renderFormattedCopy(
       );
     } else {
       nodes.push(
-        <span key={`g-${key++}`} className="font-normal italic text-slate-500">
+        <span
+          key={`g-${key++}`}
+          className="font-normal italic text-slate-500 dark:text-zinc-400"
+        >
           “{inner}”
         </span>,
       );
@@ -161,7 +227,7 @@ function TipStrip({ tips, theme }: { tips: Tip[]; theme: Theme }) {
   const current = index % count;
   const go = (i: number) => setIndex((i + count) % count);
   const arrow =
-    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-2xs transition hover:text-slate-900";
+    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-2xs transition hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:text-white";
 
   return (
     <div
@@ -178,7 +244,7 @@ function TipStrip({ tips, theme }: { tips: Tip[]; theme: Theme }) {
           go(current + (dx < 0 ? 1 : -1));
         setTouchX(null);
       }}
-      className={`border-t border-slate-100 px-3.5 py-2.5 sm:px-4 ${theme.head}`}
+      className={`border-t border-slate-100 px-3.5 py-2.5 sm:px-4 dark:border-zinc-800 ${theme.head}`}
     >
       <style>{`@keyframes tip-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}`}</style>
 
@@ -212,7 +278,7 @@ function TipStrip({ tips, theme }: { tips: Tip[]; theme: Theme }) {
                   <Icon className="h-3 w-3" />
                   {tip.label}
                 </span>
-                <p className="text-balance text-xs font-bold leading-snug text-slate-800 sm:text-[13px]">
+                <p className="text-balance text-xs font-bold leading-snug text-slate-800 sm:text-[13px] dark:text-zinc-200">
                   {tip.text.split(KEY_BITS).map((part, j) =>
                     j % 2 ? (
                       <span key={j} className={`font-black ${theme.text}`}>
@@ -252,14 +318,16 @@ function TipStrip({ tips, theme }: { tips: Tip[]; theme: Theme }) {
               aria-current={i === current}
             >
               <span
-                className={`block h-1.5 overflow-hidden rounded-full bg-slate-300/60 transition-all ${
+                className={`block h-1.5 overflow-hidden rounded-full bg-slate-300/60 transition-all dark:bg-zinc-700 ${
                   i === current ? "w-8" : "w-3.5"
                 } ${theme.text}`}
               >
                 {i === current && (
                   <span
                     onAnimationEnd={() => go(current + 1)}
-                    style={{ animationPlayState: paused ? "paused" : "running" }}
+                    style={{
+                      animationPlayState: paused ? "paused" : "running",
+                    }}
                     className="block h-full origin-left rounded-full bg-current motion-safe:animate-[tip-fill_7s_linear_forwards]"
                   />
                 )}
@@ -456,7 +524,8 @@ export function VerbPage1Tables() {
         const subj = s.trim().toLowerCase().replace(/’/g, "'");
         if (!subj) continue;
         tokens.add(subj);
-        if (conj) tokens.add(subj.endsWith("'") ? `${subj}${conj}` : `${subj} ${conj}`);
+        if (conj)
+          tokens.add(subj.endsWith("'") ? `${subj}${conj}` : `${subj} ${conj}`);
       }
     }
     return tokens;
@@ -492,6 +561,8 @@ export function VerbPage1Tables() {
         ? effectiveViewIdx
         : 0;
   const intro = verbIntros[introIdx];
+
+  const endingsPills = extractEndingsPills(verb, rows, targetLangCode);
 
   const pattern = resolveEndingPattern(table, intro, targetLangCode);
   const rules = pattern?.rules.slice(0, 3) ?? [];
@@ -540,7 +611,7 @@ export function VerbPage1Tables() {
       {!isPartialTouch && tables.length > 1 && (
         <div
           role="tablist"
-          className="flex shrink-0 gap-1 rounded-2xl bg-slate-100 p-1"
+          className="flex shrink-0 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-zinc-950"
         >
           {tables.map((t, i) => {
             const active = i === effectiveViewIdx;
@@ -565,25 +636,27 @@ export function VerbPage1Tables() {
                 }}
                 className={`flex flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl px-2.5 py-1.5 transition sm:px-3 ${
                   active
-                    ? "bg-white shadow-sm"
+                    ? "bg-white shadow-sm dark:bg-zinc-800"
                     : unlocked
-                      ? "hover:bg-white/60"
+                      ? "hover:bg-white/60 dark:hover:bg-zinc-800/60"
                       : "cursor-not-allowed opacity-55"
                 }`}
               >
                 {!unlocked ? (
-                  <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                  <Lock className="h-3 w-3 shrink-0 text-slate-400 dark:text-zinc-500" />
                 ) : completed ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 stroke-[3] text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 shrink-0 stroke-[3] text-emerald-600 dark:text-emerald-400" />
                 ) : null}
                 <span
                   className={`text-xs font-black capitalize sm:text-sm ${
-                    active ? THEMES[i % THEMES.length].text : "text-slate-600"
+                    active
+                      ? THEMES[i % THEMES.length].text
+                      : "text-slate-600 dark:text-zinc-300"
                   }`}
                 >
                   {tabLabel(t)}
                 </span>
-                <span className="hidden text-[11px] font-semibold text-slate-400 sm:inline">
+                <span className="hidden text-[11px] font-semibold text-slate-400 sm:inline dark:text-zinc-500">
                   {t.rows?.map((r) => r.subject).join(" · ")}
                 </span>
               </button>
@@ -598,9 +671,9 @@ export function VerbPage1Tables() {
         delay={0.04}
         className="flex min-h-0 flex-1 flex-col gap-3.5 sm:gap-4"
       >
-        {/* HERO: Formatted Editorial Left | Video Right */}
+        {/* HERO: Clean Left (Verb + Endings Pills + 1 Example) | Video Right */}
         <div
-          className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:h-[280px] sm:grid-cols-12 ${theme.heroCard}`}
+          className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:min-h-[280px] sm:grid-cols-12 ${theme.heroCard}`}
         >
           <div
             className={`flex min-h-0 flex-col justify-between p-4 sm:p-5 ${
@@ -615,7 +688,7 @@ export function VerbPage1Tables() {
                   {verb}
                 </h2>
                 {meaning && (
-                  <span className="text-sm font-semibold italic text-slate-400 sm:text-base">
+                  <span className="text-sm font-semibold italic text-slate-400 sm:text-base dark:text-zinc-400">
                     {meaning}
                   </span>
                 )}
@@ -630,20 +703,30 @@ export function VerbPage1Tables() {
                 </span>
               </div>
 
-              <p className="text-sm font-medium leading-relaxed text-slate-600">
+              {/* Concise 2-line max usage summary */}
+              <p className="line-clamp-2 text-sm font-medium leading-relaxed text-slate-600 dark:text-zinc-300">
                 {renderFormattedCopy(whenToUseText, theme, targetTokens)}
               </p>
 
-              {intro?.proTip && (
-                <div
-                  className={`rounded-r-xl border-l-[3px] px-3 py-2 text-xs font-medium leading-relaxed text-slate-600 ${theme.tipBox}`}
-                >
-                  <span
-                    className={`mr-1.5 text-[10px] font-black tracking-wider uppercase ${theme.text}`}
-                  >
-                    Tip
-                  </span>
-                  {renderFormattedCopy(intro.proTip, theme, targetTokens)}
+              {/* Big, Scannable Endings Pills (Replaces tiny TIP wall) */}
+            
+              {endingsPills.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pt-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {endingsPills.map((ep, i) => (
+                    <div
+                      key={i}
+                      className={`inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 shadow-2xs ${theme.endingPill}`}
+                    >
+                      <span className="font-serif text-sm font-bold text-slate-500 sm:text-base dark:text-zinc-400">
+                        {ep.subject}
+                      </span>
+                      <span
+                        className={`font-mono text-base font-black sm:text-lg ${theme.text}`}
+                      >
+                        {ep.badge}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -651,7 +734,7 @@ export function VerbPage1Tables() {
             <button
               type="button"
               onClick={() => speakText(example)}
-              className="group/ex mt-3 flex w-full items-center gap-3 border-t border-slate-200/80 pt-3 text-left transition"
+              className="group/ex mt-3 flex w-full items-center gap-3 border-t border-slate-200/80 pt-3 text-left transition dark:border-zinc-800"
               title="Hear example"
               aria-label="Hear example"
             >
@@ -661,7 +744,7 @@ export function VerbPage1Tables() {
                 <Volume2 className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="truncate font-serif text-base font-bold leading-snug text-slate-900">
+                <p className="truncate font-serif text-base font-bold leading-snug text-slate-900 sm:text-lg dark:text-zinc-100">
                   “
                   {exampleSegments.map((seg, i) => (
                     <React.Fragment key={i}>
@@ -678,7 +761,7 @@ export function VerbPage1Tables() {
                   ))}
                   ”
                 </p>
-                <p className="truncate text-xs font-medium text-slate-500">
+                <p className="truncate text-xs font-medium text-slate-500 sm:text-sm dark:text-zinc-400">
                   {exampleNative}
                 </p>
               </div>
@@ -686,7 +769,7 @@ export function VerbPage1Tables() {
           </div>
 
           {hasMedia && (
-            <div className="relative min-h-0 overflow-hidden border-t border-slate-200/80 sm:col-span-6 sm:border-t-0 sm:border-l">
+            <div className="relative min-h-0 overflow-hidden border-t border-slate-200/80 sm:col-span-6 sm:border-t-0 sm:border-l dark:border-zinc-800">
               <VerbHeroMedia
                 slides={heroSlides}
                 activeSlideIdx={activeSlideIdx}
@@ -699,13 +782,13 @@ export function VerbPage1Tables() {
 
         {/* UNIFIED CONJUGATIONS + VERB ENDINGS CARD */}
         <div
-          className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl ${theme.panel}`}
+          className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border-2 bg-white shadow-2xs sm:rounded-3xl dark:bg-zinc-900 ${theme.panel}`}
         >
           <div
-            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 ${theme.head}`}
+            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 dark:border-zinc-800 ${theme.head}`}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px]">
+              <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px] dark:text-zinc-200">
                 {allRowsClicked
                   ? "All words heard — ready to continue!"
                   : "Tap each word below to unlock Next"}
@@ -713,8 +796,8 @@ export function VerbPage1Tables() {
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black transition ${
                   allRowsClicked
-                    ? "bg-emerald-100 text-emerald-700"
-                    : "bg-amber-100 text-amber-800"
+                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                    : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                 }`}
               >
                 {allRowsClicked ? (
@@ -732,9 +815,7 @@ export function VerbPage1Tables() {
               type="button"
               onClick={() =>
                 speakText(
-                  rows
-                    .map((r) => `${r.subject} ${r.conjugation}`)
-                    .join(". "),
+                  rows.map((r) => `${r.subject} ${r.conjugation}`).join(". "),
                 )
               }
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black transition ${theme.soft}`}
@@ -744,7 +825,7 @@ export function VerbPage1Tables() {
             </button>
           </div>
 
-          <div className="flex flex-1 flex-col divide-y divide-slate-100">
+          <div className="flex flex-1 flex-col divide-y divide-slate-100 dark:divide-zinc-800">
             {rows.map((row) => {
               const score = rowScores[row.id];
               const phrase = joinPhrase(row.subject, row.conjugation);
@@ -774,13 +855,13 @@ export function VerbPage1Tables() {
                     isSelected
                       ? theme.highlight
                       : isHeard
-                        ? "bg-emerald-50/25 hover:bg-emerald-50/45"
-                        : "hover:bg-slate-50/80"
+                        ? "bg-emerald-50/25 hover:bg-emerald-50/45 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/35"
+                        : "hover:bg-slate-50/80 dark:hover:bg-zinc-800/50"
                   }`}
                 >
                   <div className="min-w-0 sm:hidden">
                     <div className="flex flex-wrap items-baseline gap-x-1.5 leading-tight">
-                      <span className="font-serif text-sm font-medium text-slate-500">
+                      <span className="font-serif text-sm font-medium text-slate-500 dark:text-zinc-400">
                         {row.subject}
                       </span>
                       <span
@@ -789,12 +870,12 @@ export function VerbPage1Tables() {
                         {row.conjugation}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] font-medium leading-snug text-slate-400">
+                    <p className="mt-0.5 text-[11px] font-medium leading-snug text-slate-400 dark:text-zinc-500">
                       {row.translation}
                     </p>
                   </div>
 
-                  <span className="hidden text-right font-serif text-lg font-medium text-slate-500 sm:block">
+                  <span className="hidden text-right font-serif text-lg font-medium text-slate-500 sm:block dark:text-zinc-400">
                     {row.subject}
                   </span>
                   <span
@@ -802,7 +883,7 @@ export function VerbPage1Tables() {
                   >
                     {row.conjugation}
                   </span>
-                  <span className="hidden truncate border-l border-slate-200/80 pl-4 text-sm font-semibold text-slate-500 sm:block">
+                  <span className="hidden truncate border-l border-slate-200/80 pl-4 text-sm font-semibold text-slate-500 sm:block dark:border-zinc-800 dark:text-zinc-400">
                     {row.translation}
                   </span>
 
@@ -816,19 +897,19 @@ export function VerbPage1Tables() {
                       }}
                       className={`relative flex h-9 w-9 items-center justify-center rounded-full transition ${
                         isHeard
-                          ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                          : `${theme.soft} ring-2 ring-amber-300/70`
+                          ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-500/30"
+                          : `${theme.soft} ring-2 ring-amber-300/70 dark:ring-amber-500/50`
                       }`}
                       title={`Hear "${phrase}"`}
                       aria-label={`Hear ${phrase}`}
                     >
                       <Volume2 className="h-4 w-4" />
                       {isHeard ? (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+                        <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white dark:ring-zinc-900">
                           <Check className="h-2 w-2 stroke-[4]" />
                         </span>
                       ) : (
-                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white" />
+                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white dark:ring-zinc-900" />
                       )}
                     </button>
                     <button
@@ -840,8 +921,8 @@ export function VerbPage1Tables() {
                       }}
                       className={`inline-flex h-9 w-[72px] items-center justify-center gap-1 rounded-full border text-xs font-black transition ${
                         passed
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-700"
                       }`}
                     >
                       <Mic className="h-3.5 w-3.5" />
@@ -864,7 +945,7 @@ export function VerbPage1Tables() {
             <button
               type="button"
               onClick={() => setViewIdx(effectiveViewIdx - 1)}
-              className="inline-flex items-center gap-1.5 text-xs font-black text-slate-500 hover:text-slate-800"
+              className="inline-flex items-center gap-1.5 text-xs font-black text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <ArrowLeft className="h-4 w-4" />
               <span className="capitalize">
@@ -874,8 +955,8 @@ export function VerbPage1Tables() {
           )}
 
           {!allRowsClicked && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 ring-1 ring-amber-200/80">
-              <Volume2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 ring-1 ring-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
+              <Volume2 className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
                 Tap {remainingCount} more word
                 {remainingCount === 1 ? "" : "s"} to continue
@@ -898,7 +979,7 @@ export function VerbPage1Tables() {
           className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-6 py-2.5 text-xs font-black whitespace-nowrap shadow-sm transition sm:w-auto ${
             allRowsClicked
               ? `bg-gradient-to-b text-white hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${theme.cta}`
-              : "cursor-not-allowed border-slate-300 bg-slate-200 text-slate-400 shadow-none"
+              : "cursor-not-allowed border-slate-300 bg-slate-200 text-slate-400 shadow-none dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-500"
           }`}
         >
           {!allRowsClicked && <Lock className="h-3.5 w-3.5" />}
