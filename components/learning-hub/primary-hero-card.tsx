@@ -411,14 +411,14 @@ export function PrimaryHeroCard({
 
         {/* Mobile clean top banner */}
         {vocabDue.imageUrl && (
-          <div className="relative h-36 w-full overflow-hidden md:hidden">
+          <div className="relative h-44 w-full overflow-hidden md:hidden">
             <img
               src={vocabDue.imageUrl}
               alt={vocabDue.title ?? "Vocab Image"}
-              className="h-full w-full object-cover object-top"
+              className="h-full w-full object-cover object-[50%_38%]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-transparent" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-orange-600 via-orange-600/45 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-orange-600 via-orange-600/40 to-transparent" />
             <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-950/60 px-2.5 py-1 text-[10px] font-black tracking-wide text-amber-100 uppercase backdrop-blur-md">
                 <Zap className="h-3 w-3 fill-amber-200 text-amber-200" />
@@ -557,16 +557,16 @@ export function PrimaryHeroCard({
         <div className="pointer-events-none absolute -top-16 -left-10 hidden h-52 w-52 rounded-full bg-emerald-300/30 blur-3xl md:block" />
         <div className="pointer-events-none absolute -bottom-16 left-20 hidden h-48 w-48 rounded-full bg-teal-300/25 blur-3xl md:block" />
 
-        {/* Mobile clean top banner — artwork stays unobstructed */}
+        {/* Mobile clean top banner — framed for 8:9 split-16:9 artwork so faces stay centered */}
         {st.imageUrl && (
-          <div className="relative h-40 w-full overflow-hidden md:hidden">
+          <div className="relative h-48 w-full overflow-hidden md:hidden">
             <img
               src={st.imageUrl}
               alt={st.verb}
-              className="h-full w-full object-cover object-top"
+              className="h-full w-full object-cover object-[50%_42%]"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-transparent" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-teal-600 via-teal-600/45 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-teal-600 via-teal-600/40 to-transparent" />
             <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200/60 bg-emerald-950/60 px-2.5 py-1 text-[10px] font-black tracking-wide text-emerald-100 uppercase backdrop-blur-md">
               <Scroll className="h-3 w-3 text-amber-300" />
               Verb Sheet • Part {st.touch} of 3 ({st.tense})
@@ -718,18 +718,18 @@ export function PrimaryHeroCard({
 
         {/* Mobile clean top banner */}
         {nextLesson.imageUrl && (
-          <div className="relative h-36 w-full overflow-hidden md:hidden">
+          <div className="relative h-44 w-full overflow-hidden md:hidden">
             <img
               src={nextLesson.imageUrl}
               alt={nextLesson.imageAlt ?? "Spoon Image"}
-              className="h-full w-full object-cover object-top"
+              className="h-full w-full object-cover object-[50%_38%]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-transparent" />
             <div
-              className={`pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t ${
+              className={`pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t ${
                 isHardView
-                  ? "from-red-700 via-red-700/45 to-transparent"
-                  : "from-blue-600 via-blue-600/45 to-transparent"
+                  ? "from-red-700 via-red-700/40 to-transparent"
+                  : "from-blue-600 via-blue-600/40 to-transparent"
               }`}
             />
             <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
