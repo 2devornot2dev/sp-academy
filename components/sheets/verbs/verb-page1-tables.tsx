@@ -14,7 +14,11 @@ import {
   PencilLine,
   Volume2,
 } from "lucide-react";
-import { useSheet } from "@/context/sheet-context";
+import {
+  useSheet,
+  useSheetHeardRows,
+  markSheetRowHeard,
+} from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
 import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
@@ -360,15 +364,11 @@ export function VerbPage1Tables() {
   const isPartialTouch = isTouch1Only || isTouch2Only;
   const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
   const [lastTappedRowId, setLastTappedRowId] = useState<string | null>(null);
-  const [clickedRowIds, setClickedRowIds] = useState<Record<string, boolean>>(
-    {},
-  );
+  const clickedRowIds = useSheetHeardRows(sheet.id);
 
   const markRowClicked = (rowId: string) => {
     setLastTappedRowId(rowId);
-    setClickedRowIds((prev) =>
-      prev[rowId] ? prev : { ...prev, [rowId]: true },
-    );
+    markSheetRowHeard(sheet.id, rowId);
   };
 
   const isTableHeard = (t: (typeof tables)[number]) => {

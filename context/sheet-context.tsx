@@ -9,6 +9,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -371,7 +372,6 @@ export function SheetProvider({
       !isTouch1Only &&
       !isTouch2Only
     ) {
-      // Land directly on the Whiteboard (which displays the Completion screen when already finished!)
       setActiveTabState("WHITEBOARD");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1012,4 +1012,28 @@ export function useSheet() {
     throw new Error("useSheet must be used inside a SheetProvider");
   }
   return ctx;
+}
+
+const EMPTY_HEARD: Record<string, boolean> = {};
+const heardRowsBySheet = new Map<string, Record<string, boolean>>();
+const heardListeners = new Set<() => void>();
+
+export function markSheetRowHeard(sheetId: string, rowId: string) {
+  const prev = heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD;
+  if (prev[rowId]) return;
+  heardRowsBySheet.set(sheetId, { ...prev, [rowId]: true });
+  heardListeners.forEach((fn) => fn());
+}
+
+export function useSheetHeardRows(sheetId: string): Record<string, boolean> {
+  return useSyncExternalStore(
+    (listener) => {
+      heardListeners.add(listener);
+      return () => {
+        heardListeners.delete(listener);
+      };
+    },
+    () => heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD,
+    () => EMPTY_HEARD,
+  );
 }
