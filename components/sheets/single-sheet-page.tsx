@@ -174,10 +174,14 @@ function SheetEngineShell() {
       `}</style>
 
       {/* INTERACTIVE SCREEN WORKSPACE (Scrollable on Mobile, Split Viewport on Desktop) */}
-      <div className="flex min-h-[100dvh] flex-col animate-bg p-2.5 pb-24 font-sans text-slate-900 sm:p-4 sm:pb-24 md:h-[100dvh] md:overflow-hidden md:pb-5 print:hidden">
+      <div
+        className={`flex min-h-[100dvh] flex-col animate-bg p-2.5 font-sans text-slate-900 sm:p-4 md:h-[100dvh] md:overflow-hidden md:pb-5 print:hidden ${
+          isPartialTouch ? "pb-24 sm:pb-24" : "pb-32 sm:pb-32"
+        }`}
+      >
         <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 md:min-h-0">
-          {/* 1. COMPACT RESPONSIVE TOP BAR */}
-          <header className="relative z-20 flex shrink-0 flex-col gap-2.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-2.5 shadow-xs sm:px-4 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+          {/* 1. COMPACT RESPONSIVE TOP BAR (Desktop only — merged into bottom dock on mobile) */}
+          <header className="relative z-20 hidden shrink-0 flex-col gap-2.5 rounded-2xl border-2 border-b-4 border-slate-200 border-b-slate-300 bg-white px-3 py-2.5 shadow-xs sm:px-4 md:flex lg:flex-row lg:items-center lg:justify-between lg:gap-3">
             {/* Row 1 on mobile: Back + Title Left | Voice + Print Right */}
             <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 lg:order-1">

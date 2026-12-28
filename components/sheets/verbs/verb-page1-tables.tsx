@@ -708,8 +708,7 @@ export function VerbPage1Tables() {
                 {renderFormattedCopy(whenToUseText, theme, targetTokens)}
               </p>
 
-              {/* Big, Scannable Endings Pills (Replaces tiny TIP wall) */}
-            
+              {/* Big, Scannable Endings Pills */}
               {endingsPills.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto pt-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {endingsPills.map((ep, i) => (
@@ -789,9 +788,29 @@ export function VerbPage1Tables() {
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-black tracking-wider text-slate-700 uppercase sm:text-[11px] dark:text-zinc-200">
-                {allRowsClicked
-                  ? "All words heard — ready to continue!"
-                  : "Tap each word below to unlock Next"}
+                {allRowsClicked ? (
+                  <>
+                    <span className="md:hidden">
+                      {isPartialTouch || isLast
+                        ? "All words heard — tap Drills below!"
+                        : "All words heard — ready for Plurals!"}
+                    </span>
+                    <span className="hidden md:inline">
+                      All words heard — ready to continue!
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="md:hidden">
+                      {isPartialTouch || isLast
+                        ? "Tap each word below to listen"
+                        : "Tap each word below to unlock Plurals"}
+                    </span>
+                    <span className="hidden md:inline">
+                      Tap each word below to unlock Next
+                    </span>
+                  </>
+                )}
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black transition ${
@@ -938,8 +957,12 @@ export function VerbPage1Tables() {
         </div>
       </Reveal>
 
-      {/* FOOTER */}
-      <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+      {/* FOOTER (Hidden on mobile when it's just Next: Drills — handled by bottom dock) */}
+      <div
+        className={`${
+          isPartialTouch || isLast ? "hidden md:flex" : "flex"
+        } shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3`}
+      >
         <div className="flex items-center justify-between gap-2 sm:justify-start">
           {!isPartialTouch && effectiveViewIdx > 0 && (
             <button

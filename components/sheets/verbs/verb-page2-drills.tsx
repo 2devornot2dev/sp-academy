@@ -597,11 +597,11 @@ export function VerbPage2Drills() {
         onSubmit={submitCurrentAndAdvance}
       />
 
-      {/* 4. PAGE 2 FOOTER */}
+      {/* 4. PAGE 2 FOOTER (Desktop only — mobile uses unified bottom dock) */}
       <Reveal
         y={10}
         delay={0.28}
-        className="flex shrink-0 items-center justify-between gap-2 pt-0.5"
+        className="hidden shrink-0 items-center justify-between gap-2 pt-0.5 md:flex"
       >
         <button
           type="button"
