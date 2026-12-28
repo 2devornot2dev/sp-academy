@@ -676,7 +676,7 @@ export function VerbPage1Tables() {
           className={`grid shrink-0 overflow-hidden rounded-3xl border-2 border-b-[4px] shadow-xs sm:min-h-[280px] sm:grid-cols-12 ${theme.heroCard}`}
         >
           <div
-            className={`flex min-h-0 flex-col justify-between p-4 sm:p-5 ${
+            className={`flex min-h-0 min-w-0 flex-col justify-between p-4 sm:p-5 ${
               hasMedia ? "sm:col-span-6" : "sm:col-span-12"
             } ${theme.heroLeftBg}`}
           >
