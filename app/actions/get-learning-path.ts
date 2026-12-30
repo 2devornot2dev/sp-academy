@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
 import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
+import { MAX_COURSE_SPOONS } from "@/lib/foundation/curriculum-limits";
 
 type VisualContent = { imageS3Key?: string; altText?: string } | null;
 
@@ -428,8 +429,19 @@ async function hydrateTrack(
     data: (typeof lessons)[0];
   } | null = null;
 
+  // Inside hydrateTrack, right at the start of the `for (let i = 0; i < lessons.length; i++)` loop:
   for (let i = 0; i < lessons.length; i++) {
     const lesson = lessons[i];
+
+    // Ignore orphan unbuilt stub rows created past the 22-milestone (66-spoon) cap
+    if (
+      lesson.orderIndex > MAX_COURSE_SPOONS &&
+      !lesson.completedAt &&
+      !lesson.title &&
+      !lesson.imageUrl
+    ) {
+      continue;
+    }
 
     if (!lesson.completedAt) {
       currentFocus = { type: "SPOON", data: lesson };

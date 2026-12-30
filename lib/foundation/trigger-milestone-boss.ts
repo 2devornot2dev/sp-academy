@@ -13,6 +13,7 @@ import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { SystemTaskType } from "@prisma/client";
 import { generateMilestoneGraduation } from "@/lib/actions/generate-milestone-graduation";
 import { ensureMilestoneVerbSheet } from "@/lib/foundation/ensure-milestone-sheet";
+import { MAX_COURSE_MILESTONES } from "@/lib/foundation/curriculum-limits";
 
 const BOSS_LAMBDA =
   process.env.BOSS_BUILDER_LAMBDA_NAME ?? "spoon-boss-builder";
@@ -288,7 +289,12 @@ export async function triggerMilestoneBossAndNextSpoon({
   );
 
   // 3. PRE-BAKE NEXT SPOON (e.g. Spoon 4, 7, 10) + NEXT MILESTONE'S VERB SHEET — ONLY for paid tiers!
-  const shouldPrebake = prebakeNextSpoon && entitlements.canPrebakeNextMilestone;
+  // Replace line 242:
+  const shouldPrebake =
+    prebakeNextSpoon &&
+    entitlements.canPrebakeNextMilestone &&
+    milestoneIndex < MAX_COURSE_MILESTONES;
+    
   if (shouldPrebake) {
     const existingNextSpoon = await prisma.foundationLesson.findUnique({
       where: {

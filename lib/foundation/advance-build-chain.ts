@@ -8,7 +8,13 @@ import { invokeEduBuilder } from "@/app/actions/invoke-edu-builder";
 import { invokeTrialBuilder } from "@/app/actions/invoke-trial-builder";
 import { triggerMilestoneBossAndNextSpoon } from "@/lib/foundation/trigger-milestone-boss";
 
-const MAX_STANDARD_MILESTONES = 23;
+
+import {
+  MAX_COURSE_MILESTONES,
+  MAX_COURSE_SPOONS,
+} from "@/lib/foundation/curriculum-limits";
+
+
 
 export async function advanceMilestoneBuildChain({
   courseId,
@@ -56,7 +62,10 @@ export async function advanceMilestoneBuildChain({
 
       if (!currentLesson?.lessonHandoff) return;
 
+      // Inside advanceMilestoneBuildChain (before checking existingNextLesson):
       const nextSpoonNumber = completedSpoonNumber + 1;
+      if (nextSpoonNumber > MAX_COURSE_SPOONS) return;
+
       const existingNextLesson = await prisma.foundationLesson.findUnique({
         where: {
           foundationCourseId_orderIndex: {
@@ -160,13 +169,14 @@ export async function startNextMilestoneDaisyChain({
       return;
     }
 
-    if (currentMilestoneIndex >= MAX_STANDARD_MILESTONES) {
+   // Inside startNextMilestoneDaisyChain:
+    if (currentMilestoneIndex >= MAX_COURSE_MILESTONES) {
       console.log(
         `🏁 [DaisyChain] Course ${courseId} (hard=${course.isHardMode}) reached final Milestone ${currentMilestoneIndex}.`,
       );
       return;
     }
-
+    
     const nextSpoonNumber = currentMilestoneIndex * 3 + 1;
 
     if (course.isHardMode) {

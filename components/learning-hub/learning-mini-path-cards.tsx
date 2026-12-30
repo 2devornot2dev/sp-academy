@@ -16,7 +16,13 @@ import {
   Shield,
   Loader2,
   Scroll,
+  Trophy,
+  Mic,
 } from "lucide-react";
+import {
+  MAX_COURSE_MILESTONES,
+  MAX_COURSE_SPOONS,
+} from "@/lib/foundation/curriculum-limits";
 import type { LearningPathData } from "@/app/actions/get-learning-path";
 import type {
   CurriculumRoadmapData,
@@ -97,7 +103,20 @@ export function LearningPathMiniCards({
   const lessons = currentTrackData.lessons;
   const courseId = currentTrackData.courseId;
 
-  const activeOrderIndex = currentFocus?.data.orderIndex ?? 1;
+  const totalMilestonesCount = roadmap?.totalMilestones || MAX_COURSE_MILESTONES;
+
+  const isStandardTrackComplete =
+    !isHardView &&
+    currentFocus === null &&
+    (completedStandardSpoonsCount >= MAX_COURSE_SPOONS ||
+      (roadmap !== null &&
+        roadmap.totalMilestones > 0 &&
+        roadmap.standardCompletedCount >= roadmap.totalMilestones));
+
+  const lastLessonOrder = lessons[lessons.length - 1]?.orderIndex ?? 1;
+  const activeOrderIndex =
+    currentFocus?.data.orderIndex ??
+    (isStandardTrackComplete ? lastLessonOrder : 1);
   const milestoneNum = Math.ceil(activeOrderIndex / 3);
 
   const roadmapItems = roadmap?.items ?? [];
@@ -295,11 +314,15 @@ export function LearningPathMiniCards({
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-b-2 text-white shadow-2xs ${
               isHardView
                 ? "border-rose-900 bg-gradient-to-b from-rose-500 to-red-700"
-                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
+                : isStandardTrackComplete
+                  ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600"
+                  : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600"
             }`}
           >
             {isHardView ? (
               <Flame className="h-4 w-4 fill-amber-300 text-amber-300" />
+            ) : isStandardTrackComplete ? (
+              <Trophy className="h-4 w-4 text-amber-200" />
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
@@ -310,79 +333,99 @@ export function LearningPathMiniCards({
                 className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${
                   isHardView
                     ? "bg-rose-500/20 text-rose-300"
-                    : "bg-blue-50 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300"
+                    : isStandardTrackComplete
+                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                      : "bg-blue-50 text-blue-700 dark:bg-sky-500/20 dark:text-sky-300"
                 }`}
               >
                 {isHardView
                   ? `🔥 Hard Mode · Milestone ${titleMilestoneNum} (Parts IV–VI)`
-                  : `Milestone ${titleMilestoneNum}`}
+                  : isStandardTrackComplete
+                    ? `Standard Track Complete · ${totalMilestonesCount}/${totalMilestonesCount}`
+                    : `Milestone ${titleMilestoneNum}`}
               </span>
 
-              <div className="hidden items-center gap-2 text-[10px] font-extrabold md:flex">
-                <span
-                  className={`inline-flex items-center gap-1 ${
-                    isHardView ? "text-rose-400" : "text-blue-600 dark:text-sky-400"
-                  }`}
-                >
+              {!isStandardTrackComplete && (
+                <div className="hidden items-center gap-2 text-[10px] font-extrabold md:flex">
                   <span
-                    className={`h-2 w-2 rounded-full ${
-                      isHardView ? "bg-rose-500" : "bg-blue-500"
+                    className={`inline-flex items-center gap-1 ${
+                      isHardView
+                        ? "text-rose-400"
+                        : "text-blue-600 dark:text-sky-400"
                     }`}
-                  />
-                  {isHardView ? "Hard Spoon" : "Spoon"}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 ${
-                    isHardView ? "text-fuchsia-400" : "text-amber-600 dark:text-amber-400"
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      isHardView ? "bg-fuchsia-400" : "bg-amber-400"
-                    }`}
-                  />
-                  Vocab
-                </span>
-                {hasUnitSheets && (
-                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    Sheet
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        isHardView ? "bg-rose-500" : "bg-blue-500"
+                      }`}
+                    />
+                    {isHardView ? "Hard Spoon" : "Spoon"}
                   </span>
-                )}
-                <span
-                  className={`inline-flex items-center gap-1 ${
-                    isHardView ? "text-amber-300" : "text-purple-600 dark:text-purple-400"
-                  }`}
-                >
                   <span
-                    className={`h-2 w-2 rounded-full ${
-                      isHardView ? "bg-amber-400" : "bg-purple-500"
+                    className={`inline-flex items-center gap-1 ${
+                      isHardView
+                        ? "text-fuchsia-400"
+                        : "text-amber-600 dark:text-amber-400"
                     }`}
-                  />
-                  Boss
-                </span>
-              </div>
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        isHardView ? "bg-fuchsia-400" : "bg-amber-400"
+                      }`}
+                    />
+                    Vocab
+                  </span>
+                  {hasUnitSheets && (
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      Sheet
+                    </span>
+                  )}
+                  <span
+                    className={`inline-flex items-center gap-1 ${
+                      isHardView
+                        ? "text-amber-300"
+                        : "text-purple-600 dark:text-purple-400"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        isHardView ? "bg-amber-400" : "bg-purple-500"
+                      }`}
+                    />
+                    Boss
+                  </span>
+                </div>
+              )}
             </div>
 
-            {milestoneTopic && (
-              <h3
-                className={`mt-1 truncate text-sm font-black tracking-tight sm:text-base ${
-                  isHardView
-                    ? "text-zinc-100"
-                    : "text-slate-900 dark:text-zinc-100"
-                }`}
-                title={milestoneTopic}
-              >
-                {milestoneTopic}
+            {isStandardTrackComplete ? (
+              <h3 className="mt-1 truncate text-sm font-black tracking-tight text-slate-900 sm:text-base dark:text-zinc-100">
+                Standard Course Mastered!
               </h3>
+            ) : (
+              milestoneTopic && (
+                <h3
+                  className={`mt-1 truncate text-sm font-black tracking-tight sm:text-base ${
+                    isHardView
+                      ? "text-zinc-100"
+                      : "text-slate-900 dark:text-zinc-100"
+                  }`}
+                  title={milestoneTopic}
+                >
+                  {milestoneTopic}
+                </h3>
+              )
             )}
 
             <p className="truncate text-[11px] font-semibold text-slate-400 dark:text-zinc-500">
               {isHardView
                 ? "Master Parts IV, V & VI in Hard Mode to challenge the Hard Boss"
-                : hasUnitSheets
-                  ? "Complete each blue Spoon, amber Bridge & green Verb Sheet to unlock the Milestone Boss"
-                  : "Complete each blue Spoon & amber Vocab Bridge to unlock the Milestone Boss"}
+                : isStandardTrackComplete
+                  ? "All 22 Standard Milestones complete — continue in Hard Mode or replay any unit"
+                  : hasUnitSheets
+                    ? "Complete each blue Spoon, amber Bridge & green Verb Sheet to unlock the Milestone Boss"
+                    : "Complete each blue Spoon & amber Vocab Bridge to unlock the Milestone Boss"}
             </p>
           </div>
         </div>
@@ -476,6 +519,59 @@ export function LearningPathMiniCards({
               </>
             )}
           </button>
+        </div>
+      ) : isStandardTrackComplete ? (
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/80 via-teal-50/50 to-sky-50/70 p-5 sm:p-6 dark:border-emerald-500/25 dark:from-emerald-950/30 dark:via-zinc-950 dark:to-zinc-950">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-md">
+                <Trophy className="h-6 w-6 text-amber-200" />
+              </div>
+              <div>
+                <h4 className="text-base font-black text-slate-900 sm:text-lg dark:text-white">
+                  All {totalMilestonesCount} Standard Milestones Mastered!
+                </h4>
+                <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-600 sm:text-sm dark:text-zinc-400">
+                  Switch to{" "}
+                  <strong className="text-rose-600 dark:text-rose-400">
+                    Hard Mode (Parts IV–VI)
+                  </strong>{" "}
+                  for faster native audio and deeper idioms, or sharpen your
+                  fluency with Verb Sheets and 3-Min AI Voice Calls.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {hardModeUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTrack("HARD")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border-b-4 border-red-950 bg-gradient-to-r from-rose-500 via-red-600 to-amber-500 px-4 py-2.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105"
+                >
+                  <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                  <span>Enter Hard Mode</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              <Link
+                href="/sheets"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-black text-emerald-700 shadow-2xs transition hover:bg-emerald-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-emerald-300"
+              >
+                <Scroll className="h-3.5 w-3.5" />
+                <span>Verb Sheets</span>
+              </Link>
+
+              <Link
+                href="/conversation"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <Mic className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" />
+                <span>AI Voice Arena</span>
+              </Link>
+            </div>
+          </div>
         </div>
       ) : (
         <div

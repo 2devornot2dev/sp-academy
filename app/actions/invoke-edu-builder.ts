@@ -17,6 +17,7 @@ import {
 } from "@/lib/foundation/invoke-helper";
 import type { SpriteSlug } from "@/lib/sprites/voices";
 import { invokeTrialBuilder } from "./invoke-trial-builder";
+import { MAX_COURSE_SPOONS } from "@/lib/foundation/curriculum-limits";
 
 export type { LessonDbContext };
 
@@ -83,6 +84,14 @@ export async function invokeEduBuilder(
         error: `You've reached your monthly limit of ${entitlements.monthlySpoonLimit} Spoons.`,
       };
     }
+  }
+
+  // Right after the `if (entitlements.isTrial)` checks:
+  if (Number(payload.spoon) > MAX_COURSE_SPOONS) {
+    return {
+      ok: false,
+      error: `Course complete — maximum of ${MAX_COURSE_SPOONS} Spoons reached.`,
+    };
   }
 
   const normalizedPayload: InvokeEduBuilderPayload = {

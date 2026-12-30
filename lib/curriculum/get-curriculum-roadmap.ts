@@ -6,6 +6,7 @@ import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@/lib/prisma";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
 import { toLanguageCode } from "@/lib/languages";
+import { MAX_COURSE_SPOONS } from "@/lib/foundation/curriculum-limits";
 
 const CURRICULUM_VERSION = process.env.CURRICULUM_VERSION || "2.2.0";
 const CURRICULUM_BUCKET =
@@ -185,6 +186,11 @@ function computeTopicProgressMap(course?: CourseProgressSlice | null) {
   );
 
   for (const l of course.lessons) {
+    // Ignore orphan unbuilt stubs created beyond the 22-milestone (66-spoon) cap
+    if (l.orderIndex > MAX_COURSE_SPOONS && !l.completedAt && !l.title) {
+      continue;
+    }
+
     const lh = (l.lessonHandoff as Record<string, any>) || {};
     const vc = (l.visualContent as Record<string, any>) || {};
     const rawTopic = String(lh.theme || l.title || "").trim();
@@ -419,6 +425,23 @@ export async function getCurriculumRoadmap(
     }),
   );
 
+  const passedStdBossCount =
+    standardCourse?.foundationBossStages.filter((b) => b.passed).length ?? 0;
+  const passedHardBossCount =
+    hardCourse?.foundationBossStages.filter((b) => b.passed).length ?? 0;
+
+  const isStdFullyMastered =
+    sourceModules.length > 0 && passedStdBossCount >= sourceModules.length;
+  const isHardFullyMastered =
+    sourceModules.length > 0 && passedHardBossCount >= sourceModules.length;
+
+  if (isStdFullyMastered) {
+    for (const m of sourceModules) stdStatusMap.set(m.id, "COMPLETED");
+  }
+  if (isHardFullyMastered) {
+    for (const m of sourceModules) hardStatusMap.set(m.id, "COMPLETED");
+  }
+
   const items: RoadmapMilestoneItem[] = await Promise.all(
     sourceModules.map(async (mod, idx) => {
       const std = stdMatches.get(mod.id);
@@ -443,13 +466,17 @@ export async function getCurriculumRoadmap(
         sequence: mod.sequence ?? idx + 1,
         canDo,
         standardStatus: stdStatusMap.get(mod.id) ?? "UPCOMING",
-        standardSpoonsDone: Math.min(3, std?.spoonsCompleted ?? 0),
-        standardBossPassed: Boolean(std?.bossPassed),
+        standardSpoonsDone: isStdFullyMastered
+          ? 3
+          : Math.min(3, std?.spoonsCompleted ?? 0),
+        standardBossPassed: isStdFullyMastered || Boolean(std?.bossPassed),
         standardMilestoneNumber: std?.milestoneNumber ?? null,
         standardImageUrl,
         hardStatus: hardStatusMap.get(mod.id) ?? "UPCOMING",
-        hardSpoonsDone: Math.min(3, hrd?.spoonsCompleted ?? 0),
-        hardBossPassed: Boolean(hrd?.bossPassed),
+        hardSpoonsDone: isHardFullyMastered
+          ? 3
+          : Math.min(3, hrd?.spoonsCompleted ?? 0),
+        hardBossPassed: isHardFullyMastered || Boolean(hrd?.bossPassed),
         hardMilestoneNumber: hrd?.milestoneNumber ?? null,
         hardImageUrl,
       };

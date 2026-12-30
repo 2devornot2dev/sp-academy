@@ -11,6 +11,7 @@ import { getLadderOverview } from "@/app/actions/ladder-actions";
 import { getCurriculumRoadmap } from "@/lib/curriculum/get-curriculum-roadmap";
 import { startNextMilestoneDaisyChain } from "@/lib/foundation/advance-build-chain";
 import { prisma } from "@/lib/prisma";
+import { MAX_COURSE_SPOONS } from "@/lib/foundation/curriculum-limits";
 
 export default async function Page({
   searchParams,
@@ -54,7 +55,7 @@ export default async function Page({
     std &&
     std.currentFocus === null &&
     completedStdSpoons >= 3 &&
-    completedStdSpoons < 66
+    completedStdSpoons < MAX_COURSE_SPOONS
   ) {
     await startNextMilestoneDaisyChain({
       courseId: std.courseId,
