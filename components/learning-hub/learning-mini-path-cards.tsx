@@ -422,7 +422,7 @@ export function LearningPathMiniCards({
               {isHardView
                 ? "Master Parts IV, V & VI in Hard Mode to challenge the Hard Boss"
                 : isStandardTrackComplete
-                  ? "All 22 Standard Milestones complete — continue in Hard Mode or replay any unit"
+                  ? `All ${totalMilestonesCount} Standard Milestones complete — continue in Hard Mode or replay any unit`
                   : hasUnitSheets
                     ? "Complete each blue Spoon, amber Bridge & green Verb Sheet to unlock the Milestone Boss"
                     : "Complete each blue Spoon & amber Vocab Bridge to unlock the Milestone Boss"}
@@ -521,56 +521,122 @@ export function LearningPathMiniCards({
           </button>
         </div>
       ) : isStandardTrackComplete ? (
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/80 via-teal-50/50 to-sky-50/70 p-5 sm:p-6 dark:border-emerald-500/25 dark:from-emerald-950/30 dark:via-zinc-950 dark:to-zinc-950">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-b-4 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-md">
-                <Trophy className="h-6 w-6 text-amber-200" />
+        <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-emerald-50/70 via-teal-50/35 to-white p-4 sm:p-5 dark:border-emerald-500/25 dark:from-emerald-950/25 dark:via-zinc-950 dark:to-zinc-950">
+          {/* 100% Mastered Progress Strip */}
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-xs font-black text-emerald-900 dark:text-emerald-200">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-2xs">
+                <Check className="h-3 w-3 stroke-[3.5]" />
+              </span>
+              <span>
+                {totalMilestonesCount}/{totalMilestonesCount} Milestones ·{" "}
+                {completedStandardSpoonsCount} Spoons Done
+              </span>
+            </div>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-emerald-700 uppercase dark:bg-emerald-500/20 dark:text-emerald-300">
+              100% Complete
+            </span>
+          </div>
+
+          <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-emerald-200/70 dark:bg-zinc-800">
+            <div className="h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-500 to-sky-500" />
+          </div>
+
+          {/* Next-Step Action Tiles (Stacked rows on mobile, 3-up Bento cards on desktop) */}
+          <div
+            className={`grid grid-cols-1 gap-2.5 ${
+              hardModeUnlocked ? "sm:grid-cols-3" : "sm:grid-cols-2"
+            }`}
+          >
+            {hardModeUnlocked && (
+              <button
+                type="button"
+                onClick={() => setActiveTrack("HARD")}
+                className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-rose-200/90 border-b-rose-300 bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md active:translate-y-0.5 active:border-b-2 sm:flex-col sm:items-stretch sm:gap-3 sm:p-4 dark:border-rose-500/30 dark:border-b-rose-900 dark:bg-zinc-900"
+              >
+                <div className="flex min-w-0 items-center gap-3 sm:justify-between">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-b-2 border-red-900 bg-gradient-to-b from-rose-500 to-red-600 text-white shadow-2xs">
+                    <Flame className="h-5 w-5 fill-amber-300 text-amber-300" />
+                  </span>
+                  <div className="min-w-0 sm:hidden">
+                    <p className="truncate text-sm font-black text-slate-900 dark:text-white">
+                      Hard Mode
+                    </p>
+                    <p className="truncate text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                      Parts IV–VI · Faster audio
+                    </p>
+                  </div>
+                  <ArrowRight className="hidden h-4 w-4 shrink-0 text-rose-500 transition-transform group-hover:translate-x-0.5 sm:block" />
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-rose-500 transition-transform group-hover:translate-x-0.5 sm:hidden" />
+                <div className="hidden min-w-0 sm:block">
+                  <p className="truncate text-sm font-black text-slate-900 dark:text-white">
+                    Hard Mode
+                  </p>
+                  <p className="mt-0.5 truncate text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                    Parts IV–VI · Faster audio
+                  </p>
+                </div>
+              </button>
+            )}
+
+            <Link
+              href="/sheets"
+              className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-emerald-200/90 border-b-emerald-300 bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md active:translate-y-0.5 active:border-b-2 sm:flex-col sm:items-stretch sm:gap-3 sm:p-4 dark:border-emerald-500/30 dark:border-b-emerald-900 dark:bg-zinc-900"
+            >
+              <div className="flex min-w-0 items-center gap-3 sm:justify-between">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-2xs">
+                  <Scroll className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 sm:hidden">
+                  <p className="truncate text-sm font-black text-slate-900 dark:text-white">
+                    Verb Sheets
+                  </p>
+                  <p className="truncate text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                    Drills &amp; AI Whiteboard
+                  </p>
+                </div>
+                <ArrowRight className="hidden h-4 w-4 shrink-0 text-emerald-600 transition-transform group-hover:translate-x-0.5 sm:block" />
               </div>
-              <div>
-                <h4 className="text-base font-black text-slate-900 sm:text-lg dark:text-white">
-                  All {totalMilestonesCount} Standard Milestones Mastered!
-                </h4>
-                <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-600 sm:text-sm dark:text-zinc-400">
-                  Switch to{" "}
-                  <strong className="text-rose-600 dark:text-rose-400">
-                    Hard Mode (Parts IV–VI)
-                  </strong>{" "}
-                  for faster native audio and deeper idioms, or sharpen your
-                  fluency with Verb Sheets and 3-Min AI Voice Calls.
+              <ArrowRight className="h-4 w-4 shrink-0 text-emerald-600 transition-transform group-hover:translate-x-0.5 sm:hidden" />
+              <div className="hidden min-w-0 sm:block">
+                <p className="truncate text-sm font-black text-slate-900 dark:text-white">
+                  Verb Sheets
+                </p>
+                <p className="mt-0.5 truncate text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                  Drills &amp; AI Whiteboard
                 </p>
               </div>
-            </div>
+            </Link>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {hardModeUnlocked && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTrack("HARD")}
-                  className="inline-flex items-center gap-1.5 rounded-xl border-b-4 border-red-950 bg-gradient-to-r from-rose-500 via-red-600 to-amber-500 px-4 py-2.5 text-xs font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105"
-                >
-                  <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                  <span>Enter Hard Mode</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
-
-              <Link
-                href="/sheets"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs font-black text-emerald-700 shadow-2xs transition hover:bg-emerald-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-emerald-300"
-              >
-                <Scroll className="h-3.5 w-3.5" />
-                <span>Verb Sheets</span>
-              </Link>
-
-              <Link
-                href="/conversation"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-black text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-              >
-                <Mic className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" />
-                <span>AI Voice Arena</span>
-              </Link>
-            </div>
+            <Link
+              href="/conversation"
+              className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-b-4 border-sky-200/90 border-b-sky-300 bg-white p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md active:translate-y-0.5 active:border-b-2 sm:flex-col sm:items-stretch sm:gap-3 sm:p-4 dark:border-sky-500/30 dark:border-b-sky-900 dark:bg-zinc-900"
+            >
+              <div className="flex min-w-0 items-center gap-3 sm:justify-between">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs">
+                  <Mic className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 sm:hidden">
+                  <p className="truncate text-sm font-black text-slate-900 dark:text-white">
+                    AI Voice Arena
+                  </p>
+                  <p className="truncate text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                    3-min live conversations
+                  </p>
+                </div>
+                <ArrowRight className="hidden h-4 w-4 shrink-0 text-blue-600 transition-transform group-hover:translate-x-0.5 sm:block" />
+              </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-blue-600 transition-transform group-hover:translate-x-0.5 sm:hidden" />
+              <div className="hidden min-w-0 sm:block">
+                <p className="truncate text-sm font-black text-slate-900 dark:text-white">
+                  AI Voice Arena
+                </p>
+                <p className="mt-0.5 truncate text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                  3-min live conversations
+                </p>
+              </div>
+            </Link>
           </div>
         </div>
       ) : (
