@@ -857,11 +857,15 @@ export function PrimaryHeroCard({
     Boolean(l.completedAt),
   ).length;
 
+  const finalGraduationId: string | null =
+    (path as any)?.finalGraduationId ?? null;
+
   return (
     <FinalMilestoneCard
       isHardView={isHardView}
       hardModeUnlocked={hardModeUnlocked}
       completedCount={completedCount}
+      finalGraduationId={finalGraduationId}
       onSwitchTrack={onSwitchTrack}
     />
   );
