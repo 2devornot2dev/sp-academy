@@ -107,6 +107,9 @@ function SheetEngineShell() {
     rowScores,
     saveRowScore,
     playRowAudio,
+    isDrillsLocked,
+    page1TotalCount,
+    heardPage1Count
   } = useSheet();
 
   const { prefix, focus } = formatCleanHeaderTitle(sheet.title, sheet.targets);
@@ -276,21 +279,33 @@ function SheetEngineShell() {
                   { id: "PAGE_1", short: "1. Tables", full: "Page 1: Tables" },
                   { id: "PAGE_2", short: "2. Drills", full: "Page 2: Drills" },
                 ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-xl px-2.5 py-1.5 text-center text-xs font-black whitespace-nowrap transition sm:px-3 ${
-                    activeTab === tab.id
-                      ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  <span className="sm:hidden">{tab.short}</span>
-                  <span className="hidden sm:inline">{tab.full}</span>
-                </button>
-              ))}
+              ).map((tab) => {
+                const locked = tab.id === "PAGE_2" && isDrillsLocked;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-disabled={locked}
+                    title={
+                      locked
+                        ? `Listen to all ${page1TotalCount} words on Page 1 first (${heardPage1Count}/${page1TotalCount})`
+                        : undefined
+                    }
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-center text-xs font-black whitespace-nowrap transition sm:px-3 ${
+                      activeTab === tab.id
+                        ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
+                        : locked
+                          ? "cursor-not-allowed bg-slate-100/80 text-slate-400"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {locked && <Lock className="h-3 w-3 shrink-0" />}
+                    <span className="sm:hidden">{tab.short}</span>
+                    <span className="hidden sm:inline">{tab.full}</span>
+                  </button>
+                );
+              })}
 
               {!isPartialTouch && (
                 <>

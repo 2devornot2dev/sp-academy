@@ -57,6 +57,30 @@ export {
   type GuidedReviewStep,
 };
 
+const EMPTY_HEARD: Record<string, boolean> = {};
+const heardRowsBySheet = new Map<string, Record<string, boolean>>();
+const heardListeners = new Set<() => void>();
+
+export function markSheetRowHeard(sheetId: string, rowId: string) {
+  const prev = heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD;
+  if (prev[rowId]) return;
+  heardRowsBySheet.set(sheetId, { ...prev, [rowId]: true });
+  heardListeners.forEach((fn) => fn());
+}
+
+export function useSheetHeardRows(sheetId: string): Record<string, boolean> {
+  return useSyncExternalStore(
+    (listener) => {
+      heardListeners.add(listener);
+      return () => {
+        heardListeners.delete(listener);
+      };
+    },
+    () => heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD,
+    () => EMPTY_HEARD,
+  );
+}
+
 const SheetContext = createContext<SheetContextValue | null>(null);
 
 export function SheetProvider({
@@ -267,21 +291,6 @@ export function SheetProvider({
 
   const [activeTabState, setActiveTabState] =
     useState<ActiveSlideTab>("PAGE_1");
-
-  const setActiveTab = useCallback(
-    (next: ActiveSlideTab) => {
-      if (
-        (isTouch1Only || isTouch2Only) &&
-        (next === "WHITEBOARD" || next === "SUBMIT")
-      ) {
-        return;
-      }
-      setActiveTabState(next);
-    },
-    [isTouch1Only, isTouch2Only],
-  );
-  const activeTab = activeTabState;
-
   const [answers, setAnswers] = useState<Record<string, string>>(
     normalizedInitialAnswers,
   );
@@ -332,6 +341,74 @@ export function SheetProvider({
     useState<TwoChoiceHintCardData | null>(null);
   const [pendingCommand] = useState<PendingSheetCommand | null>(null);
 
+  // Page 1 audio gate (Touch 1 = Singulars, Touch 2 = Plurals, Touch 3 = Both)
+  const heardRows = useSheetHeardRows(sheet.id);
+
+  const scopedPage1Rows = useMemo(() => {
+    const scopedTables = isTouch1Only
+      ? [tables[0]].filter(Boolean)
+      : isTouch2Only
+        ? [tables[Math.min(1, Math.max(0, tables.length - 1))]].filter(Boolean)
+        : tables;
+    return scopedTables.flatMap((t) => t.rows || []);
+  }, [isTouch1Only, isTouch2Only, tables]);
+
+  const page1TotalCount = scopedPage1Rows.length;
+
+  const heardPage1Count = useMemo(
+    () =>
+      scopedPage1Rows.filter((r) =>
+        Boolean(heardRows[r.id] || typeof rowScores[r.id] === "number"),
+      ).length,
+    [scopedPage1Rows, heardRows, rowScores],
+  );
+
+  const allPage1Heard =
+    page1TotalCount === 0 || heardPage1Count >= page1TotalCount;
+
+  const isDrillsLocked = Boolean(
+    isJsonSheet &&
+      page1TotalCount > 0 &&
+      !isCurrentTouchAlreadyDone &&
+      !isCompleted &&
+      !isSharedWithAi &&
+      !allPage1Heard,
+  );
+
+  const setActiveTab = useCallback(
+    (next: ActiveSlideTab) => {
+      if (
+        (isTouch1Only || isTouch2Only) &&
+        (next === "WHITEBOARD" || next === "SUBMIT")
+      ) {
+        return;
+      }
+      if (next === "PAGE_2" && isDrillsLocked) {
+        const remaining = Math.max(1, page1TotalCount - heardPage1Count);
+        toast.info(
+          `Listen to ${remaining} more word${remaining === 1 ? "" : "s"} on Page 1 first!`,
+          {
+            description: isTouch1Only
+              ? "Tap all Singular words on Page 1 to unlock Drills."
+              : isTouch2Only
+                ? "Tap all Plural words on Page 1 to unlock Drills."
+                : "Tap all Singular & Plural words on Page 1 to unlock Drills.",
+          },
+        );
+        return;
+      }
+      setActiveTabState(next);
+    },
+    [
+      isTouch1Only,
+      isTouch2Only,
+      isDrillsLocked,
+      page1TotalCount,
+      heardPage1Count,
+    ],
+  );
+
+  const activeTab = activeTabState;
   const isAiUnlocked = isSharedWithAi || isCompleted;
 
   const setAnswer = useCallback((questionId: string, value: string) => {
@@ -708,7 +785,7 @@ export function SheetProvider({
         description:
           "Fill in your answers on Page 2 to run the AI sheet analyzer.",
       });
-      setActiveTabState("PAGE_2");
+      setActiveTab("PAGE_2");
       return;
     }
 
@@ -781,6 +858,7 @@ export function SheetProvider({
     isAnalyzingSheet,
     answeredCount,
     isCompleted,
+    setActiveTab,
     sheet.targets,
     sheet.id,
     answers,
@@ -921,6 +999,10 @@ export function SheetProvider({
       askCoachQuestion,
       checkAnswersAndUnlockAi,
       submitPhotoAndGrade,
+      heardPage1Count,
+      page1TotalCount,
+      allPage1Heard,
+      isDrillsLocked,
     }),
     [
       sheet,
@@ -988,6 +1070,10 @@ export function SheetProvider({
       askCoachQuestion,
       checkAnswersAndUnlockAi,
       submitPhotoAndGrade,
+      heardPage1Count,
+      page1TotalCount,
+      allPage1Heard,
+      isDrillsLocked,
     ],
   );
 
@@ -1012,28 +1098,4 @@ export function useSheet() {
     throw new Error("useSheet must be used inside a SheetProvider");
   }
   return ctx;
-}
-
-const EMPTY_HEARD: Record<string, boolean> = {};
-const heardRowsBySheet = new Map<string, Record<string, boolean>>();
-const heardListeners = new Set<() => void>();
-
-export function markSheetRowHeard(sheetId: string, rowId: string) {
-  const prev = heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD;
-  if (prev[rowId]) return;
-  heardRowsBySheet.set(sheetId, { ...prev, [rowId]: true });
-  heardListeners.forEach((fn) => fn());
-}
-
-export function useSheetHeardRows(sheetId: string): Record<string, boolean> {
-  return useSyncExternalStore(
-    (listener) => {
-      heardListeners.add(listener);
-      return () => {
-        heardListeners.delete(listener);
-      };
-    },
-    () => heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD,
-    () => EMPTY_HEARD,
-  );
 }

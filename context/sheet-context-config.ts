@@ -173,6 +173,13 @@ export interface SheetContextValue {
   askCoachQuestion: (q: SheetQuestionV2) => void;
   checkAnswersAndUnlockAi: () => Promise<void>;
   submitPhotoAndGrade: () => Promise<void>;
+
+  
+  // Page 1 audio gate (Touch 1, 2, and 3)
+  heardPage1Count: number;
+  page1TotalCount: number;
+  allPage1Heard: boolean;
+  isDrillsLocked: boolean;
 }
 
 export function slugUnicode(text: string): string {
