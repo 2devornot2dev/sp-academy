@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Crown,
   Flame,
+  GraduationCap,
   Mic,
   Shield,
   Sparkles,
@@ -22,20 +23,28 @@ type FinalMilestoneCardProps = {
   hardModeUnlocked?: boolean;
   completedCount: number;
   totalMilestones?: number;
+  finalGraduationId?: string | null;
   onSwitchTrack?: (track: "STANDARD" | "HARD") => void;
 };
 
 const HERO_CTA_BASE =
-  "inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 bg-white px-6 py-3 sm:px-8 sm:py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 dark:bg-zinc-950/90 dark:ring-1 dark:ring-white/15 dark:hover:bg-zinc-950";
+  "inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl border-b-4 bg-white px-6 py-3 sm:px-7 sm:py-3.5 text-sm font-black shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-0 dark:bg-zinc-950/90 dark:ring-1 dark:ring-white/15 dark:hover:bg-zinc-950";
+
+const GRADUATION_CTA =
+  "inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-b-4 border-orange-700 bg-gradient-to-b from-amber-300 to-orange-500 px-5 py-3 sm:px-6 sm:py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-orange-950/25 transition-all hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0";
 
 export function FinalMilestoneCard({
   isHardView = false,
   hardModeUnlocked = false,
   completedCount,
   totalMilestones = MAX_COURSE_MILESTONES,
+  finalGraduationId = null,
   onSwitchTrack,
 }: FinalMilestoneCardProps) {
   const spoonsLabel = completedCount || MAX_COURSE_SPOONS;
+  const graduationHref = finalGraduationId
+    ? `/foundation/graduation/${finalGraduationId}`
+    : null;
 
   if (isHardView) {
     return (
@@ -91,16 +100,25 @@ export function FinalMilestoneCard({
               <span>Switch tracks anytime from your Learning Hub</span>
             </div>
 
-            {onSwitchTrack && (
-              <button
-                type="button"
-                onClick={() => onSwitchTrack("STANDARD")}
-                className={`${HERO_CTA_BASE} border-blue-900 text-blue-700 shadow-rose-950/25 hover:bg-sky-50`}
-              >
-                <Shield className="h-4 w-4" />
-                <span>Back to Standard Track</span>
-              </button>
-            )}
+            <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+              {graduationHref && (
+                <Link href={graduationHref} className={GRADUATION_CTA}>
+                  <GraduationCap className="h-4 w-4" />
+                  <span>View Final Graduation</span>
+                </Link>
+              )}
+
+              {onSwitchTrack && (
+                <button
+                  type="button"
+                  onClick={() => onSwitchTrack("STANDARD")}
+                  className={`${HERO_CTA_BASE} border-blue-900 text-blue-700 shadow-rose-950/25 hover:bg-sky-50`}
+                >
+                  <Shield className="h-4 w-4" />
+                  <span>Back to Standard Track</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -171,17 +189,14 @@ export function FinalMilestoneCard({
             aria-hidden="true"
             className="relative hidden h-36 w-36 shrink-0 items-center justify-center md:flex"
           >
-            {/* Expanding subtle pulse ring */}
             <span className="pointer-events-none absolute h-24 w-24 rounded-full bg-amber-200/40 animate-pulse-ring motion-reduce:animate-none" />
 
-            {/* Twinkling brand sparkles */}
             <Sparkles className="pointer-events-none absolute -top-1 right-1 h-5 w-5 text-amber-200 animate-shine motion-reduce:animate-none" />
             <Sparkles
               className="pointer-events-none absolute bottom-1 -left-1 h-4 w-4 text-emerald-200 animate-shine motion-reduce:animate-none"
               style={{ animationDelay: "0.75s" }}
             />
 
-            {/* Tactile 3D Gold Medallion */}
             <div className="relative flex h-32 w-32 flex-col items-center justify-center rounded-[2rem] border-2 border-b-[6px] border-amber-100/90 border-b-orange-700 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-[0_14px_28px_rgba(180,83,9,0.35),inset_0_2px_0_rgba(255,255,255,0.65)] animate-[float_4.5s_ease-in-out_infinite] motion-reduce:animate-none">
               <Crown className="mb-0.5 h-5 w-5 fill-white text-white drop-shadow-2xs" />
               <Trophy className="h-11 w-11 text-white drop-shadow-[0_3px_8px_rgba(180,83,9,0.45)]" />
@@ -192,7 +207,7 @@ export function FinalMilestoneCard({
           </div>
         </div>
 
-        {/* Bottom Action Bar (Matches Spoon / Bridge / Boss Hero Rhythm) */}
+        {/* Bottom Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3.5 border-t border-white/25 pt-4 sm:pt-5">
           <div className="flex items-center gap-2 text-xs font-bold text-white/95">
             {hardModeUnlocked ? (
@@ -208,26 +223,35 @@ export function FinalMilestoneCard({
             )}
           </div>
 
-          {hardModeUnlocked && onSwitchTrack ? (
-            <button
-              type="button"
-              onClick={() => onSwitchTrack("HARD")}
-              className={`${HERO_CTA_BASE} border-purple-950 text-purple-700 shadow-purple-950/25 hover:bg-violet-50`}
-            >
-              <Flame className="h-4 w-4 fill-amber-400 text-rose-500" />
-              <span>Enter Hard Mode</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
-            <Link
-              href="/conversation"
-              className={`${HERO_CTA_BASE} border-emerald-900 text-teal-700 shadow-blue-950/25 hover:bg-emerald-50`}
-            >
-              <Mic className="h-4 w-4" />
-              <span>Start 3-Min AI Chat</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          )}
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+            {graduationHref && (
+              <Link href={graduationHref} className={GRADUATION_CTA}>
+                <GraduationCap className="h-4 w-4" />
+                <span>View Final Graduation</span>
+              </Link>
+            )}
+
+            {hardModeUnlocked && onSwitchTrack ? (
+              <button
+                type="button"
+                onClick={() => onSwitchTrack("HARD")}
+                className={`${HERO_CTA_BASE} border-purple-950 text-purple-700 shadow-purple-950/25 hover:bg-violet-50`}
+              >
+                <Flame className="h-4 w-4 fill-amber-400 text-rose-500" />
+                <span>Enter Hard Mode</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <Link
+                href="/conversation"
+                className={`${HERO_CTA_BASE} border-emerald-900 text-teal-700 shadow-blue-950/25 hover:bg-emerald-50`}
+              >
+                <Mic className="h-4 w-4" />
+                <span>Start 3-Min AI Chat</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </div>

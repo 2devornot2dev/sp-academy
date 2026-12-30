@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { getPresignedImageUrl } from "@/lib/aws/services/s3-presigned-url";
 import { getFreestyleRedisState, getStartOfToday } from "@/lib/upstash";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
-import { MAX_COURSE_SPOONS } from "@/lib/foundation/curriculum-limits";
+import {
+  MAX_COURSE_MILESTONES,
+  MAX_COURSE_SPOONS,
+} from "@/lib/foundation/curriculum-limits";
 
 type VisualContent = { imageS3Key?: string; altText?: string } | null;
 
@@ -113,7 +116,7 @@ async function hydrateTrack(
   const normNative = normalizeLanguageName(course.nativeLanguage, "English");
   const normTarget = normalizeLanguageName(course.targetLanguage, "French");
 
-  const [bridges, bossStages, verbSheets] = await Promise.all([
+  const [bridges, bossStages, verbSheets, finalGraduation] = await Promise.all([
     prisma.foundationBridge.findMany({
       where: { foundationCourseId: course.id, userId },
       orderBy: { bridgeIndex: "asc" },
@@ -155,6 +158,16 @@ async function hydrateTrack(
           take: 1,
         },
       },
+    }),
+     prisma.milestoneGraduation.findFirst({
+      where: {
+        foundationCourseId: course.id,
+        userId,
+        status: "READY",
+        milestoneIndex: { gte: MAX_COURSE_MILESTONES },
+      },
+      orderBy: { milestoneIndex: "desc" },
+      select: { id: true, milestoneIndex: true },
     }),
   ]);
 
@@ -489,6 +502,7 @@ async function hydrateTrack(
     lessons,
     currentFocus,
     nextLocked,
+    finalGraduationId: finalGraduation?.id ?? null, // <-- ADD THIS
   };
 }
 
