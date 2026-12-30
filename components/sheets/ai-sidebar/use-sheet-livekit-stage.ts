@@ -40,6 +40,51 @@ function cleanTargetLabels(rawTargets?: string[]): string[] {
   return out;
 }
 
+const CORRECT_PRAISES = [
+  "Nice one!",
+  "You got it!",
+  "Nailed it!",
+  "Exactly right!",
+  "Great pick!",
+  "Yes, that's the one!",
+  "Spot on!",
+  "Awesome!",
+];
+
+const PRONOUNCE_PROMPTS: Array<{
+  ui: string;
+  spoken: (sentence: string) => string;
+}> = [
+  {
+    ui: "Now tap the mic and say it out loud!",
+    spoken: (s) => `Now tap the mic and say ${s}!`,
+  },
+  {
+    ui: "Tap the mic and try saying the full sentence.",
+    spoken: (s) => `Tap the mic and try saying ${s}.`,
+  },
+  {
+    ui: "Your turn — hit the mic and say it once.",
+    spoken: (s) => `Your turn — hit the mic and say ${s}.`,
+  },
+  {
+    ui: "Lock it in! Tap the mic and read it out loud.",
+    spoken: (s) => `Lock it in! Tap the mic and say ${s}.`,
+  },
+];
+
+function drawNonRepeating<T>(pool: readonly T[], deckRef: { current: T[] }): T {
+  if (deckRef.current.length === 0) {
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    deckRef.current = shuffled;
+  }
+  return deckRef.current.pop()!;
+}
+
 function buildStepCoachTurn(
   rawSpeech: string,
   opts: {
@@ -136,6 +181,9 @@ export function useSheetLivekitStage({
   const outroStartedRef = useRef(false);
   const hasAgentSpokenRef = useRef(false);
   const prevAgentStateRef = useRef(agentState);
+
+  const praiseDeckRef = useRef<string[]>([]);
+  const promptDeckRef = useRef<typeof PRONOUNCE_PROMPTS>([]);
 
   const isSpeaking = agentState === "speaking";
   const cleanedTargets = useMemo(
@@ -451,11 +499,15 @@ export function useSheetLivekitStage({
         playSfx("correct");
         recordMatrixForStep(activeReviewStep, { tappedCorrect: 1 });
 
+        const praise = drawNonRepeating(CORRECT_PRAISES, praiseDeckRef);
+        const prompt = drawNonRepeating(PRONOUNCE_PROMPTS, promptDeckRef);
+        const spokenOverride = `${praise} ${prompt.spoken(activeReviewStep.fullSentence)}`;
+
         setPracticeSubStep("PRONOUNCE");
         setCoachTurn({
-          kicker: "Spot on!",
+          kicker: praise,
           tone: "success",
-          message: "Now tap the mic and say this sentence out loud once.",
+          message: prompt.ui,
           focusPhrase: activeReviewStep.fullSentence,
           subtext: activeReviewStep.translation,
         });
@@ -465,6 +517,9 @@ export function useSheetLivekitStage({
           questionId: activeReviewStep.questionId,
           targetSentence: activeReviewStep.fullSentence,
           translation: activeReviewStep.translation,
+          kicker: praise,
+          coachSpeech: prompt.ui,
+          spokenOverride,
         });
       } else {
         playSfx("wrong");
