@@ -47,6 +47,7 @@ export interface GradedSheetItem {
   note?: string;
 }
 
+// 1) Add `options` to GuidedReviewStep
 export interface GuidedReviewStep {
   id: string;
   stepType: "MISTAKE_ENDING" | "PRACTICE_VERB";
@@ -59,6 +60,7 @@ export interface GuidedReviewStep {
   userTyped?: string;
   correctAnswer: string;
   distractorOption: string;
+  options: [string, string]; // <-- ADD THIS
   fullSentence: string;
   translation: string;
   coachSpeech: string;
@@ -313,11 +315,21 @@ export function buildGuidedReviewQueue({
 }): GuidedReviewStep[] {
   const mistakeSteps: GuidedReviewStep[] = [];
 
+  // Inside mistakeSteps (questions.forEach):
   questions.forEach((q) => {
     const typed = (currentAnswers[q.id] || "").trim();
     const correct = (q.correctAnswer || "").trim();
     if (foldAccents(typed) !== foldAccents(correct)) {
       const full = q.fullAnswerSentence || q.prompt.replace(/_{2,}/, correct);
+      const distractor =
+        q.distractorOption &&
+        q.distractorOption.trim().toLowerCase() !== correct.toLowerCase()
+          ? q.distractorOption.trim()
+          : correct.toLowerCase() === "suis"
+            ? "ai"
+            : "suis";
+      const options: [string, string] =
+        Math.random() < 0.5 ? [correct, distractor] : [distractor, correct];
       const { endingTip, coachSpeech } = buildEndingMemoryTrick(
         q.prompt,
         correct,
@@ -334,9 +346,8 @@ export function buildGuidedReviewQueue({
         prompt: q.prompt,
         userTyped: typed || "blank",
         correctAnswer: correct,
-        distractorOption:
-          q.distractorOption ||
-          (correct.toLowerCase() === "suis" ? "ai" : "suis"),
+        distractorOption: distractor,
+        options,
         fullSentence: full,
         translation: q.translation || "",
         coachSpeech,
@@ -353,8 +364,12 @@ export function buildGuidedReviewQueue({
     verbIdx: number;
   }> = [];
 
-  t1Questions.slice(0, 2).forEach((q) => pickedPractice.push({ q, verbIdx: 0 }));
-  t2Questions.slice(0, 2).forEach((q) => pickedPractice.push({ q, verbIdx: 1 }));
+  t1Questions
+    .slice(0, 2)
+    .forEach((q) => pickedPractice.push({ q, verbIdx: 0 }));
+  t2Questions
+    .slice(0, 2)
+    .forEach((q) => pickedPractice.push({ q, verbIdx: 1 }));
 
   if (pickedPractice.length === 0) {
     questions
@@ -364,15 +379,34 @@ export function buildGuidedReviewQueue({
 
   const v1Name = tables[0]?.verb || targets?.[0] || "Verb 1";
   const v2Name = tables[1]?.verb || targets?.[1] || v1Name;
-  const verbsJoined =
-    v1Name === v2Name ? v1Name : `${v1Name} and ${v2Name}`;
+  const verbsJoined = v1Name === v2Name ? v1Name : `${v1Name} and ${v2Name}`;
+
+  // Balanced Fisher-Yates shuffle so correct answers aren't always left (or all 4 on one side)
+  const correctFirstFlags =
+    pickedPractice.length <= 1
+      ? [Math.random() < 0.5]
+      : pickedPractice.map((_, i) => i % 2 === 0);
+  for (let i = correctFirstFlags.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [correctFirstFlags[i], correctFirstFlags[j]] = [
+      correctFirstFlags[j],
+      correctFirstFlags[i],
+    ];
+  }
 
   const practiceSteps: GuidedReviewStep[] = pickedPractice.map(
     ({ q, verbIdx }, idx) => {
       const correct = (q.correctAnswer || "").trim();
       const distractor =
-        q.distractorOption ||
-        (correct.toLowerCase() === "suis" ? "sont" : "suis");
+        q.distractorOption &&
+        q.distractorOption.trim().toLowerCase() !== correct.toLowerCase()
+          ? q.distractorOption.trim()
+          : correct.toLowerCase() === "suis"
+            ? "sont"
+            : "suis";
+      const options: [string, string] = correctFirstFlags[idx]
+        ? [correct, distractor]
+        : [distractor, correct];
       const full = q.fullAnswerSentence || q.prompt.replace(/_{2,}/, correct);
       const subjectWord =
         (q.prompt || "").split(/_{2,}/)[0]?.trim() || "this subject";
@@ -381,6 +415,11 @@ export function buildGuidedReviewQueue({
         targets?.[verbIdx]?.toUpperCase() ||
         `PART ${verbIdx + 1}`;
       const { endingTip } = buildEndingMemoryTrick(q.prompt, correct, q.hint);
+
+      const translation = (q.translation || "").trim();
+      const practicePrompt = translation
+        ? `How do you say "${translation}"? Pick the right verb below!`
+        : `Which verb matches "${subjectWord}"? Pick the right verb below!`;
 
       return {
         id: `practice-${q.id}-${idx}`,
@@ -393,12 +432,11 @@ export function buildGuidedReviewQueue({
         prompt: q.prompt,
         correctAnswer: correct,
         distractorOption: distractor,
+        options,
         fullSentence: full,
-        translation: q.translation || "",
+        translation,
         endingTip,
-        coachSpeech: `Round ${idx + 1} of ${pickedPractice.length}: To say "${
-          q.translation || full
-        }", pick "${correct}" or "${distractor}" for "${subjectWord}" and say the sentence out loud once!`,
+        coachSpeech: `Round ${idx + 1} of ${pickedPractice.length}: ${practicePrompt}`,
       };
     },
   );

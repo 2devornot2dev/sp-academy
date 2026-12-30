@@ -21,6 +21,11 @@ import {
 
 export type EntryStatus = "idle" | "correct" | "incorrect";
 
+export interface DrillBorderFlash {
+  kind: "correct" | "incorrect";
+  nonce: number;
+}
+
 export interface DrillQuestionItem {
   id: string;
   prompt?: string | null;
@@ -36,6 +41,7 @@ interface DrillActiveCardProps {
   scopedCount: number;
   answerValue: string;
   status: EntryStatus;
+  borderFlash?: DrillBorderFlash | null; // <-- ADD THIS
   isSecondQuestionVerb: boolean;
   isPartialTouch: boolean;
   progressCount: number;
@@ -88,6 +94,7 @@ export function DrillActiveCard({
   scopedCount,
   answerValue,
   status,
+  borderFlash, // <-- ADD THIS
   isSecondQuestionVerb,
   isPartialTouch,
   progressCount,
@@ -185,16 +192,31 @@ export function DrillActiveCard({
     <Reveal
       y={14}
       delay={0.12}
-      className={`relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 px-4 py-4 transition-colors duration-300 sm:px-6 lg:col-span-7 ${
-        status === "incorrect"
-          ? "border-rose-300 bg-rose-50/35 dark:border-rose-500/60 dark:bg-rose-950/30"
-          : status === "correct"
-            ? "border-emerald-300 bg-emerald-50/30 dark:border-emerald-500/60 dark:bg-emerald-950/25"
-            : isSecondQuestionVerb
-              ? "border-purple-200/90 bg-purple-50/25 dark:border-purple-500/30 dark:bg-zinc-900"
-              : "border-sky-200/90 bg-sky-50/25 dark:border-sky-500/30 dark:bg-zinc-900"
+      className={`relative flex flex-col justify-between gap-3 overflow-hidden rounded-3xl border-2 px-4 py-4 transition-all duration-300 sm:px-6 lg:col-span-7 ${
+        borderFlash?.kind === "correct"
+          ? "border-emerald-500 bg-emerald-50/60 ring-4 ring-emerald-400/45 shadow-[0_0_24px_rgba(16,185,129,0.28)] dark:border-emerald-400 dark:bg-emerald-950/45 dark:ring-emerald-400/40"
+          : borderFlash?.kind === "incorrect"
+            ? "border-rose-500 bg-rose-50/60 ring-4 ring-rose-400/45 shadow-[0_0_24px_rgba(244,63,94,0.28)] dark:border-rose-400 dark:bg-rose-950/45 dark:ring-rose-400/40"
+            : status === "incorrect"
+              ? "border-rose-300 bg-rose-50/35 dark:border-rose-500/60 dark:bg-rose-950/30"
+              : status === "correct"
+                ? "border-emerald-300 bg-emerald-50/30 dark:border-emerald-500/60 dark:bg-emerald-950/25"
+                : isSecondQuestionVerb
+                  ? "border-purple-200/90 bg-purple-50/25 dark:border-purple-500/30 dark:bg-zinc-900"
+                  : "border-sky-200/90 bg-sky-50/25 dark:border-sky-500/30 dark:bg-zinc-900"
       }`}
     >
+      {borderFlash && (
+        <span
+          key={borderFlash.nonce}
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-20 animate-pulse rounded-3xl border-2 ${
+            borderFlash.kind === "correct"
+              ? "border-emerald-400 bg-emerald-400/10"
+              : "border-rose-400 bg-rose-400/10"
+          }`}
+        />
+      )}
       <span
         aria-hidden="true"
         className={`pointer-events-none hidden select-none font-serif font-black italic tracking-tighter sm:absolute sm:right-5 sm:top-14 sm:block sm:text-7xl ${

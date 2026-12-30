@@ -80,12 +80,7 @@ export function SidebarConnectedStage({
   const secs = String(secondsLeft % 60).padStart(2, "0");
   const activePhaseIdx = PHASE_STEPS.findIndex((p) => p.id === aiPhase);
 
-  const statusMode:
-    | "DONE"
-    | "SPEAKING"
-    | "LISTENING"
-    | "THINKING"
-    | "READY" =
+  const statusMode: "DONE" | "SPEAKING" | "LISTENING" | "THINKING" | "READY" =
     aiPhase === "OUTRO"
       ? "DONE"
       : isSpeaking
@@ -96,8 +91,15 @@ export function SidebarConnectedStage({
             ? "THINKING"
             : "READY";
 
+  // 1) Replace practiceOptions useMemo:
   const practiceOptions = React.useMemo(() => {
     if (!activeReviewStep) return [];
+    if (
+      Array.isArray(activeReviewStep.options) &&
+      activeReviewStep.options.length === 2
+    ) {
+      return activeReviewStep.options;
+    }
     const a = activeReviewStep.correctAnswer || "";
     const b =
       activeReviewStep.distractorOption &&
@@ -106,7 +108,7 @@ export function SidebarConnectedStage({
         : a.toLowerCase() === "suis"
           ? "sont"
           : "suis";
-    return [a, b];
+    return Math.random() < 0.5 ? [a, b] : [b, a];
   }, [activeReviewStep]);
 
   const swirlPrimary =
@@ -360,7 +362,9 @@ export function SidebarConnectedStage({
               turn={coachTurn}
               optionA={practiceOptions[0]}
               optionB={practiceOptions[1]}
-              showHearSentence={Boolean(activeReviewStep) && aiPhase !== "OUTRO"}
+              showHearSentence={
+                Boolean(activeReviewStep) && aiPhase !== "OUTRO"
+              }
               onReplayCoach={replayCurrentStepSpeech}
               onHearSentence={
                 activeReviewStep
@@ -607,13 +611,16 @@ export function SidebarConnectedStage({
                 disabled={isSpeaking}
                 value={typedInput}
                 onChange={(e) => setTypedInput(e.target.value)}
+                // 2) Replace the text input placeholder so it doesn't give away the answer during PICK_VERB:
                 placeholder={
                   isSpeaking
                     ? `Wait for ${coachName} to finish...`
                     : aiPhase === "QA"
                       ? `Type a question about ${targets.join(" / ")}...`
                       : activeReviewStep
-                        ? `Or type "${activeReviewStep.correctAnswer}"...`
+                        ? practiceSubStep === "PICK_VERB"
+                          ? "Or type the matching verb..."
+                          : `Or type "${activeReviewStep.fullSentence}"...`
                         : `Message ${coachName}...`
                 }
                 className="h-8 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
