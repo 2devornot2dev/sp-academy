@@ -9,7 +9,6 @@ import React, {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -56,30 +55,6 @@ export {
   type GradedSheetItem,
   type GuidedReviewStep,
 };
-
-const EMPTY_HEARD: Record<string, boolean> = {};
-const heardRowsBySheet = new Map<string, Record<string, boolean>>();
-const heardListeners = new Set<() => void>();
-
-export function markSheetRowHeard(sheetId: string, rowId: string) {
-  const prev = heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD;
-  if (prev[rowId]) return;
-  heardRowsBySheet.set(sheetId, { ...prev, [rowId]: true });
-  heardListeners.forEach((fn) => fn());
-}
-
-export function useSheetHeardRows(sheetId: string): Record<string, boolean> {
-  return useSyncExternalStore(
-    (listener) => {
-      heardListeners.add(listener);
-      return () => {
-        heardListeners.delete(listener);
-      };
-    },
-    () => heardRowsBySheet.get(sheetId) ?? EMPTY_HEARD,
-    () => EMPTY_HEARD,
-  );
-}
 
 const SheetContext = createContext<SheetContextValue | null>(null);
 
@@ -341,8 +316,16 @@ export function SheetProvider({
     useState<TwoChoiceHintCardData | null>(null);
   const [pendingCommand] = useState<PendingSheetCommand | null>(null);
 
-  // Page 1 audio gate (Touch 1 = Singulars, Touch 2 = Plurals, Touch 3 = Both)
-  const heardRows = useSheetHeardRows(sheet.id);
+  // Scoped per-visit Page 1 heard rows (fresh on every Touch 1 / 2 / 3 mount or switch)
+  const [heardRows, setHeardRows] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setHeardRows({});
+  }, [sheet.id, activeTouch]);
+
+  const markRowHeard = useCallback((rowId: string) => {
+    setHeardRows((prev) => (prev[rowId] ? prev : { ...prev, [rowId]: true }));
+  }, []);
 
   const scopedPage1Rows = useMemo(() => {
     const scopedTables = isTouch1Only
@@ -999,6 +982,8 @@ export function SheetProvider({
       askCoachQuestion,
       checkAnswersAndUnlockAi,
       submitPhotoAndGrade,
+      heardRows,
+      markRowHeard,
       heardPage1Count,
       page1TotalCount,
       allPage1Heard,
@@ -1070,6 +1055,8 @@ export function SheetProvider({
       askCoachQuestion,
       checkAnswersAndUnlockAi,
       submitPhotoAndGrade,
+      heardRows,
+      markRowHeard,
       heardPage1Count,
       page1TotalCount,
       allPage1Heard,

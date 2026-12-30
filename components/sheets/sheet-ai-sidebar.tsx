@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Camera,
   ChevronUp,
+  Lock,
   Sparkles,
   X,
 } from "lucide-react";
@@ -16,19 +17,13 @@ import { toast } from "sonner";
 import { useSprite } from "@/context/sprite-context";
 import { getLockedSpriteVoices } from "@/lib/sprites/voices";
 import { toLanguageCode } from "@/lib/languages";
-import {
-  useSheet,
-  useSheetHeardRows,
-  type ActiveSlideTab,
-} from "@/context/sheet-context";
+import { useSheet, type ActiveSlideTab } from "@/context/sheet-context";
 import { SidebarConnectedStage } from "./ai-sidebar/sidebar-connected-stage";
 import { SidebarIdlePanel } from "./ai-sidebar/sidebar-idle-panel";
 
 export function SheetAiSidebar() {
   const {
     sheet,
-    tables,
-    rowScores,
     activeTab,
     setActiveTab,
     voiceGender,
@@ -51,6 +46,8 @@ export function SheetAiSidebar() {
     rechargeWithEnergy,
     resetForFreeReplay,
     setIsAiSessionLive,
+    allPage1Heard,
+    isDrillsLocked,
   } = useSheet();
 
   const { profile, spriteName, avatarSrc } = useSprite();
@@ -72,19 +69,6 @@ export function SheetAiSidebar() {
   const isDoneWithAiHelper = isAiTimeExhausted || isAiReviewFinished;
   const backHref = isFromHub ? "/learning-hub" : "/sheets";
 
-  // Synced Page 1 "heard all words" state
-  const heardRows = useSheetHeardRows(sheet.id);
-  const scopedPage1Tables = isTouch1Only
-    ? [tables[0]].filter(Boolean)
-    : isTouch2Only
-      ? [tables[Math.min(1, Math.max(0, tables.length - 1))]].filter(Boolean)
-      : tables;
-  const scopedPage1Rows = scopedPage1Tables.flatMap((t) => t.rows || []);
-  const allPage1Heard =
-    scopedPage1Rows.length > 0 &&
-    scopedPage1Rows.every((r) =>
-      Boolean(heardRows[r.id] || typeof rowScores[r.id] === "number"),
-    );
   const showNextDrillsCta = activeTab === "PAGE_1" && allPage1Heard;
 
   useEffect(() => {
@@ -305,16 +289,24 @@ export function SheetAiSidebar() {
 
                 <button
                   type="button"
+                  aria-disabled={isDrillsLocked}
                   onClick={() => handleMobileTab("PAGE_2")}
                   className={`inline-flex h-9 items-center justify-center gap-1 rounded-[10px] px-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
                     activeTab === "PAGE_2"
                       ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-2xs"
-                      : showNextDrillsCta
-                        ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-sm animate-pulse"
-                        : "text-slate-600 hover:bg-white/70"
+                      : isDrillsLocked
+                        ? "cursor-not-allowed text-slate-400"
+                        : showNextDrillsCta
+                          ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow-sm animate-pulse"
+                          : "text-slate-600 hover:bg-white/70"
                   }`}
                 >
-                  {showNextDrillsCta ? (
+                  {isDrillsLocked ? (
+                    <>
+                      <Lock className="h-3 w-3 shrink-0" />
+                      <span>Drills</span>
+                    </>
+                  ) : showNextDrillsCta ? (
                     <>
                       <span>Drills</span>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" />
@@ -398,17 +390,21 @@ export function SheetAiSidebar() {
                 </button>
                 <button
                   type="button"
+                  aria-disabled={isDrillsLocked}
                   onClick={() => handleMobileTab("PAGE_2")}
                   className={`inline-flex items-center justify-center gap-0.5 rounded-[10px] py-1.5 text-center text-[11px] font-black whitespace-nowrap transition ${
                     activeTab === "PAGE_2"
                       ? "border-b-2 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white"
-                      : showNextDrillsCta
-                        ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white animate-pulse"
-                        : "text-slate-600"
+                      : isDrillsLocked
+                        ? "cursor-not-allowed text-slate-400"
+                        : showNextDrillsCta
+                          ? "border-b-2 border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 text-white animate-pulse"
+                          : "text-slate-600"
                   }`}
                 >
+                  {isDrillsLocked && <Lock className="h-3 w-3 shrink-0" />}
                   <span>Drills</span>
-                  {showNextDrillsCta && (
+                  {!isDrillsLocked && showNextDrillsCta && (
                     <ArrowRight className="h-3 w-3 shrink-0" />
                   )}
                 </button>

@@ -1,11 +1,8 @@
+// components/sheets/verbs/verb-page1-tables.tsx
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  useSheet,
-  useSheetHeardRows,
-  markSheetRowHeard,
-} from "@/context/sheet-context";
+import { useSheet } from "@/context/sheet-context";
 import { Reveal } from "@/components/ui/misc/reveal";
 import { getPresignedUrls } from "@/app/actions/s3";
 import { resolveEndingPattern } from "./verb-ending-patterns";
@@ -35,6 +32,8 @@ export function VerbPage1Tables() {
     setActiveTab,
     highlightedRowId,
     rowScores,
+    heardRows,
+    markRowHeard,
     openTryModal,
     playRowAudio,
     speakText,
@@ -43,9 +42,12 @@ export function VerbPage1Tables() {
   const isPartialTouch = isTouch1Only || isTouch2Only;
   const [viewIdx, setViewIdx] = useState(activeTouch === 2 ? 1 : 0);
   const [lastTappedRowId, setLastTappedRowId] = useState<string | null>(null);
-  const clickedRowIds = useSheetHeardRows(sheet.id);
   const conjugationsRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    setViewIdx(activeTouch === 2 ? 1 : 0);
+  }, [sheet.id, activeTouch]);
 
   const scrollRowIntoView = (rowId: string) => {
     rowRefs.current[rowId]?.scrollIntoView({
@@ -63,7 +65,7 @@ export function VerbPage1Tables() {
 
   const markRowClicked = (rowId: string) => {
     setLastTappedRowId(rowId);
-    markSheetRowHeard(sheet.id, rowId);
+    markRowHeard(rowId);
     scrollRowIntoView(rowId);
   };
 
@@ -77,7 +79,7 @@ export function VerbPage1Tables() {
     return (
       tRows.length === 0 ||
       tRows.every((r) =>
-        Boolean(clickedRowIds[r.id] || typeof rowScores[r.id] === "number"),
+        Boolean(heardRows[r.id] || typeof rowScores[r.id] === "number"),
       )
     );
   };
@@ -298,7 +300,7 @@ export function VerbPage1Tables() {
     `Use “${verb}”${meaning ? ` (“${meaning}”)` : ""} to build core everyday sentences in ${sheet.targetLanguage}.`;
 
   const heardRowCount = rows.filter((r) =>
-    Boolean(clickedRowIds[r.id] || typeof rowScores[r.id] === "number"),
+    Boolean(heardRows[r.id] || typeof rowScores[r.id] === "number"),
   ).length;
   const remainingCount = Math.max(0, rows.length - heardRowCount);
   const allRowsClicked = rows.length === 0 || heardRowCount >= rows.length;
@@ -374,7 +376,7 @@ export function VerbPage1Tables() {
           rows={rows}
           theme={theme}
           tips={tips}
-          clickedRowIds={clickedRowIds}
+          clickedRowIds={heardRows}
           rowScores={rowScores}
           syncedRowId={syncedRowId}
           heardRowCount={heardRowCount}

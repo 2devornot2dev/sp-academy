@@ -176,6 +176,8 @@ export interface SheetContextValue {
 
   
   // Page 1 audio gate (Touch 1, 2, and 3)
+  heardRows: Record<string, boolean>;
+  markRowHeard: (rowId: string) => void;
   heardPage1Count: number;
   page1TotalCount: number;
   allPage1Heard: boolean;
