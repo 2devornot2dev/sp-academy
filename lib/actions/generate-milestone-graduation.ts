@@ -7,10 +7,11 @@ import { toLanguageCode } from "@/lib/languages";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { GraduationTaskMetadataSchema } from "@/lib/graduation/schemas";
 import { SystemTaskType } from "@prisma/client";
+import { MAX_COURSE_MILESTONES } from "@/lib/foundation/curriculum-limits";
 
 const GRADUATION_LAMBDA = "spoon-milestone-graduation";
 const BASE_WEBHOOK = "https://spoonacademy.com/api/webhooks/system-tasks";
-const MAX_CURRICULUM_MILESTONES = 23;
+
 
 export async function generateMilestoneGraduation({
   userId,
@@ -23,7 +24,7 @@ export async function generateMilestoneGraduation({
 }) {
   const startIndex = (milestoneIndex - 1) * 3 + 1;
   const endIndex = milestoneIndex * 3;
-
+  
   const [course, existingGraduation, spriteProfile, entitlements] =
     await Promise.all([
       prisma.foundationCourse.findUnique({
@@ -94,7 +95,7 @@ export async function generateMilestoneGraduation({
     return { ok: false, skipped: true };
   }
 
-  const isFinalMilestone = milestoneIndex >= MAX_CURRICULUM_MILESTONES;
+  const isFinalMilestone = milestoneIndex >= MAX_COURSE_MILESTONES;
   const unlocksHardMode = !course.isHardMode && milestoneIndex === 10;
 
   // Check if Hard Mode has caught up to the user's completed Standard Track units
