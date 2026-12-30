@@ -24,6 +24,7 @@ import type {
   LearningTrack,
 } from "@/app/actions/get-learning-path";
 import { vocabWordCount } from "@/lib/utils";
+import { FinalMilestoneCard } from "./final-milestone-card";
 
 type Lesson = LearningTrack["lessons"][number];
 
@@ -846,7 +847,7 @@ export function PrimaryHeroCard({
     );
   }
 
-  // =========================================================================
+ // =========================================================================
   // 5. END-OF-TRACK STATES (`currentFocus === null`)
   // =========================================================================
   const trackLessons = Array.isArray((path as any)?.lessons)
@@ -856,177 +857,12 @@ export function PrimaryHeroCard({
     Boolean(l.completedAt),
   ).length;
 
-  if (isHardView) {
-    return (
-      <div className="relative overflow-hidden rounded-3xl border-2 border-b-[6px] border-rose-500/40 border-b-slate-950 bg-gradient-to-br from-slate-950 via-rose-950/80 to-slate-900 p-5 text-white shadow-[0_14px_34px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.12)] sm:p-9">
-        <div className="pointer-events-none absolute -top-20 -right-12 h-64 w-64 rounded-full bg-rose-500/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 left-12 h-56 w-56 rounded-full bg-amber-400/15 blur-3xl" />
-
-        <div className="relative z-10 flex flex-col justify-between gap-6">
-          <div className="flex items-center justify-between gap-6">
-            <div className="max-w-xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-[11px] font-black tracking-wide text-amber-200 uppercase backdrop-blur-md sm:text-xs">
-                  <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                  Hard Mode Caught Up
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold text-rose-100 backdrop-blur-md sm:text-xs">
-                  Parts IV–VI
-                </span>
-              </div>
-
-              <h2 className="mt-4 text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
-                Every Unlocked Hard Unit Conquered!
-              </h2>
-              <p className="mt-2 max-w-lg text-xs font-medium leading-relaxed text-slate-300 sm:text-base">
-                Complete your next milestone on the Standard Track to mirror and
-                unlock more Hard Mode Spoons, or stay sharp in a live 3-minute
-                AI voice session.
-              </p>
-            </div>
-
-            {/* Desktop decorative Flame crest */}
-            <div
-              aria-hidden="true"
-              className="relative hidden h-32 w-32 shrink-0 items-center justify-center md:flex"
-            >
-              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-rose-500/35 to-amber-400/30 blur-xl" />
-              <div className="relative flex h-28 w-28 items-center justify-center rounded-3xl border border-rose-400/30 bg-gradient-to-br from-rose-500/25 via-red-900/40 to-slate-950/70 shadow-2xl backdrop-blur-md">
-                <Flame className="h-14 w-14 fill-amber-300 text-rose-400 drop-shadow-[0_4px_14px_rgba(251,191,36,0.45)]" />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3.5 border-t border-white/15 pt-4 sm:pt-5">
-            <div className="flex items-center gap-2 text-xs font-bold text-rose-100/90">
-              <Shield className="h-4 w-4 text-sky-300" />
-              <span>Switch tracks anytime from your Learning Hub</span>
-            </div>
-
-            <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
-              {onSwitchTrack && (
-                <button
-                  type="button"
-                  onClick={() => onSwitchTrack("STANDARD")}
-                  className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.spoon}`}
-                >
-                  <Shield className="h-4 w-4" />
-                  <span>Back to Standard Track</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="relative overflow-hidden rounded-3xl border-2 border-b-[6px] border-amber-300/35 border-b-slate-950 bg-gradient-to-br from-slate-950 via-indigo-950 to-teal-950 p-5 text-white shadow-[0_14px_36px_rgba(15,23,42,0.34),inset_0_1px_0_rgba(255,255,255,0.14)] sm:p-9">
-      {/* Ambient celebratory glow */}
-      <div className="pointer-events-none absolute -top-24 -right-14 h-72 w-72 rounded-full bg-amber-400/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-10 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
-
-      <div className="relative z-10 flex flex-col justify-between gap-5 sm:gap-7">
-        <div className="flex items-center justify-between gap-6">
-          <div className="max-w-xl">
-            {/* Top Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-1 text-[11px] font-black tracking-wide text-amber-200 uppercase backdrop-blur-md sm:text-xs">
-                <Trophy className="h-3.5 w-3.5 text-amber-300" />
-                Standard Course Complete
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-400/15 px-3 py-1 text-[11px] font-bold text-emerald-200 backdrop-blur-md sm:text-xs">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-                100% Mastered
-              </span>
-            </div>
-
-            {/* Clean Headline */}
-            <h2 className="mt-4 text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl">
-              You Mastered the Standard Track!
-            </h2>
-
-            <p className="mt-2 max-w-lg text-xs font-medium leading-relaxed text-slate-300 sm:text-base">
-              {hardModeUnlocked
-                ? "Ready to push to intermediate & fluent speed? Step into Hard Mode to revisit every unit for Parts IV, V, and VI with faster native audio."
-                : "Every foundational milestone is crowned. Keep sharpening your speaking fluency in live 3-minute AI voice sessions."}
-            </p>
-
-            {/* Achievement Chips */}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-extrabold text-white backdrop-blur-md sm:text-xs">
-                <Crown className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                <span>22/22 Milestones</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-extrabold text-emerald-200 backdrop-blur-md sm:text-xs">
-                <Zap className="h-3.5 w-3.5 fill-emerald-300 text-emerald-300" />
-                <span>{completedCount || 66} Spoons Done</span>
-              </span>
-              {hardModeUnlocked && (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/15 px-3 py-1.5 text-[11px] font-extrabold text-rose-200 backdrop-blur-md sm:text-xs">
-                  <Flame className="h-3.5 w-3.5 fill-amber-300 text-rose-400" />
-                  <span>Parts IV–VI Unlocked</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Desktop Golden Trophy Crest (no image asset required) */}
-          <div
-            aria-hidden="true"
-            className="relative hidden h-36 w-36 shrink-0 items-center justify-center md:flex"
-          >
-            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-400/30 via-yellow-300/20 to-emerald-400/25 blur-xl" />
-            <div className="relative flex h-32 w-32 flex-col items-center justify-center rounded-[2rem] border-2 border-amber-300/40 bg-gradient-to-br from-amber-400/20 via-indigo-900/50 to-slate-950/80 shadow-2xl backdrop-blur-md">
-              <Crown className="mb-1 h-6 w-6 fill-amber-300 text-amber-300" />
-              <Trophy className="h-12 w-12 text-amber-300 drop-shadow-[0_4px_16px_rgba(251,191,36,0.5)]" />
-              <span className="mt-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-200 uppercase">
-                22 / 22
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Action Footer (Matches Spoon / Bridge / Boss Hero Rhythm) */}
-        <div className="flex flex-wrap items-center justify-between gap-3.5 border-t border-white/15 pt-4 sm:pt-5">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
-            {hardModeUnlocked ? (
-              <>
-                <Flame className="h-4 w-4 fill-amber-300 text-rose-400" />
-                <span>Next Challenge: Hard Mode Gauntlet (Parts IV–VI)</span>
-              </>
-            ) : (
-              <>
-                <Mic className="h-4 w-4 text-emerald-300" />
-                <span>Daily 3-Min Live AI Speaking Practice</span>
-              </>
-            )}
-          </div>
-
-          {hardModeUnlocked && onSwitchTrack ? (
-            <button
-              type="button"
-              onClick={() => onSwitchTrack("HARD")}
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-red-950 bg-gradient-to-r from-rose-500 via-red-600 to-amber-500 px-6 py-3 text-sm font-black text-white shadow-xl shadow-rose-600/30 transition-all hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5 active:border-b-0 sm:w-auto sm:px-8 sm:py-3.5"
-            >
-              <Flame className="h-4 w-4 fill-amber-300 text-amber-300" />
-              <span>Enter Hard Mode</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
-            <Link
-              href="/conversation"
-              className={`${HERO_BUTTON} ${HERO_BUTTON_THEME.sheet}`}
-            >
-              <Mic className="h-4 w-4" />
-              <span>Start 3-Min AI Chat</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          )}
-        </div>
-      </div>
-    </div>
+    <FinalMilestoneCard
+      isHardView={isHardView}
+      hardModeUnlocked={hardModeUnlocked}
+      completedCount={completedCount}
+      onSwitchTrack={onSwitchTrack}
+    />
   );
 }
