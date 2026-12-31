@@ -44,7 +44,7 @@ export function FinalHardHeroCard({
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-rose-600 via-rose-600/40 to-transparent" />
           <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-slate-950/55 px-2.5 py-1 text-[10px] font-black tracking-wide text-white uppercase backdrop-blur-md">
             <Flame className="h-3 w-3 fill-amber-300 text-amber-200" />
-            Hard Mode Caught Up
+            All Caught Up
           </span>
         </div>
       )}
@@ -57,9 +57,9 @@ export function FinalHardHeroCard({
           <img
             src={imageUrl}
             alt="Hard Mode Caught Up"
-            className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
+            className="h-full w-full object-cover object-[70%_center] opacity-90 transition-transform duration-700 group-hover:scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-rose-800/45 via-red-800/15 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-rose-800/75 via-red-800/35 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/45 via-transparent to-transparent" />
         </div>
       )}
@@ -70,17 +70,17 @@ export function FinalHardHeroCard({
         }`}
       >
         <div className="flex items-center justify-between gap-6">
-          <div className="max-w-xl">
+          <div className="max-w-lg">
             <div
               className={`${
                 imageUrl ? "hidden md:flex" : "flex"
               } flex-wrap items-center gap-2`}
             >
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] font-black tracking-wide text-white uppercase backdrop-blur-md sm:text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/35 bg-rose-950/35 px-3 py-1 text-[11px] font-black tracking-wide text-white uppercase backdrop-blur-md sm:text-xs">
                 <Flame className="h-3.5 w-3.5 fill-amber-300 text-amber-200" />
-                Hard Mode Caught Up
+                All Caught Up
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/40 bg-amber-400/20 px-3 py-1 text-[11px] font-extrabold text-amber-100 backdrop-blur-md sm:text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/60 bg-amber-500/35 px-3 py-1 text-[11px] font-extrabold text-amber-50 backdrop-blur-md sm:text-xs">
                 Parts IV–VI
               </span>
             </div>
@@ -88,14 +88,13 @@ export function FinalHardHeroCard({
             <h2
               className={`${
                 imageUrl ? "mt-1 md:mt-4" : "mt-4"
-              } text-2xl font-black tracking-tight text-white drop-shadow-xs sm:text-4xl`}
+              } text-2xl font-black tracking-tight text-white drop-shadow-sm sm:text-4xl`}
             >
-              Every Unlocked Hard Unit Conquered!
+              You&apos;re Caught Up on Hard Mode!
             </h2>
-            <p className="mt-2 max-w-lg text-xs font-medium leading-relaxed text-white/90 sm:text-base">
-              Complete your next milestone on the Standard Track to mirror and
-              unlock more Hard Mode Spoons, or stay sharp in a live 3-minute AI
-              voice session.
+            <p className="mt-2 max-w-md text-xs font-medium leading-relaxed text-white/95 drop-shadow-xs sm:text-base">
+              Finish your next core milestone to unlock more Hard Mode lessons,
+              or stay sharp with a quick 3-minute AI chat.
             </p>
           </div>
 
@@ -117,9 +116,9 @@ export function FinalHardHeroCard({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3.5 border-t border-white/25 pt-4 sm:pt-5">
-          <div className="flex items-center gap-2 text-xs font-bold text-white/95">
+          <div className="flex items-center gap-2 text-xs font-bold text-white/95 drop-shadow-xs">
             <Shield className="h-4 w-4 text-amber-200" />
-            <span>Switch tracks anytime from your Learning Hub</span>
+            <span>Switch back anytime from the hub</span>
           </div>
 
           <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
@@ -137,7 +136,7 @@ export function FinalHardHeroCard({
                 className={`${HERO_BUTTON} border-blue-900 text-blue-700 shadow-rose-950/25 hover:bg-sky-50`}
               >
                 <Shield className="h-4 w-4" />
-                <span>Back to Standard Track</span>
+                <span>Back to Core Course</span>
               </button>
             )}
           </div>
