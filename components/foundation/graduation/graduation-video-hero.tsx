@@ -17,6 +17,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { GraduationData } from "@/lib/graduation/schemas";
+import { MAX_COURSE_MILESTONES } from "@/lib/foundation/curriculum-limits";
 
 interface GraduationVideoHeroProps {
   gradData: GraduationData;
@@ -49,6 +50,18 @@ export function GraduationVideoHero({
   const hasAutoPlayedRef = useRef(false);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(false);
+
+  const isFinalMilestone = gradData.milestoneIndex >= MAX_COURSE_MILESTONES;
+  const displayMilestoneIndex = Math.min(
+    gradData.milestoneIndex,
+    MAX_COURSE_MILESTONES,
+  );
+  const displayBadgeTitle = isFinalMilestone
+    ? gradData.badgeTitle.replace(
+        /\bMilestone\s+\d+\b/i,
+        `Milestone ${displayMilestoneIndex}`,
+      )
+    : gradData.badgeTitle;
 
   useEffect(() => {
     if (!videoUrl || hasAutoPlayedRef.current) return;
@@ -93,11 +106,15 @@ export function GraduationVideoHero({
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/35 px-3 py-1 text-[10px] font-black tracking-wider text-amber-300 uppercase backdrop-blur-md sm:text-[11px]">
             <Trophy className="h-3.5 w-3.5" />
-            <span>M{gradData.milestoneIndex} Cleared</span>
+            <span>
+              {isFinalMilestone
+                ? `Final · M${displayMilestoneIndex} Cleared`
+                : `M${displayMilestoneIndex} Cleared`}
+            </span>
           </span>
 
           <h1 className="truncate text-base font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(15,23,42,0.3)] sm:text-2xl">
-            {gradData.badgeTitle}
+            {displayBadgeTitle}
           </h1>
         </div>
 
@@ -126,15 +143,21 @@ export function GraduationVideoHero({
 
       {/* PART 1: FLEX-1 VIDEO STAGE + COMPACT QUOTE & TOAST STRIP */}
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border-2 border-b-[6px] border-slate-200/90 border-b-slate-300 bg-white shadow-2xl">
-        {/* Flexible Cinema Video Container (Never overflows 100dvh!) */}
-        <div className="relative min-h-0 flex-1 w-full bg-[#0B1120]">
+        {/* Flexible Cinema Video Container (Blurred backdrop replaces black letterbox bars!) */}
+        <div className="relative min-h-0 flex-1 w-full overflow-hidden bg-[#0B1120]">
           {coverUrl && (
-            <img
-              src={coverUrl}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl"
-            />
+            <>
+              <img
+                src={coverUrl}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-115 object-cover opacity-55 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-slate-950/35"
+              />
+            </>
           )}
 
           {videoUrl ? (
@@ -173,12 +196,12 @@ export function GraduationVideoHero({
                   setIsVideoPlaying(false);
                   onVideoPlayChange(false);
                 }}
-                className="h-full w-full object-contain"
+                className="h-full w-auto max-w-full object-contain shadow-2xl"
               />
 
               {/* Exact 3D Blue Play Button Overlay */}
               {!isVideoPlaying && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/15">
                   <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-xl transition-transform hover:scale-105">
                     <Play className="ml-1 h-6 w-6 sm:h-7 sm:w-7 fill-current" />
                   </div>
@@ -199,11 +222,11 @@ export function GraduationVideoHero({
               </button>
             </div>
           ) : coverUrl ? (
-            <div className="relative z-10 h-full w-full">
+            <div className="relative z-10 flex h-full w-full items-center justify-center">
               <img
                 src={coverUrl}
                 alt={`${gradData.spriteName} celebration`}
-                className="h-full w-full object-contain"
+                className="h-full w-auto max-w-full object-contain shadow-2xl"
               />
               {nativeAudioUrl && (
                 <button

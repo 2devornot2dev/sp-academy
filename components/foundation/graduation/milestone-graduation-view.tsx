@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, BookOpen, Loader2, Mic, Trophy } from "lucide-react";
 import { useS3Media } from "@/context/s3-context";
 import { playSfx, preloadSfx, setSfxVolume, stopSfx } from "@/lib/sfx";
+import { MAX_COURSE_MILESTONES } from "@/lib/foundation/curriculum-limits";
 import type { GraduationData } from "@/lib/graduation/schemas";
 import type { GraduationPageData } from "@/app/(dashboard)/foundation/actions/get-graduation-data";
 import { GraduationVideoHero } from "./graduation-video-hero";
@@ -105,6 +106,12 @@ export default function MilestoneGraduationView({
   const { graduation, isTrial } = data;
   const gradData =
     graduation.graduationData as unknown as GraduationData | null;
+
+  const isFinalMilestone = graduation.milestoneIndex >= MAX_COURSE_MILESTONES;
+  const displayMilestoneIndex = Math.min(
+    graduation.milestoneIndex,
+    MAX_COURSE_MILESTONES,
+  );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
@@ -234,11 +241,13 @@ export default function MilestoneGraduationView({
             <Loader2 className="h-8 w-8 animate-spin" />
           </div>
           <h2 className="text-xl font-black text-slate-900">
-            Putting Your Milestone Recap Together...
+            {isFinalMilestone
+              ? "Putting Your Final Graduation Together..."
+              : "Putting Your Milestone Recap Together..."}
           </h2>
           <p className="mt-2 text-sm font-semibold text-slate-500">
-            Milestone {graduation.milestoneIndex} Boss defeated! Hang tight for
-            a few seconds while your coach finishes recording.
+            Milestone {displayMilestoneIndex} Boss defeated! Hang tight for a
+            few seconds while your coach finishes recording.
           </p>
         </div>
       </div>
@@ -254,10 +263,14 @@ export default function MilestoneGraduationView({
           </div>
           <div className="space-y-1.5">
             <h2 className="text-2xl font-black text-slate-900">
-              Milestone {graduation.milestoneIndex} Cleared!
+              {isFinalMilestone
+                ? "Standard Course Complete!"
+                : `Milestone ${displayMilestoneIndex} Cleared!`}
             </h2>
             <p className="text-sm font-semibold text-slate-500">
-              You defeated the Boss and unlocked the next stage of your journey.
+              {isFinalMilestone
+                ? `You defeated the final Boss and mastered all ${MAX_COURSE_MILESTONES} Milestones!`
+                : "You defeated the Boss and unlocked the next stage of your journey."}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2.5">

@@ -2,8 +2,9 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Mic, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Flame, Mic, Sparkles, Trophy } from "lucide-react";
 import type { GraduationData } from "@/lib/graduation/schemas";
+import { MAX_COURSE_MILESTONES } from "@/lib/foundation/curriculum-limits";
 
 interface GraduationNextStepsProps {
   gradData: GraduationData;
@@ -16,6 +17,18 @@ export function GraduationNextSteps({
   isTrial,
   onLeavePage,
 }: GraduationNextStepsProps) {
+  const isFinalMilestone = gradData.milestoneIndex >= MAX_COURSE_MILESTONES;
+
+  const ctaLabel = isFinalMilestone
+    ? "Back to Learning Hub"
+    : isTrial && gradData.milestoneIndex === 1
+      ? "Unlock M2"
+      : `Continue to Milestone ${gradData.milestoneIndex + 1}`;
+
+  const upNextText = isFinalMilestone
+    ? `All ${MAX_COURSE_MILESTONES} Standard Milestones mastered — Hard Mode awaits!`
+    : gradData.nextMilestoneTeaser;
+
   return (
     <section className="shrink-0 rounded-2xl sm:rounded-3xl border-2 border-b-[5px] border-slate-200/90 border-b-slate-300 bg-white p-3 shadow-lg sm:p-4">
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12 md:items-center md:gap-3">
@@ -63,28 +76,50 @@ export function GraduationNextSteps({
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-purple-700 transition-transform group-hover:translate-x-0.5" />
         </Link>
 
-        {/* Primary Continue to Next Milestone CTA (6 cols) */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-2xl bg-slate-50 px-3.5 py-2 ring-1 ring-slate-200/80 md:col-span-6">
+        {/* Primary Continue / Course Complete CTA (6 cols) */}
+        <div
+          className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-2xl px-3.5 py-2 ring-1 md:col-span-6 ${
+            isFinalMilestone
+              ? "bg-emerald-50/70 ring-emerald-200/90"
+              : "bg-slate-50 ring-slate-200/80"
+          }`}
+        >
           <div className="min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-blue-700 uppercase">
-              <Sparkles className="h-3 w-3" />
-              Up Next
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-black tracking-wider uppercase ${
+                isFinalMilestone ? "text-emerald-700" : "text-blue-700"
+              }`}
+            >
+              {isFinalMilestone ? (
+                <>
+                  <Trophy className="h-3 w-3 text-amber-500" />
+                  <span>Course Complete</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3 w-3" />
+                  <span>Up Next</span>
+                </>
+              )}
             </span>
-            <p className="truncate text-[11px] font-bold text-slate-600">
-              {gradData.nextMilestoneTeaser}
+            <p className="line-clamp-2 text-[11px] font-bold leading-snug text-slate-600">
+              {upNextText}
             </p>
           </div>
 
           <Link
             href="/learning-hub"
             onClick={onLeavePage}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-2.5 text-xs sm:text-sm font-black text-white shadow-md shadow-blue-500/20 transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0"
+            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border-b-4 px-5 py-2.5 text-xs sm:text-sm font-black text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0.5 active:border-b-0 ${
+              isFinalMilestone
+                ? "border-emerald-800 bg-gradient-to-b from-emerald-400 to-teal-600 shadow-emerald-500/20"
+                : "border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 shadow-blue-500/20"
+            }`}
           >
-            <span>
-              {isTrial && gradData.milestoneIndex === 1
-                ? "Unlock M2"
-                : `Continue to Milestone ${gradData.milestoneIndex + 1}`}
-            </span>
+            {isFinalMilestone && (
+              <Flame className="h-4 w-4 fill-amber-300 text-amber-200" />
+            )}
+            <span>{ctaLabel}</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
