@@ -273,7 +273,9 @@ function FoundationContent({ foundation }: FoundationContentProps) {
         );
       default:
         return (
-          <div className="p-8 text-center text-slate-500">Unknown Step</div>
+          <div className="p-8 text-center text-slate-500 dark:text-zinc-400">
+            Unknown Step
+          </div>
         );
     }
   };
@@ -296,24 +298,24 @@ function FoundationContent({ foundation }: FoundationContentProps) {
         {/* =================================================================
             MOBILE-ONLY SLIM TOP PROGRESS HEADER (< md)
             ================================================================= */}
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-xs ring-1 ring-slate-200/80 md:hidden">
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-xs ring-1 ring-slate-200/80 dark:bg-zinc-900/95 dark:ring-white/10 md:hidden">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gradient-to-b from-sky-400 to-blue-600 px-2 py-0.5 text-[10px] font-black tracking-wide text-white uppercase">
                 Spoon {currentSpoon}
               </span>
-              <span className="truncate text-xs font-black text-slate-900">
+              <span className="truncate text-xs font-black text-slate-900 dark:text-white">
                 {STEPS_CONFIG[step - 1]?.title}
               </span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600 transition-all duration-500"
                 style={{ width: `${Math.max(12, progressPct)}%` }}
               />
             </div>
           </div>
-          <span className="shrink-0 text-xs font-black text-blue-600">
+          <span className="shrink-0 text-xs font-black text-blue-600 dark:text-sky-400">
             {step}/8
           </span>
         </div>
@@ -321,7 +323,7 @@ function FoundationContent({ foundation }: FoundationContentProps) {
         {/* =================================================================
             LEFT SIDEBAR: 3D PRIMARY BLUE SPOON STEPPER CARD (md+)
             ================================================================= */}
-        <div className="hidden h-fit w-full shrink-0 flex-col justify-between rounded-[2rem] bg-white p-6 shadow-sm ring-1 ring-slate-200/80 md:flex md:w-72 md:p-7 lg:w-80">
+        <div className="hidden h-fit w-full shrink-0 flex-col justify-between rounded-[2rem] bg-white p-6 shadow-sm ring-1 ring-slate-200/80 dark:bg-zinc-900/95 dark:ring-white/10 md:flex md:w-72 md:p-7 lg:w-80">
           <div>
             {/* Primary Blue 3D Spoon Badge (Distinct from Vocab Bridge's Amber!) */}
             <div className="mb-3 inline-flex items-center gap-1.5 rounded-xl border-b-[3px] border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-3 py-1 text-[11px] font-black tracking-wide text-white uppercase shadow-2xs">
@@ -331,10 +333,10 @@ function FoundationContent({ foundation }: FoundationContentProps) {
               </span>
             </div>
 
-            <h2 className="text-2xl font-black tracking-tight text-slate-900">
+            <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               {lessonHandoff?.theme || foundation.title || "Core Lesson"}
             </h2>
-            <p className="mt-1 text-xs font-semibold text-slate-400">
+            <p className="mt-1 text-xs font-semibold text-slate-400 dark:text-zinc-400">
               Master all 8 stages to unlock Vocab Bridge {currentSpoon}
             </p>
           </div>
@@ -342,7 +344,7 @@ function FoundationContent({ foundation }: FoundationContentProps) {
           {/* 3D 8-Node Vertical Track */}
           <div className="relative my-6">
             {/* Background Connecting Track Line */}
-            <div className="absolute top-5 bottom-5 left-[19px] w-1 rounded-full bg-slate-100">
+            <div className="absolute top-5 bottom-5 left-[19px] w-1 rounded-full bg-slate-100 dark:bg-zinc-800">
               <div
                 className="w-full rounded-full bg-gradient-to-b from-emerald-400 to-blue-500 transition-all duration-500"
                 style={{ height: `${progressPct}%` }}
@@ -360,7 +362,7 @@ function FoundationContent({ foundation }: FoundationContentProps) {
                     key={s.id}
                     className={`flex items-center gap-3 rounded-2xl p-1.5 transition-all duration-300 ${
                       isActive
-                        ? "bg-sky-50/90 ring-1 ring-sky-200/90 shadow-2xs"
+                        ? "bg-sky-50/90 ring-1 ring-sky-200/90 shadow-2xs dark:bg-sky-500/15 dark:ring-sky-400/30"
                         : ""
                     }`}
                   >
@@ -371,7 +373,7 @@ function FoundationContent({ foundation }: FoundationContentProps) {
                           ? "border-b-[3px] border-emerald-700 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-2xs"
                           : isActive
                             ? "scale-105 border-b-[4px] border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md shadow-blue-500/25"
-                            : "border-b-[3px] border-slate-300 bg-slate-100 text-slate-400"
+                            : "border-b-[3px] border-slate-300 bg-slate-100 text-slate-400 dark:border-zinc-950 dark:bg-zinc-800 dark:text-zinc-500"
                       }`}
                     >
                       {isCompleted ? (
@@ -385,17 +387,19 @@ function FoundationContent({ foundation }: FoundationContentProps) {
                       <p
                         className={`truncate text-xs sm:text-sm font-black ${
                           isActive
-                            ? "text-slate-900"
+                            ? "text-slate-900 dark:text-white"
                             : isCompleted
-                              ? "text-emerald-700"
-                              : "text-slate-400"
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-slate-400 dark:text-zinc-500"
                         }`}
                       >
                         {s.title}
                       </p>
                       <p
                         className={`truncate text-[10px] font-semibold ${
-                          isActive ? "text-blue-600" : "text-slate-400"
+                          isActive
+                            ? "text-blue-600 dark:text-sky-400"
+                            : "text-slate-400 dark:text-zinc-500"
                         }`}
                       >
                         {isCompleted
@@ -412,12 +416,14 @@ function FoundationContent({ foundation }: FoundationContentProps) {
           </div>
 
           {/* Bottom Progress Bar */}
-          <div className="space-y-1.5 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500">
+          <div className="space-y-1.5 border-t border-slate-100 pt-4 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500 dark:text-zinc-400">
               <span>Stage {step} of 8</span>
-              <span className="text-blue-600">{progressPct}%</span>
+              <span className="text-blue-600 dark:text-sky-400">
+                {progressPct}%
+              </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600 transition-all duration-500"
                 style={{ width: `${Math.max(8, progressPct)}%` }}
@@ -431,12 +437,12 @@ function FoundationContent({ foundation }: FoundationContentProps) {
             ================================================================= */}
         <div
           ref={stageCardRef}
-          className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 md:min-h-[620px] md:rounded-[2rem]"
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80 dark:bg-zinc-900/95 dark:ring-white/10 md:min-h-[620px] md:rounded-[2rem]"
         >
           {isFinishing && (
-            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/85 backdrop-blur-xs">
-              <Loader2 className="h-9 w-9 animate-spin text-blue-600" />
-              <p className="mt-3 text-sm font-black text-slate-800">
+            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/85 backdrop-blur-xs dark:bg-zinc-950/85">
+              <Loader2 className="h-9 w-9 animate-spin text-blue-600 dark:text-sky-400" />
+              <p className="mt-3 text-sm font-black text-slate-800 dark:text-zinc-100">
                 Completing Spoon {currentSpoon} &amp; unlocking Vocab Bridge...
               </p>
             </div>
@@ -456,8 +462,10 @@ export function FoundationWrapperProd({
   if (!foundation) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 p-6 text-center">
-        <h2 className="text-2xl font-bold text-slate-800">Lesson not found</h2>
-        <p className="text-sm text-slate-500">
+        <h2 className="text-2xl font-bold text-slate-800 dark:text-white">
+          Lesson not found
+        </h2>
+        <p className="text-sm text-slate-500 dark:text-zinc-400">
           This lesson might not exist or doesn&apos;t belong to your account.
         </p>
       </div>
@@ -470,10 +478,10 @@ export function FoundationWrapperProd({
         <div className="flex h-16 w-16 items-center justify-center rounded-3xl border-b-4 border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-lg">
           <Sparkles className="h-7 w-7 animate-spin" />
         </div>
-        <h2 className="text-2xl font-black text-slate-900">
+        <h2 className="text-2xl font-black text-slate-900 dark:text-white">
           Spoon {foundation.orderIndex} is still baking...
         </h2>
-        <p className="max-w-md text-sm font-medium text-slate-500">
+        <p className="max-w-md text-sm font-medium text-slate-500 dark:text-zinc-400">
           Our language engine is assembling your exercises and audio cues. This
           usually takes a minute or two.
         </p>
