@@ -563,7 +563,7 @@ export default function FoundationHubPage({
               <MilestonesSlimCard roadmap={roadmap} isHardView={isHardView} />
             </div>
 
-            <div
+            {/* <div
               className={
                 mobileTab === "skills"
                   ? "flex flex-col gap-5"
@@ -571,7 +571,7 @@ export default function FoundationHubPage({
               }
             >
               <VocabLadderHubCard ladder={ladder} />
-            </div>
+            </div> */}
 
             <div
               className={mobileTab === "history" ? "block" : "hidden lg:block"}
